@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+
+{% block title %}Personal Profile - LifeManager{% endblock %}
+{% block breadcrumb %}Personal Hub / Profile{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <div class="flex justify-between items-center" style="flex-wrap: wrap; gap: 1rem;">
+    <div>
+      <h1>Personal Profile</h1>
+      <p class="text-muted text-sm">Manage your personal identification, physical calculation attributes, and account security.</p>
+    </div>
+    <div class="flex gap-2">
+      <a href="{% url 'accounts:password_change' %}" class="btn btn-secondary btn-sm">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span>Change Password</span>
+      </a>
+      <a href="{% url 'accounts:settings' %}" class="btn btn-primary btn-sm">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Global Settings</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
+    <!-- Profile Card Overview -->
+    <div class="card" style="align-self: flex-start;">
+      <div style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border-subtle);">
+        <div class="avatar" style="width: 80px; height: 80px; font-size: 2rem;">
+          {% if profile.profile_picture_url %}
+            <img src="{{ profile.profile_picture_url }}" alt="{{ request.user.full_name }}">
+          {% else %}
+            {{ request.user.username|slice:":2"|upper }}
+          {% endif %}
+        </div>
+        <div>
+          <h2>{{ request.user.full_name }}</h2>
+          <div class="text-sm text-muted">@{{ request.user.username }}</div>
+          <div class="badge badge-primary" style="margin-top: 0.5rem;">Account Owner</div>
+        </div>
+      </div>
+
+      <div style="padding-top: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem;">
+        <div class="flex justify-between text-sm">
+          <span class="text-muted">Email:</span>
+          <span class="font-semibold">{{ request.user.email }}</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-muted">Joined:</span>
+          <span>{{ request.user.date_joined|date:"d M Y" }}</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-muted">Stride Length:</span>
+          <span>{{ profile.stride_length_cm }} cm</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-muted">Body Weight:</span>
+          <span>{% if profile.body_weight_kg %}{{ profile.body_weight_kg }} kg{% else %}<span class="text-muted">Not specified</span>{% endif %}</span>
+        </div>
+        {% if profile.bio %}
+        <div style="margin-top: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
+          <div class="text-xs text-muted font-semibold" style="margin-bottom: 0.25rem;">ABOUT</div>
+          <p class="text-sm" style="margin-bottom: 0;">{{ profile.bio }}</p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Edit Profile Form -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Edit Profile Information</h3>
+      </div>
+
+      <form method="post" action="{% url 'accounts:profile' %}">
+        {% csrf_token %}
+
+        <div class="grid grid-cols-2 gap-4">
+          <div class="form-group">
+            <label class="form-label" for="{{ form.first_name.id_for_label }}">{{ form.first_name.label }}</label>
+            {{ form.first_name }}
+            {% if form.first_name.errors %}<div class="form-error">{{ form.first_name.errors.0 }}</div>{% endif %}
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="{{ form.last_name.id_for_label }}">{{ form.last_name.label }}</label>
+            {{ form.last_name }}
+            {% if form.last_name.errors %}<div class="form-error">{{ form.last_name.errors.0 }}</div>{% endif %}
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="{{ form.profile_picture_url.id_for_label }}">{{ form.profile_picture_url.label }}</label>
+          {{ form.profile_picture_url }}
+          <div class="form-help">Enter an image URL for your profile avatar.</div>
+          {% if form.profile_picture_url.errors %}<div class="form-error">{{ form.profile_picture_url.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="{{ form.date_of_birth.id_for_label }}">{{ form.date_of_birth.label }}</label>
+          {{ form.date_of_birth }}
+          {% if form.date_of_birth.errors %}<div class="form-error">{{ form.date_of_birth.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div class="form-group">
+            <label class="form-label" for="{{ form.stride_length_cm.id_for_label }}">{{ form.stride_length_cm.label }}</label>
+            {{ form.stride_length_cm }}
+            <div class="form-help">Used to calculate distance from steps.</div>
+            {% if form.stride_length_cm.errors %}<div class="form-error">{{ form.stride_length_cm.errors.0 }}</div>{% endif %}
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="{{ form.body_weight_kg.id_for_label }}">{{ form.body_weight_kg.label }}</label>
+            {{ form.body_weight_kg }}
+            <div class="form-help">Optional. Used for calorie burn calculations.</div>
+            {% if form.body_weight_kg.errors %}<div class="form-error">{{ form.body_weight_kg.errors.0 }}</div>{% endif %}
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="{{ form.bio.id_for_label }}">{{ form.bio.label }}</label>
+          {{ form.bio }}
+          {% if form.bio.errors %}<div class="form-error">{{ form.bio.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end;">
+          <button type="submit" class="btn btn-primary">
+            Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

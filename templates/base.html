@@ -1,0 +1,56 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ user_theme|default:'system' }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>{% block title %}LifeManager - Personal Management Platform{% endblock %}</title>
+
+  <!-- Early Theme Detector (Prevents FOUC) -->
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('life_manager_theme');
+      if (savedTheme) {
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      }
+    })();
+  </script>
+
+  <!-- Core CSS Design System -->
+  <link rel="stylesheet" href="{% static 'css/theme.css' %}">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components.css' %}">
+  <link rel="stylesheet" href="{% static 'css/layout.css' %}">
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  {% if request.user.is_authenticated %}
+    <div class="app-wrapper">
+      {% include 'includes/sidebar.html' %}
+      
+      <div class="main-wrapper">
+        {% include 'includes/header.html' %}
+
+        <main class="content-body">
+          {% include 'includes/messages.html' %}
+          {% block content %}{% endblock %}
+        </main>
+
+        {% include 'includes/mobile_nav.html' %}
+      </div>
+    </div>
+  {% else %}
+    <main style="min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
+      <div style="width: 100%; max-width: 440px;">
+        {% include 'includes/messages.html' %}
+        {% block unauth_content %}{% endblock %}
+      </div>
+    </main>
+  {% endif %}
+
+  <!-- Core JavaScript -->
+  <script src="{% static 'js/app.js' %}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
