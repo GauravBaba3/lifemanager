@@ -93,15 +93,25 @@
       <span>Activity Categories</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 4-9)</div>
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Tasks &amp; Hierarchy (Phase 4)</div>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 4: Tasks & Subtasks">
+    <a href="{% url 'tasks:list' %}" class="nav-item {% if request.resolver_match.app_name == 'tasks' and request.resolver_match.url_name != 'categories' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="9 11 12 14 22 4"></polyline>
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
       </svg>
-      <span>Tasks & Subtasks</span>
-    </span>
+      <span>Tasks &amp; Subtasks</span>
+    </a>
+
+    <a href="{% url 'tasks:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'tasks' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
+      </svg>
+      <span>Task Categories</span>
+    </a>
+
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 5-9)</div>
 
     <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 5: Habits & Goals">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

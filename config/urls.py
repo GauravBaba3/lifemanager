@@ -13,4 +13,5 @@ urlpatterns = [
     path('accounts/', include('apps.accounts.urls', namespace='accounts')),
     path('common/', include('apps.common.urls', namespace='common')),
     path('routines/', include('apps.routines.urls', namespace='routines')),
+    path('tasks/', include('apps.tasks.urls', namespace='tasks')),
 ]

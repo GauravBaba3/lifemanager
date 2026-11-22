@@ -29,6 +29,9 @@ INSTALLED_APPS = [
 
     # Phase 3: Routines, Activities & Recurrence Engine
     'apps.routines',
+
+    # Phase 4: Tasks, Subtasks & Hierarchy
+    'apps.tasks',
 ]
 
 MIDDLEWARE = [
