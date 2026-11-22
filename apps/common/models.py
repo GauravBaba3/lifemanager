@@ -221,7 +221,7 @@ class ActivityLog(models.Model):
 class Tag(TimeStampedModel, SoftDeletableModel, UserScopedModel):
     """
     Reusable user-scoped color-coded tag for categorization.
-    Supports hierarchical parent tags and soft deletion.
+    Supports hierarchical parent tags, Many-to-Many tag associations, and soft deletion.
     """
     name = models.CharField(max_length=50)
     color = models.CharField(max_length=7, default='#4F46E5')
@@ -231,6 +231,12 @@ class Tag(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         null=True,
         blank=True,
         related_name='subtags'
+    )
+    related_tags = models.ManyToManyField(
+        'self',
+        blank=True,
+        symmetrical=False,
+        related_name='linked_tags'
     )
 
     class Meta:

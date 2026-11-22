@@ -22,6 +22,7 @@ from apps.common.services import (
     RecycleBinService,
     SearchRegistry,
     search_registry,
+    RelationshipService,
 )
 
 User = get_user_model()
@@ -214,6 +215,127 @@ class BaseModelsTestCase(TestCase):
         tag_no_user = Tag(name='Orphan Tag')
         with self.assertRaises(ValidationError):
             tag_no_user.save()
+
+    def test_queryset_update_ownership_reassignment_rejected(self):
+        t = Tag.objects.create(user=self.user_a, name='Tag Ownership Test')
+        # Direct update(user_id=...) must be rejected
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.filter(id=t.id).update(user_id=self.user_b.id)
+        self.assertIn('ownership fields', str(ctx.exception).lower())
+
+        # Direct update(user=...) must be rejected
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.filter(id=t.id).update(user=self.user_b)
+        self.assertIn('ownership fields', str(ctx.exception).lower())
+
+    def test_queryset_update_foreign_key_cross_user_rejected(self):
+        parent_b = Tag.objects.create(user=self.user_b, name='Parent User B')
+        t = Tag.objects.create(user=self.user_a, name='Tag Child Rel Test')
+
+        # Direct update(parent=parent_b) must be rejected
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.filter(id=t.id).update(parent=parent_b)
+        self.assertIn('belonging to a different account', str(ctx.exception))
+
+        # Direct update(parent_id=parent_b.id) must be rejected
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.filter(id=t.id).update(parent_id=parent_b.id)
+        self.assertIn('belonging to a different account', str(ctx.exception))
+
+    def test_queryset_update_lifecycle_fields_rejected(self):
+        t = Tag.objects.create(user=self.user_a, name='Tag Lifecycle Update Test')
+
+        # update(is_deleted=True) must be rejected to enforce RecycleBinService
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.filter(id=t.id).update(is_deleted=True)
+        self.assertIn('lifecycle fields', str(ctx.exception).lower())
+
+        # update(is_deleted=False) must be rejected
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.filter(id=t.id).update(is_deleted=False)
+        self.assertIn('lifecycle fields', str(ctx.exception).lower())
+
+        # update(deleted_at=...) must be rejected
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.filter(id=t.id).update(deleted_at=timezone.now())
+        self.assertIn('lifecycle fields', str(ctx.exception).lower())
+
+    def test_bulk_update_protected_lifecycle_and_ownership_fields_rejected(self):
+        t = Tag.objects.create(user=self.user_a, name='Tag Bulk Update Field Test')
+
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.bulk_update([t], fields=['is_deleted'])
+        self.assertIn('protected lifecycle fields', str(ctx.exception).lower())
+
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.bulk_update([t], fields=['deleted_at'])
+        self.assertIn('protected lifecycle fields', str(ctx.exception).lower())
+
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.bulk_update([t], fields=['user'])
+        self.assertIn('ownership fields', str(ctx.exception).lower())
+
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.bulk_update([t], fields=['user_id'])
+        self.assertIn('ownership fields', str(ctx.exception).lower())
+
+    def test_many_to_many_cross_user_assignment_rejected(self):
+        from django.db import transaction
+        tag_a1 = Tag.objects.create(user=self.user_a, name='Tag A1')
+        tag_a2 = Tag.objects.create(user=self.user_a, name='Tag A2')
+        tag_b = Tag.objects.create(user=self.user_b, name='Tag B')
+
+        # Direct add() with cross-user tag rejected by m2m_changed signal
+        with transaction.atomic():
+            with self.assertRaises(ValidationError) as ctx:
+                tag_a1.related_tags.add(tag_b)
+            self.assertIn('belonging to a different account', str(ctx.exception))
+
+        # Direct set() with cross-user tag rejected
+        with transaction.atomic():
+            with self.assertRaises(ValidationError) as ctx:
+                tag_a1.related_tags.set([tag_a2, tag_b])
+            self.assertIn('belonging to a different account', str(ctx.exception))
+
+        # RelationshipService.add_m2m rejected
+        with transaction.atomic():
+            with self.assertRaises(ValidationError):
+                RelationshipService.add_m2m(tag_a1, 'related_tags', tag_b)
+
+        # RelationshipService.set_m2m rejected
+        with transaction.atomic():
+            with self.assertRaises(ValidationError):
+                RelationshipService.set_m2m(tag_a1, 'related_tags', [tag_b])
+
+        # Valid same-user M2M assignment succeeds
+        tag_a1.related_tags.add(tag_a2)
+        self.assertIn(tag_a2, tag_a1.related_tags.all())
+
+        tag_a1.related_tags.set([tag_a2])
+        self.assertEqual(tag_a1.related_tags.count(), 1)
+
+    def test_normal_updates_to_non_protected_fields_work_and_preserve_recycle_bin(self):
+        parent_a = Tag.objects.create(user=self.user_a, name='Parent Normal Update')
+        t = Tag.objects.create(user=self.user_a, name='Original Tag Name', color='#4F46E5')
+
+        # Normal field update
+        rows = Tag.objects.filter(id=t.id).update(name='Updated Tag Name', color='#00FF00')
+        self.assertEqual(rows, 1)
+
+        t.refresh_from_db()
+        self.assertEqual(t.name, 'Updated Tag Name')
+        self.assertEqual(t.color, '#00FF00')
+
+        # Same-user foreign key update
+        rows_fk = Tag.objects.filter(id=t.id).update(parent=parent_a)
+        self.assertEqual(rows_fk, 1)
+
+        t.refresh_from_db()
+        self.assertEqual(t.parent, parent_a)
+
+        # Verify Recycle Bin consistency remains clean (active record, no bin item created)
+        self.assertFalse(t.is_deleted)
+        self.assertFalse(RecycleBinItem.objects.filter(record_id=t.id).exists())
 
 
 # ==============================================================================

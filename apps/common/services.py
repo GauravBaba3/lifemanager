@@ -355,3 +355,56 @@ class SearchRegistry:
 
 # Global search registry instance
 search_registry = SearchRegistry()
+
+
+class RelationshipService:
+    """
+    Centralized service for managing and validating entity relationships across modules.
+    Enforces strict tenant isolation for Many-to-Many associations.
+    """
+    @classmethod
+    def set_m2m(cls, instance, field_name, items, user=None):
+        """
+        Safely sets Many-to-Many associations, verifying that every item belongs to the same user.
+        """
+        from django.core.exceptions import ValidationError
+        target_user = user or getattr(instance, 'user', None)
+        target_user_id = target_user.pk if hasattr(target_user, 'pk') else getattr(instance, 'user_id', None)
+
+        rel = getattr(instance, field_name)
+        target_model = rel.model
+        manager = getattr(target_model, 'all_objects', target_model.objects)
+
+        item_pks = [i.pk if hasattr(i, 'pk') else i for i in items]
+        if item_pks and target_user_id and any(f.name == 'user' for f in target_model._meta.fields):
+            mismatched = manager.filter(pk__in=item_pks).exclude(user_id=target_user_id)
+            if mismatched.exists():
+                raise ValidationError(
+                    f"Cannot attach {target_model._meta.verbose_name} belonging to a different account."
+                )
+
+        rel.set(items)
+
+    @classmethod
+    def add_m2m(cls, instance, field_name, *items, user=None):
+        """
+        Safely adds Many-to-Many associations, verifying that every item belongs to the same user.
+        """
+        from django.core.exceptions import ValidationError
+        target_user = user or getattr(instance, 'user', None)
+        target_user_id = target_user.pk if hasattr(target_user, 'pk') else getattr(instance, 'user_id', None)
+
+        rel = getattr(instance, field_name)
+        target_model = rel.model
+        manager = getattr(target_model, 'all_objects', target_model.objects)
+
+        item_pks = [i.pk if hasattr(i, 'pk') else i for i in items]
+        if item_pks and target_user_id and any(f.name == 'user' for f in target_model._meta.fields):
+            mismatched = manager.filter(pk__in=item_pks).exclude(user_id=target_user_id)
+            if mismatched.exists():
+                raise ValidationError(
+                    f"Cannot attach {target_model._meta.verbose_name} belonging to a different account."
+                )
+
+        rel.add(*items)
+
