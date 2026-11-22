@@ -2,8 +2,23 @@ from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import PasswordChangeForm
 from django.utils.translation import gettext_lazy as _
-import pytz
+import zoneinfo
 from .models import User, UserProfile, UserSettings
+
+def get_timezone_choices():
+    """
+    Returns sorted list of standard IANA timezone choices using Python's zoneinfo.
+    Compatible across Windows and Linux/Render with tzdata.
+    """
+    common_prefixes = (
+        'Africa/', 'America/', 'Antarctica/', 'Arctic/', 'Asia/',
+        'Atlantic/', 'Australia/', 'Europe/', 'Indian/', 'Pacific/', 'UTC'
+    )
+    zones = sorted([
+        tz for tz in zoneinfo.available_timezones()
+        if tz.startswith(common_prefixes) or tz == 'UTC'
+    ])
+    return [(tz, tz) for tz in zones]
 
 class LoginForm(forms.Form):
     email = forms.EmailField(
@@ -84,11 +99,9 @@ class UserProfileForm(forms.ModelForm):
         return profile
 
 class UserSettingsForm(forms.ModelForm):
-    TIMEZONE_CHOICES = [(tz, tz) for tz in pytz.common_timezones]
-
     timezone = forms.ChoiceField(
         label=_("Timezone"),
-        choices=TIMEZONE_CHOICES,
+        choices=get_timezone_choices,
         widget=forms.Select(attrs={'class': 'form-select'})
     )
 

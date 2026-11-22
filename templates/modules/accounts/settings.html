@@ -91,7 +91,7 @@
         <div class="form-group" style="max-width: 320px;">
           <label class="form-label" for="{{ form.recycle_bin_retention_days.id_for_label }}">{{ form.recycle_bin_retention_days.label }} (Days)</label>
           {{ form.recycle_bin_retention_days }}
-          <div class="form-help">{{ form.recycle_bin_retention_days.help_text }}</div>
+          <div class="form-help">Global fallback retention period (days). Module-specific retention policies will build upon this default.</div>
           {% if form.recycle_bin_retention_days.errors %}<div class="form-error">{{ form.recycle_bin_retention_days.errors.0 }}</div>{% endif %}
         </div>
 

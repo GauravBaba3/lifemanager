@@ -78,7 +78,7 @@ class UserProfile(models.Model):
         max_digits=5,
         decimal_places=2,
         default=76.2,
-        help_text=_("Default stride length used for walking distance estimates.")
+        help_text=_("Default estimated stride length (76.20 cm default estimate). You can adjust this to your measured stride length for accurate distance calculations.")
     )
     body_weight_kg = models.DecimalField(
         _('body weight (kg)'),
@@ -133,7 +133,7 @@ class UserSettings(models.Model):
     number_format = models.CharField(max_length=10, choices=NUMBER_FORMAT_CHOICES, default='indian')
     recycle_bin_retention_days = models.PositiveIntegerField(
         default=30,
-        help_text=_("Number of days before soft-deleted items are purged permanently.")
+        help_text=_("Global fallback retention period (days) before soft-deleted items are purged. Serves as baseline for module-specific retention policies.")
     )
     enable_wake_lock_default = models.BooleanField(
         default=False,

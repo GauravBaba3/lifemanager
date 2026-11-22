@@ -195,3 +195,38 @@ class ProfileAndSettingsViewsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('NewSuperPass456!'))
+
+    def test_user_isolation_between_accounts(self):
+        """
+        Verify that profile and settings views are strictly scoped to the authenticated
+        session user, and one account cannot view or mutate another account's data.
+        """
+        other_user = User.objects.create_user(
+            email='other@example.com',
+            username='otheruser',
+            password='OtherPassword123!',
+            first_name='Other',
+            last_name='Person'
+        )
+        other_user.profile.bio = "Confidential Other User Bio"
+        other_user.profile.save()
+
+        # When logged in as self.user, other user's info must never leak
+        response = self.client.get(reverse('accounts:profile'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'other@example.com')
+        self.assertNotContains(response, 'Confidential Other User Bio')
+
+        # Submitting updates as self.user never alters other_user
+        self.client.post(reverse('accounts:profile'), {
+            'first_name': 'MyOwnerFirst',
+            'last_name': 'MyOwnerLast',
+            'stride_length_cm': '76.2',
+            'bio': 'My own bio',
+        })
+        other_user.refresh_from_db()
+        other_user.profile.refresh_from_db()
+        self.assertEqual(other_user.profile.bio, "Confidential Other User Bio")
+        self.assertEqual(other_user.first_name, "Other")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "MyOwnerFirst")

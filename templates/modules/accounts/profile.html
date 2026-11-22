@@ -111,7 +111,7 @@
           <div class="form-group">
             <label class="form-label" for="{{ form.stride_length_cm.id_for_label }}">{{ form.stride_length_cm.label }}</label>
             {{ form.stride_length_cm }}
-            <div class="form-help">Used to calculate distance from steps.</div>
+            <div class="form-help">Default estimate: 76.20 cm. Update with your personal measured stride for accurate walking distance.</div>
             {% if form.stride_length_cm.errors %}<div class="form-error">{{ form.stride_length_cm.errors.0 }}</div>{% endif %}
           </div>
           <div class="form-group">
