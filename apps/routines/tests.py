@@ -185,6 +185,36 @@ class RecurrenceEngineTests(RoutinesBaseTestCase):
         self.assertEqual(len(second_run), 0)
         self.assertEqual(ActivityOccurrence.objects.filter(user=self.user1, schedule=schedule).count(), 5)
 
+    def test_direct_duplicate_schedule_occurrence_rejected_by_db_constraint(self):
+        start_date = datetime.date(2026, 11, 1)
+        schedule = RecurringSchedule.objects.create(
+            user=self.user1,
+            title='Pilates',
+            start_time=datetime.time(7, 0),
+            end_time=datetime.time(7, 30),
+            start_date=start_date,
+            frequency='DAILY'
+        )
+        ActivityOccurrence.objects.create(
+            user=self.user1,
+            schedule=schedule,
+            date=start_date,
+            start_time=datetime.time(7, 0),
+            end_time=datetime.time(7, 30),
+            title='Pilates'
+        )
+        from django.db import IntegrityError, transaction
+        with transaction.atomic():
+            with self.assertRaises(IntegrityError):
+                ActivityOccurrence.objects.create(
+                    user=self.user1,
+                    schedule=schedule,
+                    date=start_date,
+                    start_time=datetime.time(7, 0),
+                    end_time=datetime.time(7, 30),
+                    title='Duplicate Pilates'
+                )
+
     def test_historical_completed_records_preserved(self):
         start_date = datetime.date(2026, 11, 1)
         end_date = datetime.date(2026, 11, 3)
@@ -483,6 +513,34 @@ class ActivityLifecycleAndAuditTests(RoutinesBaseTestCase):
         self.assertEqual(resched_log.rescheduled_to_start_time, datetime.time(16, 0))
         self.assertEqual(resched_log.reason, "Clinic moved my appointment")
 
+    def test_activity_log_records_creation_and_skip(self):
+        sched = RoutineService.create_schedule(
+            user=self.user1,
+            title='Meditation Habit',
+            start_time=datetime.time(6, 0),
+            end_time=datetime.time(6, 30),
+            start_date=datetime.date(2026, 11, 1)
+        )
+        log_create = ActivityLog.objects.filter(
+            user=self.user1,
+            action='CREATE',
+            record_id=sched.id,
+            module_name='routines'
+        ).first()
+        self.assertIsNotNone(log_create)
+
+        occ = ActivityOccurrence.objects.filter(user=self.user1, schedule=sched).first()
+        RoutineService.skip_occurrence(self.user1, occ, reason="Rest day")
+        log_skip = ActivityLog.objects.filter(
+            user=self.user1,
+            action='STATUS_CHANGE',
+            record_id=occ.id,
+            module_name='routines'
+        ).first()
+        self.assertIsNotNone(log_skip)
+        self.assertEqual(log_skip.changes.get('status'), 'SKIPPED')
+        self.assertEqual(log_skip.changes.get('reason'), 'Rest day')
+
 
 class TimeOverlapWarningTests(RoutinesBaseTestCase):
     """
@@ -686,6 +744,30 @@ class TenantIsolationAndRecycleBinTests(RoutinesBaseTestCase):
         ).first()
         self.assertIsNotNone(bin_item)
         self.assertEqual(bin_item.record_title, 'One-off Workshop')
+
+    def test_restore_schedule_from_recycle_bin(self):
+        schedule = RecurringSchedule.objects.create(
+            user=self.user1,
+            title='Morning Flow',
+            start_time=datetime.time(6, 0),
+            end_time=datetime.time(6, 30),
+            start_date=datetime.date(2026, 11, 1),
+            frequency='DAILY'
+        )
+        self.client1.post(f'/routines/schedules/{schedule.id}/delete/')
+        schedule.refresh_from_db()
+        self.assertTrue(schedule.is_deleted)
+
+        bin_item = RecycleBinItem.objects.get(user=self.user1, record_id=schedule.id)
+        
+        # Restore via client endpoint
+        resp = self.client1.post(f'/common/recycle-bin/{bin_item.id}/restore/')
+        self.assertEqual(resp.status_code, 302)
+
+        schedule.refresh_from_db()
+        self.assertFalse(schedule.is_deleted)
+        self.assertIsNone(schedule.deleted_at)
+        self.assertFalse(RecycleBinItem.objects.filter(id=bin_item.id).exists())
 
 
 class ViewEndpointTests(RoutinesBaseTestCase):
