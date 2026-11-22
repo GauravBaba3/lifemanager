@@ -1,0 +1,53 @@
+<div id="quick-actions-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.5); z-index: 55; align-items: center; justify-content: center; padding: 1rem;">
+  <div class="card" style="width: 100%; max-width: 520px; box-shadow: var(--shadow-lg); padding: 1.5rem; position: relative;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0;">Quick Actions</h3>
+      <button type="button" id="quick-actions-close" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer; line-height: 1;">&times;</button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+      <a href="{% url 'accounts:profile' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+        <div>
+          <div class="font-semibold text-sm">Edit Personal Profile</div>
+          <div class="text-xs text-muted">Update contact details, bio, or physical calculation estimates.</div>
+        </div>
+      </a>
+
+      <a href="{% url 'accounts:settings' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <div>
+          <div class="font-semibold text-sm">System Preferences & Settings</div>
+          <div class="text-xs text-muted">Theme, timezone, date/time formats, and regional settings.</div>
+        </div>
+      </a>
+
+      <a href="{% url 'common:recycle_bin' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        </svg>
+        <div>
+          <div class="font-semibold text-sm">Open Recycle Bin</div>
+          <div class="text-xs text-muted">Restore soft-deleted records or manage permanent purges.</div>
+        </div>
+      </a>
+
+      <a href="{% url 'common:activity_log' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+        <div>
+          <div class="font-semibold text-sm">View Application Activity Log</div>
+          <div class="text-xs text-muted">Review immutable audit trail of record creation, updates, and deletes.</div>
+        </div>
+      </a>
+    </div>
+  </div>
+</div>

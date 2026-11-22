@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initThemeEngine();
   initMobileNavigation();
   initMessageAutoDismiss();
+  initQuickActionsModal();
 });
 
 /**
@@ -118,6 +119,48 @@ function initMessageAutoDismiss() {
       closeBtn.addEventListener('click', () => {
         alert.remove();
       });
+    }
+  });
+}
+
+/**
+ * 4. Quick Actions Universal Modal
+ */
+function initQuickActionsModal() {
+  const modal = document.getElementById('quick-actions-modal');
+  const trigger = document.getElementById('quick-actions-trigger');
+  const closeBtn = document.getElementById('quick-actions-close');
+
+  if (!modal) return;
+
+  function openModal() {
+    modal.style.display = 'flex';
+  }
+
+  function closeModal() {
+    modal.style.display = 'none';
+  }
+
+  if (trigger) {
+    trigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      openModal();
+    });
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener('click', closeModal);
+  }
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      closeModal();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.style.display === 'flex') {
+      closeModal();
     }
   });
 }

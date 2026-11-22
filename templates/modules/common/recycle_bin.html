@@ -1,0 +1,134 @@
+{% extends 'base.html' %}
+
+{% block title %}Recycle Bin - LifeManager{% endblock %}
+{% block breadcrumb %}System / Recycle Bin{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <div class="flex justify-between items-center" style="flex-wrap: wrap; gap: 1rem;">
+    <div>
+      <h1>Recycle Bin</h1>
+      <p class="text-muted text-sm">Review soft-deleted records. Restore items or purge them permanently.</p>
+    </div>
+    <div class="flex gap-2">
+      <a href="{% url 'common:retention_settings' %}" class="btn btn-secondary btn-sm">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Retention Policies</span>
+      </a>
+    </div>
+  </div>
+
+  <form method="post" action="{% url 'common:recycle_bin_bulk' %}" id="bulk-bin-form">
+    {% csrf_token %}
+
+    <!-- Bulk Action Controls -->
+    <div class="card" style="margin-bottom: 1rem; padding: 0.875rem 1.25rem;">
+      <div class="flex justify-between items-center" style="flex-wrap: wrap; gap: 1rem;">
+        <div class="flex items-center gap-2">
+          <input type="checkbox" id="select-all-items" class="form-checkbox">
+          <label for="select-all-items" class="text-sm font-semibold" style="cursor: pointer;">Select All</label>
+        </div>
+
+        <div class="flex gap-2">
+          <button type="submit" name="bulk_action" value="restore" class="btn btn-secondary btn-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Restore Selected</span>
+          </button>
+          <button type="submit" name="bulk_action" value="delete" class="btn btn-danger btn-sm" onclick="return confirm('Are you sure you want to permanently delete the selected items? This action cannot be undone.');">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            <span>Permanently Delete Selected</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Items Table -->
+    <div class="card" style="padding: 0; overflow: hidden;">
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
+          <thead style="background-color: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">
+            <tr>
+              <th style="padding: 0.75rem 1rem; width: 40px;"></th>
+              <th style="padding: 0.75rem 1rem; font-weight: 600;">Record Title</th>
+              <th style="padding: 0.75rem 1rem; font-weight: 600;">Module</th>
+              <th style="padding: 0.75rem 1rem; font-weight: 600;">Deleted At</th>
+              <th style="padding: 0.75rem 1rem; font-weight: 600;">Retention Due</th>
+              <th style="padding: 0.75rem 1rem; font-weight: 600; text-align: right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+            <tr style="border-bottom: 1px solid var(--border-subtle);">
+              <td style="padding: 0.75rem 1rem;">
+                <input type="checkbox" name="selected_items" value="{{ item.id }}" class="form-checkbox item-checkbox">
+              </td>
+              <td style="padding: 0.75rem 1rem; font-weight: 600;">
+                {{ item.record_title }}
+              </td>
+              <td style="padding: 0.75rem 1rem;">
+                <span class="badge badge-primary">{{ item.module_name }}</span>
+              </td>
+              <td style="padding: 0.75rem 1rem; color: var(--text-muted);">
+                {{ item.deleted_at|date:"d M Y, H:i" }}
+              </td>
+              <td style="padding: 0.75rem 1rem;">
+                <span class="text-sm {% if item.days_remaining <= 3 %}text-danger font-bold{% else %}text-muted{% endif %}">
+                  {{ item.days_remaining }} day{{ item.days_remaining|pluralize }} left
+                </span>
+              </td>
+              <td style="padding: 0.75rem 1rem; text-align: right;">
+                <div class="flex justify-end gap-2" style="justify-content: flex-end;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="submitSingleAction('{% url 'common:recycle_bin_restore' item.id %}');">
+                    Restore
+                  </button>
+                  <button type="button" class="btn btn-danger btn-sm" onclick="if(confirm('Permanently delete \'{{ item.record_title|escapejs }}\'? This cannot be undone.')) submitSingleAction('{% url 'common:recycle_bin_delete' item.id %}');">
+                    Purge
+                  </button>
+                </div>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="6" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+                Recycle Bin is empty. No deleted records found.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Hidden action form for single item triggers -->
+<form id="single-action-form" method="post" style="display: none;">
+  {% csrf_token %}
+</form>
+
+<script>
+  function submitSingleAction(url) {
+    const form = document.getElementById('single-action-form');
+    form.action = url;
+    form.submit();
+  }
+
+  // Select all checkbox handler
+  const selectAll = document.getElementById('select-all-items');
+  const itemCheckboxes = document.querySelectorAll('.item-checkbox');
+  if (selectAll) {
+    selectAll.addEventListener('change', () => {
+      itemCheckboxes.forEach(cb => cb.checked = selectAll.checked);
+    });
+  }
+</script>
+{% endblock %}

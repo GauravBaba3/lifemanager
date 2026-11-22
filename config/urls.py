@@ -11,4 +11,5 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', root_redirect, name='root'),
     path('accounts/', include('apps.accounts.urls', namespace='accounts')),
+    path('common/', include('apps.common.urls', namespace='common')),
 ]

@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+
+{% block title %}Module Retention Policies - LifeManager{% endblock %}
+{% block breadcrumb %}System / Retention Policies{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6" style="max-width: 800px;">
+  <div>
+    <h1>Recycle Bin Retention Policies</h1>
+    <p class="text-muted text-sm">Configure how long soft-deleted items remain in the Recycle Bin before they are permanently purged.</p>
+  </div>
+
+  <div class="card">
+    <div style="background-color: var(--color-primary-subtle); padding: 0.875rem 1rem; border-radius: var(--radius-sm); border: 1px solid var(--color-primary); margin-bottom: 1.5rem;">
+      <div class="text-sm font-semibold">Global Baseline Retention: {{ global_days }} Days</div>
+      <div class="text-xs text-muted">Any module without a custom override will automatically use this global duration. You can adjust the global baseline in <a href="{% url 'accounts:settings' %}" style="text-decoration: underline;">System Settings</a>.</div>
+    </div>
+
+    <form method="post" action="{% url 'common:retention_settings' %}">
+      {% csrf_token %}
+
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
+          <thead style="background-color: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">
+            <tr>
+              <th style="padding: 0.75rem 1rem; font-weight: 600;">Module</th>
+              <th style="padding: 0.75rem 1rem; font-weight: 600;">Custom Days (Leave blank for global)</th>
+              <th style="padding: 0.75rem 1rem; font-weight: 600;">Effective Retention</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for policy in policies %}
+            <tr style="border-bottom: 1px solid var(--border-subtle);">
+              <td style="padding: 0.75rem 1rem; font-weight: 500;">
+                {{ policy.label }}
+              </td>
+              <td style="padding: 0.75rem 1rem; max-width: 160px;">
+                <input type="number" name="retention_{{ policy.code }}" value="{{ policy.custom_days }}" min="1" max="365" class="form-input" style="padding: 0.375rem 0.625rem; font-size: 0.875rem;" placeholder="{{ global_days }}">
+              </td>
+              <td style="padding: 0.75rem 1rem; color: var(--text-muted);">
+                <span class="badge {% if policy.custom_days %}badge-primary{% else %}badge-secondary{% endif %}">
+                  {{ policy.effective_days }} Days {% if policy.custom_days %}(Custom){% else %}(Global){% endif %}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border-subtle);">
+        <a href="{% url 'common:recycle_bin' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">Save Retention Policies</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

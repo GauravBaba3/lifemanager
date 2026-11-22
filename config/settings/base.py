@@ -23,6 +23,9 @@ INSTALLED_APPS = [
 
     # Phase 1: Authentication & User Settings
     'apps.accounts',
+
+    # Phase 2: Common Application Infrastructure
+    'apps.common',
 ]
 
 MIDDLEWARE = [
