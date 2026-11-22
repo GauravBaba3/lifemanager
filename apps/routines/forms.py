@@ -24,9 +24,10 @@ WEEKDAY_CHOICES = [
 class ActivityCategoryForm(forms.ModelForm):
     class Meta:
         model = ActivityCategory
-        fields = ['name', 'color', 'icon']
+        fields = ['name', 'description', 'color', 'icon']
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Category Name'}),
+            'description': forms.Textarea(attrs={'class': 'form-input', 'rows': 2, 'placeholder': 'Category Description (optional)'}),
             'color': forms.TextInput(attrs={'class': 'form-input', 'type': 'color'}),
             'icon': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'e.g., sun, book, dumbbell'}),
         }

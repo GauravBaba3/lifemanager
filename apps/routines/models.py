@@ -30,6 +30,7 @@ class ActivityCategory(TimeStampedModel, UserScopedModel):
     User-scoped color-coded categorization for activities and routines.
     """
     name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
     color = models.CharField(max_length=7, default='#3B82F6')
     icon = models.CharField(max_length=50, default='activity')
 
@@ -288,10 +289,13 @@ class OccurrenceOverride(TimeStampedModel, UserScopedModel):
 class ActivitySkipLog(TimeStampedModel, UserScopedModel):
     """
     Immutable audit log recording activity skip events with optional reasons.
+    Preserves audit history with SET_NULL even if parent occurrence is permanently purged.
     """
     occurrence = models.ForeignKey(
         ActivityOccurrence,
-        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
         related_name='skip_logs'
     )
     date = models.DateField(db_index=True)
@@ -308,16 +312,20 @@ class ActivitySkipLog(TimeStampedModel, UserScopedModel):
         verbose_name_plural = _('activity skip logs')
 
     def __str__(self):
-        return f"Skipped: {self.activity_title_snapshot or self.occurrence.title} on {self.date}"
+        title = self.activity_title_snapshot or (self.occurrence.title if self.occurrence else _('Deleted Activity'))
+        return f"Skipped: {title} on {self.date}"
 
 
 class ActivityRescheduleLog(TimeStampedModel, UserScopedModel):
     """
     Audit log preserving full history when an activity is rescheduled to another date or time.
+    Preserves audit history with SET_NULL even if parent occurrence is permanently purged.
     """
     occurrence = models.ForeignKey(
         ActivityOccurrence,
-        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
         related_name='reschedule_logs'
     )
     original_date = models.DateField()
@@ -339,4 +347,5 @@ class ActivityRescheduleLog(TimeStampedModel, UserScopedModel):
         verbose_name_plural = _('activity reschedule logs')
 
     def __str__(self):
-        return f"Rescheduled: {self.activity_title_snapshot or self.occurrence.title} ({self.original_date} -> {self.rescheduled_to_date})"
+        title = self.activity_title_snapshot or (self.occurrence.title if self.occurrence else _('Deleted Activity'))
+        return f"Rescheduled: {title} ({self.original_date} -> {self.rescheduled_to_date})"

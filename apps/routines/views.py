@@ -214,7 +214,38 @@ def occurrence_edit_view(request, pk):
                     messages.success(request, _("Updated entire recurring schedule."))
             else:
                 # Standalone activity
+                old_title = occ.title
+                old_priority = occ.priority
+                old_category_id = occ.category_id
+                old_start = occ.start_time
+                old_end = occ.end_time
                 form.save()
+                occ.refresh_from_db()
+                changes = {}
+                if old_title != occ.title:
+                    changes['old_title'] = old_title
+                    changes['new_title'] = occ.title
+                if old_priority != occ.priority:
+                    changes['old_priority'] = old_priority
+                    changes['new_priority'] = occ.priority
+                if old_category_id != occ.category_id:
+                    changes['category_changed'] = True
+                    changes['new_category'] = occ.category.name if occ.category else None
+                if old_start != occ.start_time:
+                    changes['old_start_time'] = old_start.strftime('%H:%M')
+                    changes['new_start_time'] = occ.start_time.strftime('%H:%M')
+                if old_end != occ.end_time:
+                    changes['old_end_time'] = old_end.strftime('%H:%M')
+                    changes['new_end_time'] = occ.end_time.strftime('%H:%M')
+
+                ActivityLogger.log(
+                    user=request.user,
+                    action='UPDATE',
+                    module_name='routines',
+                    record_id=occ.id,
+                    record_title=occ.title,
+                    changes=changes or {'updated': True}
+                )
                 messages.success(request, _("Activity updated."))
 
             return redirect(f"/routines/?date={occ.date.isoformat()}")
@@ -487,6 +518,14 @@ def template_edit_view(request, pk):
             form = RoutineTemplateForm(request.POST, instance=template, user=request.user)
             if form.is_valid():
                 form.save()
+                ActivityLogger.log(
+                    user=request.user,
+                    action='UPDATE',
+                    module_name='routines',
+                    record_id=template.id,
+                    record_title=template.title,
+                    changes={'is_active': template.is_active}
+                )
                 messages.success(request, _("Template updated."))
                 return redirect('routines:template_edit', pk=template.pk)
         elif action == 'add_item':
@@ -496,6 +535,19 @@ def template_edit_view(request, pk):
                 item.user = request.user
                 item.template = template
                 item.save()
+                ActivityLogger.log(
+                    user=request.user,
+                    action='CREATE',
+                    module_name='routines',
+                    record_id=item.id,
+                    record_title=item.title,
+                    changes={
+                        'template': template.title,
+                        'priority': item.priority,
+                        'start_time': item.start_time.strftime('%H:%M'),
+                        'end_time': item.end_time.strftime('%H:%M')
+                    }
+                )
                 messages.success(request, _("Item '%(title)s' added to template.") % {'title': item.title})
                 return redirect('routines:template_edit', pk=template.pk)
             else:
@@ -509,7 +561,16 @@ def template_edit_view(request, pk):
         elif action == 'delete_item':
             item_id = request.POST.get('item_id')
             item = get_object_or_404(RoutineTemplateItem, pk=item_id, template=template, user=request.user)
+            item_title = item.title
             item.delete()
+            ActivityLogger.log(
+                user=request.user,
+                action='HARD_DELETE',
+                module_name='routines',
+                record_id=item_id,
+                record_title=item_title,
+                changes={'deleted_from_template': template.title}
+            )
             messages.success(request, _("Item removed from template."))
             return redirect('routines:template_edit', pk=template.pk)
 
@@ -599,7 +660,7 @@ def category_list_view(request):
                 module_name='routines',
                 record_id=cat.id,
                 record_title=cat.name,
-                changes={'color': cat.color, 'icon': cat.icon}
+                changes={'description': cat.description, 'color': cat.color, 'icon': cat.icon}
             )
             messages.success(request, _("Category '%(name)s' created.") % {'name': cat.name})
             return redirect('routines:category_list')

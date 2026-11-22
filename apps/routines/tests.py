@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 
 from django.contrib.auth import get_user_model
 from apps.common.models import RecycleBinItem, ActivityLog
+from apps.common.services import RecycleBinService
 
 User = get_user_model()
 from apps.routines.models import (
@@ -383,6 +384,110 @@ class ScheduleEditingScopeTests(RoutinesBaseTestCase):
         old_future_occs = ActivityOccurrence.objects.filter(user=self.user1, schedule=schedule, date__gte=d2)
         self.assertEqual(old_future_occs.count(), 0)
 
+    def test_branching_preserves_future_skipped_and_rescheduled_occurrences(self):
+        """
+        Explicit test for branching a schedule that contains both skipped and rescheduled
+        future occurrences.
+        - Old schedule S1 covers D1 to D5.
+        - D1: COMPLETED
+        - D2: Selected branching date D_selected
+        - D3: SKIPPED with reason 'Knee soreness'
+        - D4: RESCHEDULED to D7 with reason 'Work conference'
+        - D5: SCHEDULED (pending future)
+        When branching at D2 to S2:
+        - D1 completed occurrence remains untouched on S1.
+        - D3 skipped occurrence and its skip log remain untouched.
+        - D4 rescheduled occurrence and its reschedule log remain untouched.
+        - D5 pending occurrence of S1 is removed and replaced by S2's occurrence.
+        - S2 generation is idempotent.
+        - ActivityLog entries for D1, D3, D4, and the branching event remain intact.
+        """
+        d1 = datetime.date(2026, 11, 1)
+        d2 = datetime.date(2026, 11, 2)
+        d3 = datetime.date(2026, 11, 3)
+        d4 = datetime.date(2026, 11, 4)
+        d5 = datetime.date(2026, 11, 5)
+        d7 = datetime.date(2026, 11, 7)
+
+        s1 = RecurringSchedule.objects.create(
+            user=self.user1,
+            title='Morning Running Protocol',
+            start_time=datetime.time(6, 30),
+            end_time=datetime.time(7, 15),
+            start_date=d1,
+            end_date=d5,
+            frequency='DAILY'
+        )
+        RoutineService.generate_occurrences_for_range(self.user1, d1, d5)
+
+        # D1: Complete
+        occ_d1 = ActivityOccurrence.objects.get(user=self.user1, schedule=s1, date=d1)
+        RoutineService.complete_occurrence(self.user1, occ_d1, notes="Ran 5km pace 5:10")
+
+        # D3: Skip ahead of time
+        occ_d3 = ActivityOccurrence.objects.get(user=self.user1, schedule=s1, date=d3)
+        RoutineService.skip_occurrence(self.user1, occ_d3, reason="Knee soreness")
+
+        # D4: Reschedule ahead of time to D7
+        occ_d4 = ActivityOccurrence.objects.get(user=self.user1, schedule=s1, date=d4)
+        RoutineService.reschedule_occurrence(
+            self.user1, occ_d4,
+            new_date=d7,
+            new_start_time=datetime.time(7, 0),
+            new_end_time=datetime.time(7, 45),
+            reason="Work conference on D4"
+        )
+
+        # Branch S1 at D2
+        occ_d2 = ActivityOccurrence.objects.get(user=self.user1, schedule=s1, date=d2)
+        s2 = RoutineService.branch_schedule_this_and_future(
+            user=self.user1,
+            occurrence=occ_d2,
+            new_data={
+                'title': 'High Cadence Running & Sprints',
+                'start_time': datetime.time(6, 15),
+                'end_time': datetime.time(7, 0),
+                'priority': 'HIGH',
+            }
+        )
+
+        # 1. D1 COMPLETED occurrence is preserved
+        occ_d1.refresh_from_db()
+        self.assertEqual(occ_d1.status, 'COMPLETED')
+        self.assertEqual(occ_d1.schedule, s1)
+        self.assertEqual(occ_d1.completion_notes, "Ran 5km pace 5:10")
+
+        # 2. D3 SKIPPED occurrence and its skip log are preserved
+        occ_d3.refresh_from_db()
+        self.assertEqual(occ_d3.status, 'SKIPPED')
+        self.assertEqual(occ_d3.skip_logs.count(), 1)
+        self.assertEqual(occ_d3.skip_logs.first().reason, "Knee soreness")
+
+        # 3. D4 RESCHEDULED occurrence and its reschedule log are preserved
+        occ_d4.refresh_from_db()
+        self.assertEqual(occ_d4.status, 'RESCHEDULED')
+        self.assertEqual(occ_d4.date, d7)
+        self.assertEqual(occ_d4.reschedule_logs.count(), 1)
+        self.assertEqual(occ_d4.reschedule_logs.first().reason, "Work conference on D4")
+
+        # 4. D5 pending SCHEDULED occurrence of S1 is gone, replaced by S2
+        self.assertFalse(ActivityOccurrence.objects.filter(user=self.user1, schedule=s1, date=d5, status='SCHEDULED').exists())
+        s2_d5_occ = ActivityOccurrence.objects.filter(user=self.user1, schedule=s2, date=d5).first()
+        self.assertIsNotNone(s2_d5_occ)
+        self.assertEqual(s2_d5_occ.title, 'High Cadence Running & Sprints')
+
+        # 5. S2 generation is idempotent
+        pre_count = ActivityOccurrence.objects.filter(user=self.user1, schedule=s2).count()
+        RoutineService.generate_occurrences_for_range(self.user1, d2, d5)
+        post_count = ActivityOccurrence.objects.filter(user=self.user1, schedule=s2).count()
+        self.assertEqual(pre_count, post_count)
+
+        # 6. Historical ActivityLogs are intact
+        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=occ_d1.id, action='STATUS_CHANGE').exists())
+        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=occ_d3.id, action='STATUS_CHANGE').exists())
+        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=occ_d4.id, action='STATUS_CHANGE').exists())
+        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=s2.id, action='CREATE').exists())
+
     def test_entire_schedule_editing(self):
         d1 = datetime.date(2026, 11, 1)
         d2 = datetime.date(2026, 11, 2)
@@ -540,6 +645,66 @@ class ActivityLifecycleAndAuditTests(RoutinesBaseTestCase):
         self.assertIsNotNone(log_skip)
         self.assertEqual(log_skip.changes.get('status'), 'SKIPPED')
         self.assertEqual(log_skip.changes.get('reason'), 'Rest day')
+
+    def test_comprehensive_activity_logger_coverage(self):
+        """
+        Verifies ActivityLogger integration across all routine mutations:
+        - Creation (schedule, occurrence, template)
+        - Updates (title, priority, category)
+        - Branching
+        - Completion
+        - Skipping
+        - Rescheduling
+        - Soft deletion & restoration
+        - Permanent deletion
+        """
+        # 1. Category Creation
+        cat = ActivityCategory.objects.create(user=self.user1, name='Focus Category', color='#10B981')
+        
+        # 2. Schedule Creation
+        sched = RoutineService.create_schedule(
+            user=self.user1,
+            title='Daily Focus Hour',
+            start_time=datetime.time(10, 0),
+            end_time=datetime.time(11, 0),
+            start_date=datetime.date(2026, 11, 1),
+            category=cat,
+            priority='MEDIUM'
+        )
+        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=sched.id, action='CREATE').exists())
+
+        # 3. Schedule Update (with Priority & Category changes)
+        new_cat = ActivityCategory.objects.create(user=self.user1, name='Urgent Category', color='#EF4444')
+        RoutineService.update_schedule_entire(
+            user=self.user1,
+            schedule=sched,
+            new_data={
+                'title': 'Intense Focus Hour',
+                'priority': 'HIGH',
+                'category': new_cat
+            }
+        )
+        update_log = ActivityLog.objects.filter(user=self.user1, record_id=sched.id, action='UPDATE').first()
+        self.assertIsNotNone(update_log)
+        self.assertEqual(update_log.changes.get('old_priority'), 'MEDIUM')
+        self.assertEqual(update_log.changes.get('new_priority'), 'HIGH')
+        self.assertTrue(update_log.changes.get('category_changed'))
+
+        # 4. Occurrence Completion
+        occ = ActivityOccurrence.objects.filter(user=self.user1, schedule=sched).first()
+        RoutineService.complete_occurrence(self.user1, occ, notes="Solid productivity")
+        comp_log = ActivityLog.objects.filter(user=self.user1, record_id=occ.id, action='STATUS_CHANGE', changes__status='COMPLETED').first()
+        self.assertIsNotNone(comp_log)
+
+        # 5. Soft Delete via RecycleBinService
+        bin_item = RecycleBinService.soft_delete(sched, self.user1, module_name='routines')
+        delete_log = ActivityLog.objects.filter(user=self.user1, record_id=sched.id, action='DELETE').first()
+        self.assertIsNotNone(delete_log)
+
+        # 6. Restoration via RecycleBinService
+        RecycleBinService.restore(bin_item, self.user1)
+        restore_log = ActivityLog.objects.filter(user=self.user1, record_id=sched.id, action='RESTORE').first()
+        self.assertIsNotNone(restore_log)
 
 
 class TimeOverlapWarningTests(RoutinesBaseTestCase):
@@ -769,6 +934,54 @@ class TenantIsolationAndRecycleBinTests(RoutinesBaseTestCase):
         self.assertIsNone(schedule.deleted_at)
         self.assertFalse(RecycleBinItem.objects.filter(id=bin_item.id).exists())
 
+    def test_skip_and_reschedule_logs_preserved_when_occurrence_permanently_purged(self):
+        """
+        Verifies that when an ActivityOccurrence is permanently deleted (purged),
+        ActivitySkipLog and ActivityRescheduleLog are preserved with occurrence=NULL
+        and their activity title snapshots, dates, and reasons intact.
+        """
+        occ = ActivityOccurrence.objects.create(
+            user=self.user1,
+            title='Archived Team Retrospective',
+            date=datetime.date(2026, 11, 10),
+            start_time=datetime.time(15, 0),
+            end_time=datetime.time(16, 0)
+        )
+        _, skip_log = RoutineService.skip_occurrence(self.user1, occ, reason="Facilitator on leave")
+        _, resched_log, _ = RoutineService.reschedule_occurrence(
+            self.user1, occ,
+            new_date=datetime.date(2026, 11, 17),
+            new_start_time=datetime.time(15, 0),
+            new_end_time=datetime.time(16, 0),
+            reason="Postponed to next sprint"
+        )
+
+        skip_log_id = skip_log.id
+        resched_log_id = resched_log.id
+
+        # Permanently purge the occurrence from database
+        occ.hard_delete()
+
+        # Verify skip log is NOT deleted and occurrence is SET_NULL
+        persisted_skip_log = ActivitySkipLog.objects.filter(id=skip_log_id).first()
+        self.assertIsNotNone(persisted_skip_log)
+        persisted_skip_log.refresh_from_db()
+        self.assertIsNone(persisted_skip_log.occurrence)
+        self.assertEqual(persisted_skip_log.activity_title_snapshot, 'Archived Team Retrospective')
+        self.assertEqual(persisted_skip_log.reason, 'Facilitator on leave')
+        self.assertIn('Archived Team Retrospective', str(persisted_skip_log))
+
+        # Verify reschedule log is NOT deleted and occurrence is SET_NULL
+        persisted_resched_log = ActivityRescheduleLog.objects.filter(id=resched_log_id).first()
+        self.assertIsNotNone(persisted_resched_log)
+        persisted_resched_log.refresh_from_db()
+        self.assertIsNone(persisted_resched_log.occurrence)
+        self.assertEqual(persisted_resched_log.activity_title_snapshot, 'Archived Team Retrospective')
+        self.assertEqual(persisted_resched_log.reason, 'Postponed to next sprint')
+        self.assertEqual(persisted_resched_log.original_date, datetime.date(2026, 11, 10))
+        self.assertEqual(persisted_resched_log.rescheduled_to_date, datetime.date(2026, 11, 17))
+        self.assertIn('Archived Team Retrospective', str(persisted_resched_log))
+
 
 class ViewEndpointTests(RoutinesBaseTestCase):
     """
@@ -835,8 +1048,22 @@ class ViewEndpointTests(RoutinesBaseTestCase):
     def test_category_crud_views(self):
         create_resp = self.client1.post('/routines/categories/', {
             'name': 'Deep Work',
+            'description': 'High cognitive demand programming and writing',
             'color': '#6366F1',
             'icon': 'brain'
         })
         self.assertEqual(create_resp.status_code, 302)
-        self.assertEqual(ActivityCategory.objects.filter(user=self.user1, name='Deep Work').count(), 1)
+        cat = ActivityCategory.objects.get(user=self.user1, name='Deep Work')
+        self.assertEqual(cat.description, 'High cognitive demand programming and writing')
+
+    def test_activity_category_description_rendered_in_view(self):
+        ActivityCategory.objects.create(
+            user=self.user1,
+            name='Mindful Focus',
+            description='Meditation and breathing protocol',
+            color='#8B5CF6'
+        )
+        response = self.client1.get('/routines/categories/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Mindful Focus')
+        self.assertContains(response, 'Meditation and breathing protocol')

@@ -230,6 +230,11 @@ class RoutineService:
         Preserves historical completed/skipped occurrences intact.
         """
         old_title = schedule.title
+        old_priority = schedule.priority
+        old_category_id = schedule.category_id
+        old_start_time = schedule.start_time
+        old_end_time = schedule.end_time
+
         for field, val in new_data.items():
             if hasattr(schedule, field):
                 setattr(schedule, field, val)
@@ -255,13 +260,30 @@ class RoutineService:
                 occ.end_time = new_data['end_time']
             occ.save()
 
+        changes = {'scope': 'entire_schedule'}
+        if old_title != schedule.title:
+            changes['old_title'] = old_title
+            changes['new_title'] = schedule.title
+        if old_priority != schedule.priority:
+            changes['old_priority'] = old_priority
+            changes['new_priority'] = schedule.priority
+        if old_category_id != schedule.category_id:
+            changes['category_changed'] = True
+            changes['new_category'] = schedule.category.name if schedule.category else None
+        if old_start_time != schedule.start_time:
+            changes['old_start_time'] = old_start_time.strftime('%H:%M')
+            changes['new_start_time'] = schedule.start_time.strftime('%H:%M')
+        if old_end_time != schedule.end_time:
+            changes['old_end_time'] = old_end_time.strftime('%H:%M')
+            changes['new_end_time'] = schedule.end_time.strftime('%H:%M')
+
         ActivityLogger.log(
             user=user,
             action='UPDATE',
             module_name='routines',
             record_id=schedule.id,
             record_title=schedule.title,
-            changes={'title_changed': old_title != schedule.title, 'scope': 'entire_schedule'}
+            changes=changes
         )
         return schedule
 
@@ -331,8 +353,27 @@ class RoutineService:
             record_id=old_schedule.id,
             record_title=old_schedule.title,
             changes={
+                'branch_event': 'truncated_at_branch',
                 'branched_at': d_selected.isoformat(),
-                'new_schedule_id': str(branched_schedule.id)
+                'new_end_date': old_schedule.end_date.isoformat(),
+                'branched_into_schedule_id': str(branched_schedule.id)
+            }
+        )
+
+        ActivityLogger.log(
+            user=user,
+            action='CREATE',
+            module_name='routines',
+            record_id=branched_schedule.id,
+            record_title=branched_schedule.title,
+            changes={
+                'branch_event': 'created_from_branch',
+                'start_date': d_selected.isoformat(),
+                'priority': branched_schedule.priority,
+                'frequency': branched_schedule.frequency,
+                'start_time': branched_schedule.start_time.strftime('%H:%M'),
+                'end_time': branched_schedule.end_time.strftime('%H:%M'),
+                'branched_from_schedule_id': str(old_schedule.id)
             }
         )
         return branched_schedule
@@ -346,6 +387,11 @@ class RoutineService:
         Modifies "This occurrence only".
         Creates/updates OccurrenceOverride and marks occurrence.is_override = True.
         """
+        old_title = occurrence.title
+        old_priority = occurrence.priority
+        old_start = occurrence.start_time
+        old_end = occurrence.end_time
+
         override, _ = OccurrenceOverride.objects.get_or_create(
             occurrence=occurrence,
             user=user,
@@ -376,13 +422,27 @@ class RoutineService:
         occurrence.is_override = True
         occurrence.save()
 
+        changes = {'scope': 'this_occurrence_only', 'override': True}
+        if custom_title and custom_title != old_title:
+            changes['old_title'] = old_title
+            changes['new_title'] = custom_title
+        if custom_priority and custom_priority != old_priority:
+            changes['old_priority'] = old_priority
+            changes['new_priority'] = custom_priority
+        if custom_start_time and custom_start_time != old_start:
+            changes['old_start_time'] = old_start.strftime('%H:%M')
+            changes['new_start_time'] = custom_start_time.strftime('%H:%M')
+        if custom_end_time and custom_end_time != old_end:
+            changes['old_end_time'] = old_end.strftime('%H:%M')
+            changes['new_end_time'] = custom_end_time.strftime('%H:%M')
+
         ActivityLogger.log(
             user=user,
             action='UPDATE',
             module_name='routines',
             record_id=occurrence.id,
             record_title=occurrence.title,
-            changes={'scope': 'this_occurrence_only', 'override': True}
+            changes=changes
         )
         return occurrence
 
