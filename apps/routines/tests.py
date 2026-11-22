@@ -1067,3 +1067,168 @@ class ViewEndpointTests(RoutinesBaseTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Mindful Focus')
         self.assertContains(response, 'Meditation and breathing protocol')
+
+
+class RecurrenceBranchingSupersededHistoricalTests(RoutinesBaseTestCase):
+    """
+    Tests for recurrence branching ("This and future") with future skipped and rescheduled occurrences:
+    - Verifies old schedule S1 is truncated (end_date = branch_date - 1 day).
+    - Verifies future SCHEDULED occurrences of S1 are deleted.
+    - Verifies existing future SKIPPED and RESCHEDULED occurrences of S1 are preserved with is_superseded=True.
+    - Verifies ActivitySkipLog and ActivityRescheduleLog remain intact with full timestamps and reasons.
+    - Verifies new branched schedule S2 generates active occurrences (is_superseded=False) starting at branch date.
+    - Verifies Daily Planner displays only effective active occurrences in metrics, avoiding confusing duplicates.
+    - Verifies Daily Planner presents superseded records as non-actionable historical audit items.
+    - Verifies overlap detection ignores superseded records.
+    - Verifies protection of superseded records against mutations.
+    """
+
+    def test_branching_with_future_skipped_and_rescheduled_superseded_distinction(self):
+        # 1. Setup recurring schedule S1: DAILY from Nov 20 to Nov 30
+        s1 = RoutineService.create_schedule(
+            user=self.user1,
+            title='Morning Cardio',
+            start_time=datetime.time(7, 0),
+            end_time=datetime.time(7, 45),
+            start_date=datetime.date(2026, 11, 20),
+            end_date=datetime.date(2026, 11, 30),
+            frequency='DAILY',
+            category=self.category1,
+            priority='HIGH',
+            description='Daily cardio workout'
+        )
+
+        # Confirm occurrences exist for Nov 20 to Nov 30 (11 days)
+        self.assertEqual(ActivityOccurrence.objects.filter(user=self.user1, schedule=s1).count(), 11)
+
+        # 2. On Nov 25: User skips occurrence with a specific reason
+        occ_nov25 = ActivityOccurrence.objects.get(user=self.user1, schedule=s1, date=datetime.date(2026, 11, 25))
+        RoutineService.skip_occurrence(
+            user=self.user1,
+            occurrence=occ_nov25,
+            reason="Pre-booked doctor appointment"
+        )
+        occ_nov25.refresh_from_db()
+        self.assertEqual(occ_nov25.status, 'SKIPPED')
+
+        # 3. On Nov 26: User reschedules occurrence to evening time slot with a specific reason
+        occ_nov26 = ActivityOccurrence.objects.get(user=self.user1, schedule=s1, date=datetime.date(2026, 11, 26))
+        RoutineService.reschedule_occurrence(
+            user=self.user1,
+            occurrence=occ_nov26,
+            new_date=datetime.date(2026, 11, 26),
+            new_start_time=datetime.time(17, 0),
+            new_end_time=datetime.time(17, 45),
+            reason="Team offsite conflict in the morning"
+        )
+        occ_nov26.refresh_from_db()
+        self.assertEqual(occ_nov26.status, 'RESCHEDULED')
+        self.assertEqual(occ_nov26.date, datetime.date(2026, 11, 26))
+        self.assertEqual(occ_nov26.start_time, datetime.time(17, 0))
+
+        # 4. User edits recurring schedule using "This and future" effective Nov 25
+        # Branching S1 into S2
+        s2 = RoutineService.branch_schedule_this_and_future(
+            user=self.user1,
+            occurrence=occ_nov25,
+            new_data={
+                'title': 'Morning HIIT & Stretching',
+                'start_time': datetime.time(7, 30),
+                'end_time': datetime.time(8, 15),
+                'priority': 'HIGH',
+                'end_date': datetime.date(2026, 11, 30)
+            }
+        )
+
+        # 5. Verify Old Schedule S1 is truncated to Nov 24
+        s1.refresh_from_db()
+        self.assertEqual(s1.end_date, datetime.date(2026, 11, 24))
+
+        # 6. Verify Superseded Historical Records are preserved with is_superseded=True
+        occ_nov25.refresh_from_db()
+        self.assertTrue(occ_nov25.is_superseded, "Old skipped occurrence on Nov 25 must be marked is_superseded=True")
+        self.assertEqual(occ_nov25.status, 'SKIPPED')
+        self.assertEqual(occ_nov25.schedule_id, s1.id)
+
+        occ_nov26.refresh_from_db()
+        self.assertTrue(occ_nov26.is_superseded, "Old rescheduled occurrence from Nov 26 must be marked is_superseded=True")
+        self.assertEqual(occ_nov26.status, 'RESCHEDULED')
+        self.assertEqual(occ_nov26.schedule_id, s1.id)
+
+        # 7. Verify Skip and Reschedule audit logs are completely preserved
+        skip_log = ActivitySkipLog.objects.get(occurrence=occ_nov25)
+        self.assertEqual(skip_log.reason, "Pre-booked doctor appointment")
+        self.assertEqual(skip_log.date, datetime.date(2026, 11, 25))
+        self.assertEqual(skip_log.user, self.user1)
+
+        reschedule_log = ActivityRescheduleLog.objects.get(occurrence=occ_nov26)
+        self.assertEqual(reschedule_log.reason, "Team offsite conflict in the morning")
+        self.assertEqual(reschedule_log.original_date, datetime.date(2026, 11, 26))
+        self.assertEqual(reschedule_log.rescheduled_to_date, datetime.date(2026, 11, 26))
+        self.assertEqual(reschedule_log.rescheduled_to_start_time, datetime.time(17, 0))
+        self.assertEqual(reschedule_log.user, self.user1)
+
+        # 8. Verify New Schedule S2 generates active occurrences (is_superseded=False)
+        self.assertEqual(s2.start_date, datetime.date(2026, 11, 25))
+        new_occ_nov25 = ActivityOccurrence.objects.get(user=self.user1, schedule=s2, date=datetime.date(2026, 11, 25))
+        self.assertFalse(new_occ_nov25.is_superseded)
+        self.assertEqual(new_occ_nov25.status, 'SCHEDULED')
+        self.assertEqual(new_occ_nov25.title, 'Morning HIIT & Stretching')
+        self.assertEqual(new_occ_nov25.start_time, datetime.time(7, 30))
+
+        new_occ_nov26 = ActivityOccurrence.objects.get(user=self.user1, schedule=s2, date=datetime.date(2026, 11, 26))
+        self.assertFalse(new_occ_nov26.is_superseded)
+        self.assertEqual(new_occ_nov26.status, 'SCHEDULED')
+        self.assertEqual(new_occ_nov26.title, 'Morning HIIT & Stretching')
+
+        # 9. Verify Daily Planner view for Nov 25:
+        # Effective activities are not duplicated in active metrics!
+        response_nov25 = self.client1.get('/routines/?date=2026-11-25')
+        self.assertEqual(response_nov25.status_code, 200)
+
+        # Metrics count only effective active occurrences
+        self.assertEqual(response_nov25.context['total_count'], 1)
+        self.assertEqual(response_nov25.context['scheduled_count'], 1)
+        self.assertEqual(response_nov25.context['superseded_count'], 1)
+
+        # Visual distinction in HTML
+        self.assertContains(response_nov25, 'Morning HIIT &amp; Stretching')
+        self.assertContains(response_nov25, 'Morning Cardio')
+        self.assertContains(response_nov25, 'Superseded History')
+        self.assertContains(response_nov25, 'Pre-booked doctor appointment')
+        self.assertContains(response_nov25, 'Preserved Historical Audit Record')
+
+        # 10. Verify Daily Planner view for Nov 26:
+        # Effective activities are not duplicated in active metrics on Nov 26 either!
+        response_nov26 = self.client1.get('/routines/?date=2026-11-26')
+        self.assertEqual(response_nov26.status_code, 200)
+        self.assertEqual(response_nov26.context['total_count'], 1)
+        self.assertEqual(response_nov26.context['scheduled_count'], 1)
+        self.assertEqual(response_nov26.context['superseded_count'], 1)
+        self.assertContains(response_nov26, 'Morning HIIT &amp; Stretching')
+        self.assertContains(response_nov26, 'Morning Cardio')
+        self.assertContains(response_nov26, 'Team offsite conflict in the morning')
+        self.assertContains(response_nov26, 'Superseded History')
+
+        # 11. Verify no false time overlap warnings between active and superseded items
+        self.assertEqual(len(response_nov25.context['overlap_warnings']), 0)
+        self.assertEqual(len(response_nov26.context['overlap_warnings']), 0)
+
+        # 13. Verify Idempotent recurrence generation
+        RoutineService.generate_occurrences_for_range(
+            self.user1,
+            datetime.date(2026, 11, 20),
+            datetime.date(2026, 11, 30)
+        )
+        self.assertEqual(ActivityOccurrence.objects.filter(user=self.user1, schedule=s2).count(), 6)
+
+        # 14. Verify Protection of superseded records from modification
+        complete_resp = self.client1.post(f'/routines/occurrences/{occ_nov25.id}/complete/')
+        self.assertEqual(complete_resp.status_code, 302)
+        occ_nov25.refresh_from_db()
+        self.assertEqual(occ_nov25.status, 'SKIPPED')
+
+        delete_resp = self.client1.post(f'/routines/occurrences/{occ_nov25.id}/delete/')
+        self.assertEqual(delete_resp.status_code, 302)
+        occ_nov25.refresh_from_db()
+        self.assertFalse(occ_nov25.is_deleted)

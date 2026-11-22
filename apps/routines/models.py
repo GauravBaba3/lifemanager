@@ -211,6 +211,7 @@ class ActivityOccurrence(TimeStampedModel, SoftDeletableModel, UserScopedModel):
     completed_at = models.DateTimeField(null=True, blank=True)
     completion_notes = models.TextField(blank=True)
     is_override = models.BooleanField(default=False)
+    is_superseded = models.BooleanField(default=False, db_index=True)
 
     # Historical data preservation snapshots
     original_schedule_title = models.CharField(max_length=200, blank=True)
@@ -232,6 +233,7 @@ class ActivityOccurrence(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             models.Index(fields=['user', 'date']),
             models.Index(fields=['user', 'status']),
             models.Index(fields=['user', 'date', 'status']),
+            models.Index(fields=['user', 'date', 'is_superseded']),
         ]
         verbose_name = _('activity occurrence')
         verbose_name_plural = _('activity occurrences')

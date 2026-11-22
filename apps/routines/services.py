@@ -37,9 +37,10 @@ class RoutineService:
         Detects overlapping time slots among a collection of occurrences.
         Returns a list of warning dicts: [{'occurrence_a': ..., 'occurrence_b': ..., 'message': ...}]
         Rule: Allows overlapping activities but highlights clear warnings.
+        Ignores superseded historical records so they do not conflict with active occurrences.
         """
         sorted_items = sorted(
-            [o for o in occurrences if o.start_time and o.end_time],
+            [o for o in occurrences if o.start_time and o.end_time and not getattr(o, 'is_superseded', False)],
             key=lambda x: (x.date, x.start_time)
         )
         overlaps = []
@@ -73,11 +74,13 @@ class RoutineService:
         """
         Checks if a given time slot on a date overlaps with existing user occurrences.
         Returns a list of overlap warning messages.
+        Excludes superseded historical records.
         """
         qs = ActivityOccurrence.objects.filter(
             user=user,
             date=date,
-            is_deleted=False
+            is_deleted=False,
+            is_superseded=False
         )
         if exclude_occurrence_id:
             qs = qs.exclude(id=exclude_occurrence_id)
@@ -316,7 +319,19 @@ class RoutineService:
         )
         future_uncompleted.hard_delete()
 
-        # 3. Create new branched schedule starting from d_selected
+        # 3. Mark remaining historical occurrences of old_schedule on or after d_selected as superseded
+        # Preserves skip logs, reschedule logs, completion notes, and audit history.
+        superseded_occs = ActivityOccurrence.objects.filter(
+            user=user,
+            schedule=old_schedule
+        ).filter(
+            models.Q(date__gte=d_selected) | models.Q(original_date__gte=d_selected)
+        )
+        for occ in superseded_occs:
+            occ.is_superseded = True
+            occ.save(update_fields=['is_superseded', 'updated_at'])
+
+        # 4. Create new branched schedule starting from d_selected
         new_title = new_data.get('title', old_schedule.title)
         new_start_time = new_data.get('start_time', old_schedule.start_time)
         new_end_time = new_data.get('end_time', old_schedule.end_time)
@@ -520,6 +535,10 @@ class RoutineService:
 
         if new_start_time >= new_end_time:
             raise ValidationError({'new_end_time': _("End time must be after start time.")})
+
+        if occurrence.schedule and new_date != occurrence.date:
+            if ActivityOccurrence.objects.filter(user=user, schedule=occurrence.schedule, date=new_date).exclude(id=occurrence.id).exists():
+                raise ValidationError({'new_date': _("An occurrence for this recurring schedule already exists on the selected date.")})
 
         # Check for potential time overlaps on target date
         warnings = cls.check_occurrence_overlap(

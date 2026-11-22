@@ -60,17 +60,20 @@ def planner_view(request):
         user=request.user,
         date=target_date,
         is_deleted=False
-    ).select_related('category', 'schedule', 'override').order_by('start_time'))
+    ).select_related('category', 'schedule', 'override').prefetch_related('skip_logs', 'reschedule_logs').order_by('is_superseded', 'start_time'))
 
-    # Detect time overlap warnings
-    overlap_warnings = RoutineService.detect_overlaps(occurrences)
+    # Detect time overlap warnings (evaluated strictly across active occurrences)
+    active_occurrences = [o for o in occurrences if not o.is_superseded]
+    superseded_occurrences = [o for o in occurrences if o.is_superseded]
+    overlap_warnings = RoutineService.detect_overlaps(active_occurrences)
 
-    # Metrics
-    total_count = len(occurrences)
-    completed_count = sum(1 for o in occurrences if o.status == 'COMPLETED')
-    skipped_count = sum(1 for o in occurrences if o.status == 'SKIPPED')
-    rescheduled_count = sum(1 for o in occurrences if o.status == 'RESCHEDULED')
-    scheduled_count = sum(1 for o in occurrences if o.status == 'SCHEDULED')
+    # Metrics (computed strictly on active occurrences so superseded historical duplicates never inflate counts)
+    total_count = len(active_occurrences)
+    completed_count = sum(1 for o in active_occurrences if o.status == 'COMPLETED')
+    skipped_count = sum(1 for o in active_occurrences if o.status == 'SKIPPED')
+    rescheduled_count = sum(1 for o in active_occurrences if o.status == 'RESCHEDULED')
+    scheduled_count = sum(1 for o in active_occurrences if o.status == 'SCHEDULED')
+    superseded_count = len(superseded_occurrences)
 
     # Routine templates for "Apply Template" modal
     templates = RoutineTemplate.objects.filter(user=request.user, is_active=True, is_deleted=False)
@@ -86,12 +89,15 @@ def planner_view(request):
         'today_date': today_date,
         'is_today': (target_date == today_date),
         'occurrences': occurrences,
+        'active_occurrences': active_occurrences,
+        'superseded_occurrences': superseded_occurrences,
         'overlap_warnings': overlap_warnings,
         'total_count': total_count,
         'completed_count': completed_count,
         'skipped_count': skipped_count,
         'rescheduled_count': rescheduled_count,
         'scheduled_count': scheduled_count,
+        'superseded_count': superseded_count,
         'templates': templates,
         'complete_form': ActivityCompleteForm(),
         'skip_form': ActivitySkipForm(),
@@ -162,6 +168,9 @@ def occurrence_edit_view(request, pk):
     - Entire schedule
     """
     occ = get_object_or_404(ActivityOccurrence, pk=pk, user=request.user, is_deleted=False)
+    if occ.is_superseded:
+        messages.error(request, _("Cannot modify a superseded historical record."))
+        return redirect(f"/routines/?date={occ.date.isoformat()}")
     is_recurring = occ.schedule is not None
 
     if request.method == 'POST':
@@ -275,6 +284,9 @@ def occurrence_complete_view(request, pk):
     Mark an activity occurrence as COMPLETED with optional notes.
     """
     occ = get_object_or_404(ActivityOccurrence, pk=pk, user=request.user, is_deleted=False)
+    if occ.is_superseded:
+        messages.error(request, _("Cannot modify a superseded historical record."))
+        return redirect(f"/routines/?date={occ.date.isoformat()}")
     form = ActivityCompleteForm(request.POST)
     notes = ""
     if form.is_valid():
@@ -292,6 +304,9 @@ def occurrence_skip_view(request, pk):
     Mark an activity occurrence as SKIPPED with optional reason.
     """
     occ = get_object_or_404(ActivityOccurrence, pk=pk, user=request.user, is_deleted=False)
+    if occ.is_superseded:
+        messages.error(request, _("Cannot modify a superseded historical record."))
+        return redirect(f"/routines/?date={occ.date.isoformat()}")
     form = ActivitySkipForm(request.POST)
     reason = ""
     if form.is_valid():
@@ -309,6 +324,9 @@ def occurrence_reschedule_view(request, pk):
     Reschedule an activity occurrence to another date or time.
     """
     occ = get_object_or_404(ActivityOccurrence, pk=pk, user=request.user, is_deleted=False)
+    if occ.is_superseded:
+        messages.error(request, _("Cannot modify a superseded historical record."))
+        return redirect(f"/routines/?date={occ.date.isoformat()}")
     form = ActivityRescheduleForm(request.POST)
     if form.is_valid():
         new_date = form.cleaned_data['new_date']
@@ -342,6 +360,9 @@ def occurrence_delete_view(request, pk):
     Soft-delete an activity occurrence via RecycleBinService.
     """
     occ = get_object_or_404(ActivityOccurrence, pk=pk, user=request.user, is_deleted=False)
+    if occ.is_superseded:
+        messages.error(request, _("Cannot delete a superseded historical audit record."))
+        return redirect(f"/routines/?date={occ.date.isoformat()}")
     target_date = occ.date
     RecycleBinService.soft_delete(instance=occ, user=request.user, module_name='routines', record_title=occ.title)
     messages.success(request, _("Activity '%(title)s' moved to Recycle Bin.") % {'title': occ.title})
