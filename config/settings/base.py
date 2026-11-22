@@ -26,6 +26,9 @@ INSTALLED_APPS = [
 
     # Phase 2: Common Application Infrastructure
     'apps.common',
+
+    # Phase 3: Routines, Activities & Recurrence Engine
+    'apps.routines',
 ]
 
 MIDDLEWARE = [

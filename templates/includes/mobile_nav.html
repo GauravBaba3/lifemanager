@@ -1,4 +1,12 @@
 <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+  <a href="{% url 'routines:planner' %}" class="mobile-nav-link {% if request.resolver_match.url_name == 'planner' or request.resolver_match.url_name == 'planner_alt' %}active{% endif %}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"></circle>
+      <polyline points="12 6 12 12 16 14"></polyline>
+    </svg>
+    <span>Planner</span>
+  </a>
+
   <a href="{% url 'accounts:profile' %}" class="mobile-nav-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>

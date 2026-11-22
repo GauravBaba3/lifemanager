@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Create Routine Template | LifeManager{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 0 auto;">
+
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">New Routine Template</h1>
+      <div class="text-sm text-muted">
+        Create a reusable activity blueprint that can be scheduled across multiple days.
+      </div>
+    </div>
+    <a href="{% url 'routines:template_list' %}" class="btn btn-secondary btn-sm">Back</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem;">
+    <form method="POST">
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+      <div class="alert alert-danger">
+        {{ form.non_field_errors }}
+      </div>
+      {% endif %}
+
+      <div class="form-group">
+        <label class="form-label">Template Title</label>
+        {{ form.title }}
+        {% if form.title.errors %}<div class="form-error">{{ form.title.errors }}</div>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Description / Goal</label>
+        {{ form.description }}
+        {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+          {{ form.is_active }}
+          <span class="text-sm font-semibold">Active Template</span>
+        </label>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+        <a href="{% url 'routines:template_list' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">Create & Add Items</button>
+      </div>
+    </form>
+  </div>
+
+</div>
+{% endblock %}

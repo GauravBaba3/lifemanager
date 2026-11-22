@@ -56,17 +56,46 @@
       <span>Global Search</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Productivity (Phases 3-9)</div>
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Routines & Activities (Phase 3)</div>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 3">
+    <a href="{% url 'routines:planner' %}" class="nav-item {% if request.resolver_match.url_name == 'planner' or request.resolver_match.url_name == 'planner_alt' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="10"></circle>
         <polyline points="12 6 12 12 16 14"></polyline>
       </svg>
-      <span>Daily Routine</span>
-    </span>
+      <span>Daily Planner</span>
+    </a>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 3">
+    <a href="{% url 'routines:schedule_list' %}" class="nav-item {% if request.resolver_match.url_name == 'schedule_list' or request.resolver_match.url_name == 'schedule_create' or request.resolver_match.url_name == 'schedule_edit' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 2v6h-6"></path>
+        <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
+        <path d="M3 22v-6h6"></path>
+        <path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path>
+      </svg>
+      <span>Recurring Schedules</span>
+    </a>
+
+    <a href="{% url 'routines:template_list' %}" class="nav-item {% if request.resolver_match.url_name == 'template_list' or request.resolver_match.url_name == 'template_create' or request.resolver_match.url_name == 'template_edit' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+        <line x1="3" y1="9" x2="21" y2="9"></line>
+        <line x1="9" y1="21" x2="9" y2="9"></line>
+      </svg>
+      <span>Routine Templates</span>
+    </a>
+
+    <a href="{% url 'routines:category_list' %}" class="nav-item {% if request.resolver_match.url_name == 'category_list' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
+      </svg>
+      <span>Activity Categories</span>
+    </a>
+
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 4-9)</div>
+
+    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 4: Tasks & Subtasks">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="9 11 12 14 22 4"></polyline>
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
@@ -74,14 +103,21 @@
       <span>Tasks & Subtasks</span>
     </span>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 3">
+    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 5: Habits & Goals">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
+      </svg>
+      <span>Habits & Goals</span>
+    </span>
+
+    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 6: Finance & Budgets">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
       </svg>
       <span>Personal Finance</span>
     </span>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 7">
+    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 7: Steps & GPS">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 16v-2.38C4 11.5 5.79 9.5 8 9.5s4 2 4 4.12V16"></path>
         <path d="M12 20v-2.38c0-2.12 1.79-4.12 4-4.12s4 2 4 4.12V20"></path>
@@ -89,7 +125,7 @@
       <span>Steps & Walking</span>
     </span>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 8">
+    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 8: Document Vault">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
       </svg>

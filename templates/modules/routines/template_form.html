@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Template: {{ template.title }} | LifeManager{% endblock %}
+
+{% block content %}
+<div style="max-width: 840px; margin: 0 auto;">
+
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Template: {{ template.title }}</h1>
+      <div class="text-sm text-muted">
+        Configure template details and add activities in planned chronological sequence.
+      </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem;">
+      <a href="{% url 'routines:template_list' %}" class="btn btn-secondary btn-sm">All Templates</a>
+    </div>
+  </div>
+
+  <!-- Template Details Form -->
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+    <h3 style="font-size: 1.125rem; font-weight: 600; margin-bottom: 1rem;">Template Settings</h3>
+    <form method="POST">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update_template">
+
+      <div class="form-group">
+        <label class="form-label">Template Title</label>
+        {{ form.title }}
+        {% if form.title.errors %}<div class="form-error">{{ form.title.errors }}</div>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        {{ form.description }}
+        {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+          {{ form.is_active }}
+          <span class="text-sm font-semibold">Active Template</span>
+        </label>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end;">
+        <button type="submit" class="btn btn-primary btn-sm">Update Template Settings</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Add Item Form -->
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+    <h3 style="font-size: 1.125rem; font-weight: 600; margin-bottom: 1rem;">Add Activity to Template</h3>
+    <form method="POST">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_item">
+
+      {% if item_form.non_field_errors %}
+      <div class="alert alert-danger">{{ item_form.non_field_errors }}</div>
+      {% endif %}
+
+      <div class="form-group">
+        <label class="form-label">Activity Title</label>
+        {{ item_form.title }}
+        {% if item_form.title.errors %}<div class="form-error">{{ item_form.title.errors }}</div>{% endif %}
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          {{ item_form.category }}
+          {% if item_form.category.errors %}<div class="form-error">{{ item_form.category.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label">Priority</label>
+          {{ item_form.priority }}
+          {% if item_form.priority.errors %}<div class="form-error">{{ item_form.priority.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label">Start Time</label>
+          {{ item_form.start_time }}
+          {% if item_form.start_time.errors %}<div class="form-error">{{ item_form.start_time.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label">End Time</label>
+          {{ item_form.end_time }}
+          {% if item_form.end_time.errors %}<div class="form-error">{{ item_form.end_time.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end;">
+        <button type="submit" class="btn btn-primary btn-sm">Add Activity Slot</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Configured Template Items List -->
+  <div class="card" style="padding: 0; overflow: hidden;">
+    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
+      <h3 class="card-title">Configured Template Items</h3>
+      <span class="text-xs text-muted">{{ items|length }} Item{{ items|length|pluralize }}</span>
+    </div>
+
+    {% if items %}
+    <div style="display: flex; flex-direction: column;">
+      {% for item in items %}
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border-subtle); gap: 1rem;">
+        <div style="display: flex; gap: 1rem; align-items: center;">
+          <div style="text-align: center; min-width: 80px; padding: 0.25rem 0.5rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+            <div style="font-size: 0.8125rem; font-weight: 700;">{{ item.start_time|time:"H:i" }}</div>
+            <div class="text-xs text-muted">{{ item.end_time|time:"H:i" }}</div>
+          </div>
+          <div>
+            <div style="font-weight: 600; font-size: 0.9375rem; display: flex; align-items: center; gap: 0.5rem;">
+              {{ item.title }}
+              {% if item.category %}
+              <span class="badge" style="background-color: {{ item.category.color }}22; color: {{ item.category.color }}; border: 1px solid {{ item.category.color }}44;">
+                {{ item.category.name }}
+              </span>
+              {% endif %}
+              {% if item.priority == 'HIGH' %}
+              <span class="badge badge-danger">High</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <form method="POST" style="margin: 0;" onsubmit="return confirm('Remove this item from template?');">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="delete_item">
+          <input type="hidden" name="item_id" value="{{ item.id }}">
+          <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-danger);">Remove</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 2.5rem 1.5rem;">
+      <p class="text-sm text-muted" style="margin: 0;">No items in this template yet. Use the form above to add activities.</p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,437 @@
+{% extends "base.html" %}
+
+{% block title %}Daily Planner - {{ target_date|date:"l, M j, Y" }} | LifeManager{% endblock %}
+
+{% block content %}
+<div style="max-width: 1080px; margin: 0 auto;">
+
+  <!-- Header & Date Navigation -->
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+    <div>
+      <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">Daily Routine & Planner</h1>
+      <div class="text-sm text-muted">
+        Manage daily scheduled activities, handle time overlaps, and log execution history.
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      {% if templates %}
+      <button type="button" class="btn btn-secondary btn-sm" onclick="openModal('apply-template-modal')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="3" y1="9" x2="21" y2="9"></line>
+        </svg>
+        Apply Template
+      </button>
+      {% endif %}
+
+      <a href="{% url 'routines:occurrence_create' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-primary btn-sm">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        Add Activity
+      </a>
+    </div>
+  </div>
+
+  <!-- Date Navigation Bar -->
+  <div class="card" style="padding: 1rem 1.25rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <a href="?date={{ prev_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm" title="Previous Day">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </a>
+
+        <form method="GET" action="{% url 'routines:planner' %}" style="display: flex; align-items: center; gap: 0.5rem; margin: 0;">
+          <input type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-input" style="padding: 0.375rem 0.625rem; width: auto; font-weight: 600;" onchange="this.form.submit()">
+        </form>
+
+        <a href="?date={{ next_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm" title="Next Day">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </a>
+
+        {% if not is_today %}
+        <a href="{% url 'routines:planner' %}" class="btn btn-secondary btn-sm" style="font-size: 0.75rem;">
+          Jump to Today
+        </a>
+        {% endif %}
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <span class="badge {% if is_today %}badge-primary{% else %}badge-secondary{% endif %}" style="font-size: 0.8125rem;">
+          {{ target_date|date:"l, F j, Y" }}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary Statistics -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Total Activities</div>
+      <div style="font-size: 1.75rem; font-weight: 700; margin-top: 0.25rem;">{{ total_count }}</div>
+    </div>
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Completed</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-success); margin-top: 0.25rem;">{{ completed_count }}</div>
+    </div>
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Scheduled</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-primary); margin-top: 0.25rem;">{{ scheduled_count }}</div>
+    </div>
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Skipped</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-warning); margin-top: 0.25rem;">{{ skipped_count }}</div>
+    </div>
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Rescheduled</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--text-muted); margin-top: 0.25rem;">{{ rescheduled_count }}</div>
+    </div>
+  </div>
+
+  <!-- Overlap Warnings Banner -->
+  {% if overlap_warnings %}
+  <div class="alert alert-warning" style="margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
+    <div style="display: flex; align-items: center; gap: 0.5rem; font-weight: 600;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        <line x1="12" y1="9" x2="12" y2="13"></line>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+      <span>Time Overlap Warning ({{ overlap_warnings|length }} conflict{{ overlap_warnings|length|pluralize }})</span>
+    </div>
+    <div class="text-sm">
+      Overlapping activities are permitted, but please review your schedule below:
+    </div>
+    <ul style="margin: 0; padding-left: 1.25rem; font-size: 0.875rem;">
+      {% for warn in overlap_warnings %}
+      <li>
+        <strong>{{ warn.title_a }}</strong> ({{ warn.time_a }}) overlaps with <strong>{{ warn.title_b }}</strong> ({{ warn.time_b }})
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <!-- Activities Timeline List -->
+  <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 2rem;">
+    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
+      <h3 class="card-title">Schedule Timeline</h3>
+      <span class="text-xs text-muted">{{ occurrences|length }} Item{{ occurrences|length|pluralize }}</span>
+    </div>
+
+    {% if occurrences %}
+    <div style="display: flex; flex-direction: column; divide-y: 1px solid var(--border-subtle);">
+      {% for occ in occurrences %}
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border-subtle); gap: 1rem; {% if occ.status == 'COMPLETED' %}background-color: rgba(16, 185, 129, 0.03);{% elif occ.status == 'SKIPPED' %}opacity: 0.7;{% endif %}">
+        
+        <!-- Left: Time Slot & Indicator -->
+        <div style="display: flex; gap: 1rem; align-items: flex-start; min-width: 260px; flex: 1;">
+          <div style="text-align: center; min-width: 80px; padding: 0.375rem 0.5rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+            <div style="font-size: 0.875rem; font-weight: 700;">{{ occ.start_time|time:"H:i" }}</div>
+            <div class="text-xs text-muted">{{ occ.end_time|time:"H:i" }}</div>
+          </div>
+
+          <div style="flex: 1;">
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <span style="font-size: 1rem; font-weight: 600; {% if occ.status == 'COMPLETED' %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
+                {{ occ.title }}
+              </span>
+
+              <!-- Category Badge -->
+              {% if occ.category %}
+              <span class="badge" style="background-color: {{ occ.category.color }}22; color: {{ occ.category.color }}; border: 1px solid {{ occ.category.color }}44;">
+                {{ occ.category.name }}
+              </span>
+              {% endif %}
+
+              <!-- Priority Pill -->
+              {% if occ.priority == 'HIGH' %}
+              <span class="badge badge-danger">High Priority</span>
+              {% elif occ.priority == 'LOW' %}
+              <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Low</span>
+              {% endif %}
+
+              <!-- Override Indicator -->
+              {% if occ.is_override %}
+              <span class="badge badge-warning" title="Modified for this occurrence only">Modified</span>
+              {% endif %}
+
+              <!-- Status Badge -->
+              {% if occ.status == 'COMPLETED' %}
+              <span class="badge badge-success">Completed</span>
+              {% elif occ.status == 'SKIPPED' %}
+              <span class="badge badge-warning">Skipped</span>
+              {% elif occ.status == 'RESCHEDULED' %}
+              <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Rescheduled</span>
+              {% endif %}
+            </div>
+
+            {% if occ.description %}
+            <div class="text-sm text-muted" style="margin-top: 0.25rem;">
+              {{ occ.description }}
+            </div>
+            {% endif %}
+
+            {% if occ.schedule %}
+            <div class="text-xs text-muted" style="margin-top: 0.25rem;">
+              Recurring: <em>{{ occ.schedule.title }}</em> ({{ occ.schedule.get_frequency_display }})
+            </div>
+            {% endif %}
+
+            <!-- Completion Notes -->
+            {% if occ.status == 'COMPLETED' and occ.completion_notes %}
+            <div class="text-xs" style="margin-top: 0.375rem; color: var(--color-success);">
+              <strong>Completion Note:</strong> {{ occ.completion_notes }}
+            </div>
+            {% endif %}
+
+            <!-- Skip Reason -->
+            {% if occ.status == 'SKIPPED' and occ.skip_logs.all %}
+            <div class="text-xs text-muted" style="margin-top: 0.375rem;">
+              <strong>Skip Reason:</strong> {{ occ.skip_logs.first.reason|default:"No reason specified" }}
+            </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Right: Actions -->
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          {% if occ.status != 'COMPLETED' %}
+          <button type="button" class="btn btn-secondary btn-sm" style="color: var(--color-success);" onclick="openCompleteModal('{{ occ.id }}', '{{ occ.title|escapejs }}')" title="Mark Completed">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            Done
+          </button>
+          {% endif %}
+
+          {% if occ.status != 'SKIPPED' and occ.status != 'COMPLETED' %}
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openSkipModal('{{ occ.id }}', '{{ occ.title|escapejs }}')" title="Skip Activity">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 4 15 12 5 20 5 4"></polygon>
+              <line x1="19" y1="5" x2="19" y2="19"></line>
+            </svg>
+            Skip
+          </button>
+          {% endif %}
+
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openRescheduleModal('{{ occ.id }}', '{{ occ.title|escapejs }}', '{{ occ.date|date:'Y-m-d' }}', '{{ occ.start_time|time:'H:i' }}', '{{ occ.end_time|time:'H:i' }}')" title="Reschedule Activity">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            Reschedule
+          </button>
+
+          <a href="{% url 'routines:occurrence_edit' occ.id %}" class="btn btn-secondary btn-sm" title="Edit Activity">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
+          </a>
+
+          <form method="POST" action="{% url 'routines:occurrence_delete' occ.id %}" style="display: inline; margin: 0;" onsubmit="return confirm('Move this activity to Recycle Bin?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-danger);" title="Delete Activity">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 3rem 1.5rem;">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-muted); margin-bottom: 1rem;">
+        <circle cx="12" cy="12" r="10"></circle>
+        <polyline points="12 6 12 12 16 14"></polyline>
+      </svg>
+      <h4 style="font-size: 1.125rem; font-weight: 600; margin-bottom: 0.5rem;">No Activities Scheduled for this Day</h4>
+      <p class="text-sm text-muted" style="max-width: 420px; margin: 0 auto 1.25rem;">
+        No routines or occurrences are set for {{ target_date|date:"l, M j" }}. Create a standalone activity, set up a recurring schedule, or apply a routine template.
+      </p>
+      <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+        <a href="{% url 'routines:occurrence_create' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-primary btn-sm">Add Activity</a>
+        <a href="{% url 'routines:schedule_create' %}" class="btn btn-secondary btn-sm">New Recurring Schedule</a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<!-- Complete Modal -->
+<div id="complete-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 60; align-items: center; justify-content: center; padding: 1rem;">
+  <div class="card" style="width: 100%; max-width: 450px; padding: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0;">Mark Activity Completed</h3>
+      <button type="button" onclick="closeModal('complete-modal')" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+    </div>
+    <form id="complete-form" method="POST" action="">
+      {% csrf_token %}
+      <p class="text-sm" id="complete-activity-title" style="font-weight: 600; margin-bottom: 1rem;"></p>
+      <div class="form-group">
+        <label class="form-label">Completion Notes (Optional)</label>
+        {{ complete_form.notes }}
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('complete-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary" style="background-color: var(--color-success); border-color: var(--color-success);">Mark Complete</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Skip Modal -->
+<div id="skip-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 60; align-items: center; justify-content: center; padding: 1rem;">
+  <div class="card" style="width: 100%; max-width: 450px; padding: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0;">Skip Activity</h3>
+      <button type="button" onclick="closeModal('skip-modal')" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+    </div>
+    <form id="skip-form" method="POST" action="">
+      {% csrf_token %}
+      <p class="text-sm" id="skip-activity-title" style="font-weight: 600; margin-bottom: 0.5rem;"></p>
+      <p class="text-xs text-muted" style="margin-bottom: 1rem;">
+        Skipped activities are recorded in your history and will not automatically roll over to tomorrow.
+      </p>
+      <div class="form-group">
+        <label class="form-label">Reason for Skipping (Optional)</label>
+        {{ skip_form.reason }}
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('skip-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary" style="background-color: var(--color-warning); border-color: var(--color-warning);">Confirm Skip</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Reschedule Modal -->
+<div id="reschedule-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 60; align-items: center; justify-content: center; padding: 1rem;">
+  <div class="card" style="width: 100%; max-width: 480px; padding: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0;">Reschedule Activity</h3>
+      <button type="button" onclick="closeModal('reschedule-modal')" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+    </div>
+    <form id="reschedule-form" method="POST" action="">
+      {% csrf_token %}
+      <p class="text-sm" id="reschedule-activity-title" style="font-weight: 600; margin-bottom: 1rem;"></p>
+      <div class="form-group">
+        <label class="form-label">New Target Date</label>
+        {{ reschedule_form.new_date }}
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label">New Start Time</label>
+          {{ reschedule_form.new_start_time }}
+        </div>
+        <div class="form-group">
+          <label class="form-label">New End Time</label>
+          {{ reschedule_form.new_end_time }}
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Reason for Rescheduling (Optional)</label>
+        {{ reschedule_form.reason }}
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('reschedule-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Reschedule</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Apply Routine Template Modal -->
+{% if templates %}
+<div id="apply-template-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 60; align-items: center; justify-content: center; padding: 1rem;">
+  <div class="card" style="width: 100%; max-width: 460px; padding: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0;">Apply Routine Template</h3>
+      <button type="button" onclick="closeModal('apply-template-modal')" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer;">&times;</button>
+    </div>
+    <form id="apply-template-form" method="POST" action="">
+      {% csrf_token %}
+      <input type="hidden" name="target_date" value="{{ target_date|date:'Y-m-d' }}">
+      <div class="form-group">
+        <label class="form-label">Select Routine Template</label>
+        <select id="template-select" class="form-select" onchange="updateTemplateAction(this.value)">
+          <option value="">-- Choose Template --</option>
+          {% for tpl in templates %}
+          <option value="{{ tpl.id }}">{{ tpl.title }} ({{ tpl.items.count }} activities)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <p class="text-xs text-muted" style="margin-bottom: 1.25rem;">
+        This will generate activities for <strong>{{ target_date|date:"l, F j, Y" }}</strong>. Any time overlaps with existing items will be highlighted with warnings.
+      </p>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('apply-template-modal')">Cancel</button>
+        <button type="submit" id="apply-template-submit" class="btn btn-primary" disabled>Apply to Date</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<script>
+  function openModal(id) {
+    const modal = document.getElementById(id);
+    if (modal) {
+      modal.style.display = 'flex';
+    }
+  }
+
+  function closeModal(id) {
+    const modal = document.getElementById(id);
+    if (modal) {
+      modal.style.display = 'none';
+    }
+  }
+
+  function openCompleteModal(occId, title) {
+    document.getElementById('complete-activity-title').innerText = title;
+    document.getElementById('complete-form').action = '/routines/occurrences/' + occId + '/complete/';
+    openModal('complete-modal');
+  }
+
+  function openSkipModal(occId, title) {
+    document.getElementById('skip-activity-title').innerText = title;
+    document.getElementById('skip-form').action = '/routines/occurrences/' + occId + '/skip/';
+    openModal('skip-modal');
+  }
+
+  function openRescheduleModal(occId, title, currDate, startTime, endTime) {
+    document.getElementById('reschedule-activity-title').innerText = title;
+    document.getElementById('reschedule-form').action = '/routines/occurrences/' + occId + '/reschedule/';
+    const form = document.getElementById('reschedule-form');
+    if (form.elements['new_date']) form.elements['new_date'].value = currDate;
+    if (form.elements['new_start_time']) form.elements['new_start_time'].value = startTime;
+    if (form.elements['new_end_time']) form.elements['new_end_time'].value = endTime;
+    openModal('reschedule-modal');
+  }
+
+  function updateTemplateAction(tplId) {
+    const form = document.getElementById('apply-template-form');
+    const submitBtn = document.getElementById('apply-template-submit');
+    if (tplId) {
+      form.action = '/routines/templates/' + tplId + '/apply/';
+      submitBtn.disabled = false;
+    } else {
+      form.action = '';
+      submitBtn.disabled = true;
+    }
+  }
+</script>
+{% endblock %}

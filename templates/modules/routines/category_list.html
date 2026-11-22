@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}Activity Categories | LifeManager{% endblock %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 0 auto;">
+
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+    <div>
+      <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">Activity Categories</h1>
+      <div class="text-sm text-muted">
+        Organize your routines and activities with custom color-coded categories.
+      </div>
+    </div>
+    <a href="{% url 'routines:planner' %}" class="btn btn-secondary btn-sm">Daily Planner</a>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+    
+    <!-- Existing Categories List -->
+    <div class="card" style="padding: 0; overflow: hidden;">
+      <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
+        <h3 class="card-title">Your Categories</h3>
+        <span class="text-xs text-muted">{{ categories|length }} Total</span>
+      </div>
+
+      {% if categories %}
+      <div style="display: flex; flex-direction: column;">
+        {% for cat in categories %}
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.875rem 1.5rem; border-bottom: 1px solid var(--border-subtle);">
+          <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <div style="width: 18px; height: 18px; border-radius: var(--radius-full); background-color: {{ cat.color }}; border: 2px solid var(--border-subtle);"></div>
+            <span style="font-weight: 500; font-size: 0.9375rem;">{{ cat.name }}</span>
+          </div>
+
+          <form method="POST" action="{% url 'routines:category_delete' cat.id %}" style="margin: 0;" onsubmit="return confirm('Delete category {{ cat.name }}?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-danger); padding: 0.25rem 0.5rem;" title="Delete Category">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div style="text-align: center; padding: 2rem 1rem;">
+        <p class="text-sm text-muted">No custom categories created yet. Use the form to add one.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Create New Category -->
+    <div class="card" style="padding: 1.5rem; height: fit-content;">
+      <h3 style="font-size: 1.125rem; font-weight: 600; margin-bottom: 1rem;">New Category</h3>
+      <form method="POST">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="form-group">
+          <label class="form-label">Category Name</label>
+          {{ form.name }}
+          {% if form.name.errors %}<div class="form-error">{{ form.name.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Color Swatch</label>
+          {{ form.color }}
+          {% if form.color.errors %}<div class="form-error">{{ form.color.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Icon Name (Optional)</label>
+          {{ form.icon }}
+          {% if form.icon.errors %}<div class="form-error">{{ form.icon.errors }}</div>{% endif %}
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+          <button type="submit" class="btn btn-primary btn-sm">Add Category</button>
+        </div>
+      </form>
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}
