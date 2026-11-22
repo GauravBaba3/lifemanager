@@ -10,32 +10,76 @@ logger = logging.getLogger(__name__)
 class ActivityLogger:
     """
     Central service for recording immutable audit trail events.
-    Enforces privacy by stripping passwords and credential fields.
+    Enforces privacy by:
+    1. Masking passwords, secrets, tokens, and encryption keys.
+    2. Omitting large private content (Notes, Journal text, document payloads).
+    3. Truncating long change values to prevent audit log bloat.
+    4. Supporting an explicit field-level logging policy.
     """
-    SENSITIVE_KEYS = {'password', 'secret', 'token', 'auth', 'key', 'p256dh', 'private'}
+    SENSITIVE_KEYS = {
+        'password', 'secret', 'token', 'auth', 'key', 'p256dh',
+        'private', 'credential', 'pin', 'cvv', 'api_key', 'access_token'
+    }
+
+    PRIVATE_CONTENT_FIELDS = {
+        'content', 'body', 'note', 'notes', 'journal_text', 'entry_text',
+        'raw_content', 'rich_content', 'transcript', 'vault_data', 'memo'
+    }
+
+    MAX_FIELD_LENGTH = 200
 
     @classmethod
-    def sanitize_changes(cls, changes):
+    def sanitize_value(cls, key, val, allowed_fields=None, excluded_fields=None):
+        key_lower = str(key).lower()
+
+        # Check explicit exclusions
+        if excluded_fields and key in excluded_fields:
+            return '[OMITTED]'
+
+        # Check explicit inclusions
+        if allowed_fields and key not in allowed_fields:
+            return '[OMITTED]'
+
+        # Security redaction
+        if any(s in key_lower for s in cls.SENSITIVE_KEYS):
+            return '[REDACTED]'
+
+        # Privacy redaction for personal notes, journals, and private text bodies
+        if key_lower in cls.PRIVATE_CONTENT_FIELDS:
+            length = len(str(val)) if val is not None else 0
+            return f'[PRIVATE_CONTENT_OMITTED - {length} chars]'
+
+        # Nested dicts
+        if isinstance(val, dict):
+            return {
+                k: cls.sanitize_value(k, v, allowed_fields=allowed_fields, excluded_fields=excluded_fields)
+                for k, v in val.items()
+            }
+
+        # Truncate overly long values
+        if isinstance(val, str) and len(val) > cls.MAX_FIELD_LENGTH:
+            return val[:cls.MAX_FIELD_LENGTH] + '... [TRUNCATED]'
+
+        return val
+
+    @classmethod
+    def sanitize_changes(cls, changes, allowed_fields=None, excluded_fields=None):
         if not isinstance(changes, dict):
             return {}
-        sanitized = {}
-        for key, val in changes.items():
-            if any(s in key.lower() for s in cls.SENSITIVE_KEYS):
-                sanitized[key] = '[REDACTED]'
-            elif isinstance(val, dict):
-                sanitized[key] = {
-                    k: ('[REDACTED]' if any(s in k.lower() for s in cls.SENSITIVE_KEYS) else v)
-                    for k, v in val.items()
-                }
-            else:
-                sanitized[key] = val
-        return sanitized
+        return {
+            key: cls.sanitize_value(key, val, allowed_fields=allowed_fields, excluded_fields=excluded_fields)
+            for key, val in changes.items()
+        }
 
     @classmethod
-    def log(cls, user, action, module_name, record_id, record_title, changes=None):
+    def log(cls, user, action, module_name, record_id, record_title, changes=None, allowed_fields=None, excluded_fields=None):
         if not user or not user.is_authenticated:
             return None
-        safe_changes = cls.sanitize_changes(changes or {})
+        safe_changes = cls.sanitize_changes(
+            changes or {},
+            allowed_fields=allowed_fields,
+            excluded_fields=excluded_fields
+        )
         return ActivityLog.objects.create(
             user=user,
             action=action,
@@ -49,6 +93,8 @@ class ActivityLogger:
 class RecycleBinService:
     """
     Manages soft deletion, retention calculation, restoration, and permanent purges.
+    Guarantees that all deletions receive RecycleBinItem records, expiration dates,
+    and corresponding ActivityLog audit entries.
     """
     @classmethod
     def get_retention_days(cls, user, module_name):
@@ -62,10 +108,17 @@ class RecycleBinService:
     @classmethod
     @transaction.atomic
     def soft_delete(cls, instance, user, module_name, record_title=None, parent_id=None, original_path=""):
-        if not hasattr(instance, 'soft_delete'):
+        if not hasattr(instance, '_raw_soft_delete') and not hasattr(instance, 'soft_delete'):
             raise TypeError(f"Model {instance.__class__.__name__} does not implement SoftDeletableModel.")
 
-        instance.soft_delete()
+        # Execute low-level soft delete flag update
+        if hasattr(instance, '_raw_soft_delete'):
+            instance._raw_soft_delete()
+        else:
+            instance.is_deleted = True
+            instance.deleted_at = timezone.now()
+            instance.save(update_fields=['is_deleted', 'deleted_at'])
+
         retention_days = cls.get_retention_days(user, module_name)
         purge_due_at = timezone.now() + timedelta(days=retention_days)
 
@@ -95,6 +148,30 @@ class RecycleBinService:
             changes={'soft_deleted': True, 'purge_due_at': purge_due_at.isoformat()}
         )
         return bin_item
+
+    @classmethod
+    @transaction.atomic
+    def bulk_soft_delete(cls, queryset, user, module_name, record_title_attr=None):
+        """
+        Safely soft-deletes all items in a queryset, creating individual RecycleBinItem
+        entries with accurate retention dates and emitting ActivityLog records.
+        """
+        if hasattr(queryset, 'for_user'):
+            items = list(queryset.for_user(user))
+        else:
+            items = list(queryset.filter(user=user))
+
+        count = 0
+        for item in items:
+            title = getattr(item, record_title_attr, None) if record_title_attr else str(item)
+            cls.soft_delete(
+                instance=item,
+                user=user,
+                module_name=module_name,
+                record_title=title
+            )
+            count += 1
+        return count
 
     @classmethod
     @transaction.atomic
@@ -135,7 +212,6 @@ class RecycleBinService:
             manager = getattr(model_class, 'all_objects', model_class.objects)
             instance = manager.filter(pk=bin_item.record_id, user=user).first()
             if instance:
-                # If instance has a hard_delete method, use it
                 if hasattr(instance, 'hard_delete'):
                     instance.hard_delete()
                 else:
@@ -175,18 +251,46 @@ class RecycleBinService:
 class SearchRegistry:
     """
     Registry for searchable models across the application.
-    Enforces user ownership on every search spec.
+    Enforces user ownership, soft-delete exclusion, and supports both direct user
+    ForeignKey and nested ownership inherited from parent records.
     """
     def __init__(self):
         self._registry = []
 
-    def register(self, model_class, search_fields, title_field, url_name, module_name, date_field=None, badge_text=None):
+    def register(
+        self,
+        model_class,
+        search_fields,
+        title_field,
+        url_name,
+        module_name,
+        user_field_path='user',
+        ownership_resolver=None,
+        date_field=None,
+        badge_text=None
+    ):
+        """
+        Register a model for global search.
+        
+        Args:
+            model_class: Django Model class.
+            search_fields: List of model field names to search via icontains.
+            title_field: Field to display as record title.
+            url_name: Named URL route to reverse with item.pk.
+            module_name: Module identifier.
+            user_field_path: Lookup path to the user (e.g., 'user', 'task__user', 'subject__user').
+            ownership_resolver: Optional callable (queryset, user) -> user-filtered queryset.
+            date_field: Optional field name for timestamp.
+            badge_text: Display text for badge (e.g., 'Task', 'Habit', 'Note').
+        """
         self._registry.append({
             'model': model_class,
             'search_fields': search_fields,
             'title_field': title_field,
             'url_name': url_name,
             'module_name': module_name,
+            'user_field_path': user_field_path,
+            'ownership_resolver': ownership_resolver,
             'date_field': date_field,
             'badge_text': badge_text or module_name.capitalize(),
         })
@@ -203,17 +307,31 @@ class SearchRegistry:
 
         for spec in self._registry:
             model = spec['model']
-            # Build Q filter for search fields
-            q_filter = Q()
-            for field in spec['search_fields']:
-                q_filter |= Q(**{f"{field}__icontains": query})
 
-            # Check if model has a user field or is UserScopedModel
+            # 1. Base QuerySet
             qs = model.objects.all()
-            if any(f.name == 'user' for f in model._meta.fields):
+
+            # 2. Exclude soft-deleted records from normal search results
+            if hasattr(model, 'is_deleted') or any(f.name == 'is_deleted' for f in model._meta.fields):
+                qs = qs.filter(is_deleted=False)
+
+            # 3. Enforce User Ownership (direct or inherited parent relation)
+            if spec.get('ownership_resolver') and callable(spec['ownership_resolver']):
+                qs = spec['ownership_resolver'](qs, user)
+            elif spec.get('user_field_path'):
+                qs = qs.filter(**{spec['user_field_path']: user})
+            elif any(f.name == 'user' for f in model._meta.fields):
                 qs = qs.filter(user=user)
             elif hasattr(model, 'user_id'):
                 qs = qs.filter(user_id=user.pk)
+            else:
+                # Fail-safe: if model ownership cannot be validated, return none
+                qs = qs.none()
+
+            # 4. Search Filter
+            q_filter = Q()
+            for field in spec['search_fields']:
+                q_filter |= Q(**{f"{field}__icontains": query})
 
             matches = qs.filter(q_filter)[:limit_per_model]
 

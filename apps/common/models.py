@@ -21,7 +21,7 @@ class TimeStampedModel(models.Model):
 class UserScopedModel(models.Model):
     """
     Abstract base model enforcing explicit ownership to a specific User.
-    Includes model-level cross-user foreign key validation.
+    Includes model-level and save-level cross-user foreign key validation.
     """
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -37,21 +37,34 @@ class UserScopedModel(models.Model):
 
     def clean(self):
         super().clean()
+        if not self.user_id:
+            raise ValidationError({'user': _("User ownership is required.")})
+
         # Enforce that referenced relations inheriting UserScopedModel belong to the same user
         for field in self._meta.fields:
             if field.is_relation and field.related_model and issubclass(field.related_model, UserScopedModel):
-                related_obj = getattr(self, field.name, None)
-                if related_obj and hasattr(related_obj, 'user_id') and related_obj.user_id != self.user_id:
-                    raise ValidationError({
-                        field.name: _("Referenced %(model_name)s belongs to a different account.") % {
-                            'model_name': field.related_model._meta.verbose_name
-                        }
-                    })
+                val_id = getattr(self, field.attname, None)
+                if val_id is not None:
+                    related_obj = getattr(self, field.name, None)
+                    if related_obj and hasattr(related_obj, 'user_id') and related_obj.user_id != self.user_id:
+                        raise ValidationError({
+                            field.name: _("Referenced %(model_name)s belongs to a different account.") % {
+                                'model_name': field.related_model._meta.verbose_name
+                            }
+                        })
+
+    def save(self, *args, **kwargs):
+        """
+        Enforce tenant isolation and cross-user relational integrity on ALL write paths.
+        """
+        self.clean()
+        super().save(*args, **kwargs)
 
 
 class SoftDeletableModel(models.Model):
     """
     Abstract base model providing soft delete functionality with custom managers.
+    Guarantees consistency with RecycleBinItem registration and audit logging.
     """
     is_deleted = models.BooleanField(default=False, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -62,11 +75,35 @@ class SoftDeletableModel(models.Model):
     class Meta:
         abstract = True
 
-    def soft_delete(self):
-        """Soft delete this instance."""
+    def _raw_soft_delete(self):
+        """Low-level database flag update for soft delete."""
         self.is_deleted = True
         self.deleted_at = timezone.now()
         self.save(update_fields=['is_deleted', 'deleted_at'])
+
+    def soft_delete(self, user=None, module_name=None, record_title=None):
+        """
+        Public soft delete method: routes through RecycleBinService to guarantee
+        RecycleBinItem registration, retention calculation, and audit trail logging.
+        """
+        from .services import RecycleBinService
+        target_user = user or getattr(self, 'user', None)
+        target_module = module_name or self._meta.app_label
+        return RecycleBinService.soft_delete(
+            instance=self,
+            user=target_user,
+            module_name=target_module,
+            record_title=record_title
+        )
+
+    def delete(self, using=None, keep_parents=False):
+        """
+        Override default delete() to prevent accidental hard deletion.
+        Routes through RecycleBinService soft_delete() if user is present.
+        """
+        if hasattr(self, 'user') and self.user_id:
+            return self.soft_delete()
+        return super().delete(using=using, keep_parents=keep_parents)
 
     def restore(self):
         """Restore this soft-deleted instance."""

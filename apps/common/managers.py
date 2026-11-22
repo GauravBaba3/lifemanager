@@ -3,19 +3,34 @@ from django.utils import timezone
 
 class SoftDeleteQuerySet(models.QuerySet):
     """
-    QuerySet providing safe soft deletion, bulk restore, and permanent deletion.
+    QuerySet providing safe soft deletion queries, bulk restore, and permanent deletion.
+    Direct delete() is blocked to enforce RecycleBinItem registration and audit consistency.
     """
     def delete(self):
-        """Soft delete all matching records."""
-        return self.update(is_deleted=True, deleted_at=timezone.now())
+        """
+        Direct QuerySet.delete() is disabled on SoftDeletableModel to ensure complete
+        Recycle Bin consistency, expiration calculation, and audit trail logging.
+        Use RecycleBinService.bulk_soft_delete(queryset, user, module_name) instead.
+        """
+        raise NotImplementedError(
+            "Direct QuerySet.delete() is disabled on SoftDeletableModel to ensure complete "
+            "Recycle Bin consistency and audit logging. Use RecycleBinService.bulk_soft_delete() instead."
+        )
 
     def hard_delete(self):
         """Permanently delete records from the database."""
         return super().delete()
 
     def restore(self):
-        """Restore all soft-deleted records."""
-        return self.update(is_deleted=False, deleted_at=None)
+        """
+        Direct QuerySet.restore() is disabled on SoftDeletableModel to ensure complete
+        Recycle Bin item synchronization and audit trail logging.
+        Use RecycleBinService.bulk_restore(user, item_ids) instead.
+        """
+        raise NotImplementedError(
+            "Direct QuerySet.restore() is disabled on SoftDeletableModel to ensure complete "
+            "Recycle Bin item cleanup and audit logging. Use RecycleBinService.bulk_restore() instead."
+        )
 
     def alive(self):
         """Filter only active (non-deleted) records."""
@@ -30,6 +45,20 @@ class SoftDeleteQuerySet(models.QuerySet):
         if not user or not user.is_authenticated:
             return self.none()
         return self.filter(user=user)
+
+    def bulk_create(self, objs, batch_size=None, ignore_conflicts=False):
+        """Enforce model clean() validation across all instances before bulk insertion."""
+        for obj in objs:
+            if hasattr(obj, 'clean'):
+                obj.clean()
+        return super().bulk_create(objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts)
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        """Enforce model clean() validation across all instances before bulk update."""
+        for obj in objs:
+            if hasattr(obj, 'clean'):
+                obj.clean()
+        return super().bulk_update(objs, fields, batch_size=batch_size)
 
 
 class SoftDeleteManager(models.Manager):
@@ -57,6 +86,20 @@ class UserScopedQuerySet(models.QuerySet):
         if not user or not user.is_authenticated:
             return self.none()
         return self.filter(user=user)
+
+    def bulk_create(self, objs, batch_size=None, ignore_conflicts=False):
+        """Enforce model clean() validation across all instances before bulk insertion."""
+        for obj in objs:
+            if hasattr(obj, 'clean'):
+                obj.clean()
+        return super().bulk_create(objs, batch_size=batch_size, ignore_conflicts=ignore_conflicts)
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        """Enforce model clean() validation across all instances before bulk update."""
+        for obj in objs:
+            if hasattr(obj, 'clean'):
+                obj.clean()
+        return super().bulk_update(objs, fields, batch_size=batch_size)
 
 
 class UserScopedManager(models.Manager):

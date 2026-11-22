@@ -2,6 +2,7 @@ import uuid
 from datetime import timedelta
 from io import StringIO
 
+from django import forms
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -24,6 +25,13 @@ from apps.common.services import (
 )
 
 User = get_user_model()
+
+
+# Sample ModelForm to test form-based write path validation
+class TagTestForm(forms.ModelForm):
+    class Meta:
+        model = Tag
+        fields = ['name', 'color', 'parent']
 
 
 # ==============================================================================
@@ -54,16 +62,25 @@ class BaseModelsTestCase(TestCase):
         tag.refresh_from_db()
         self.assertGreaterEqual(tag.updated_at, old_updated)
 
-    def test_soft_deletable_model_methods(self):
+    def test_soft_deletable_model_methods_and_recycle_bin_consistency(self):
         tag = Tag.objects.create(user=self.user_a, name='SoftDeleteTest')
         self.assertFalse(tag.is_deleted)
         self.assertIsNone(tag.deleted_at)
 
-        # Soft delete
-        tag.soft_delete()
+        # Calling soft_delete() registers with RecycleBinService
+        bin_item = tag.soft_delete()
         tag.refresh_from_db()
         self.assertTrue(tag.is_deleted)
         self.assertIsNotNone(tag.deleted_at)
+
+        # RecycleBinItem created with proper retention
+        self.assertIsNotNone(bin_item)
+        self.assertEqual(bin_item.record_id, tag.id)
+        self.assertGreater(bin_item.purge_due_at, timezone.now())
+
+        # Corresponding ActivityLog DELETE entry created
+        log = ActivityLog.objects.filter(user=self.user_a, record_id=tag.id, action='DELETE').first()
+        self.assertIsNotNone(log)
 
         # Restore
         tag.restore()
@@ -71,7 +88,14 @@ class BaseModelsTestCase(TestCase):
         self.assertFalse(tag.is_deleted)
         self.assertIsNone(tag.deleted_at)
 
-        # Hard delete
+        # Calling instance.delete() routes to soft_delete() when user is present
+        tag2 = Tag.objects.create(user=self.user_a, name='DeleteRoutingTest')
+        tag2.delete()
+        tag2.refresh_from_db()
+        self.assertTrue(tag2.is_deleted)
+        self.assertTrue(RecycleBinItem.objects.filter(record_id=tag2.id).exists())
+
+        # Calling hard_delete() permanently purges record
         tag_id = tag.id
         tag.hard_delete()
         self.assertFalse(Tag.all_objects.filter(id=tag_id).exists())
@@ -107,16 +131,15 @@ class BaseModelsTestCase(TestCase):
         self.assertEqual(qs.alive().count(), 2)
         self.assertEqual(qs.dead().count(), 1)
 
-        # Queryset soft delete
-        qs.alive().delete()
-        self.assertEqual(Tag.objects.all().count(), 0)
-        self.assertEqual(Tag.objects.all_with_deleted().filter(is_deleted=True).count(), 3)
+        # Direct QuerySet.delete() is blocked to enforce Recycle Bin consistency
+        with self.assertRaises(NotImplementedError):
+            Tag.objects.filter(id=t1.id).delete()
 
-        # Queryset restore
-        Tag.objects.all_with_deleted().restore()
-        self.assertEqual(Tag.objects.all().count(), 3)
+        # Direct QuerySet.restore() is blocked to enforce Recycle Bin consistency
+        with self.assertRaises(NotImplementedError):
+            Tag.objects.filter(id=t3.id).restore()
 
-        # Queryset hard delete
+        # Queryset hard delete works for system purges
         Tag.objects.all_with_deleted().hard_delete()
         self.assertEqual(Tag.all_objects.count(), 0)
 
@@ -138,26 +161,63 @@ class BaseModelsTestCase(TestCase):
         self.assertEqual(Tag.objects.for_user(None).count(), 0)
         self.assertEqual(Tag.objects.for_user(AnonymousUser()).count(), 0)
 
-    def test_user_scoped_clean_cross_user_validation(self):
-        parent_a = Tag.objects.create(user=self.user_a, name='Parent A')
-        parent_b = Tag.objects.create(user=self.user_b, name='Parent B')
+    def test_cross_user_foreign_key_validation_enforced_in_all_write_paths(self):
+        parent_a = Tag.objects.create(user=self.user_a, name='Parent User A')
+        parent_b = Tag.objects.create(user=self.user_b, name='Parent User B')
 
-        # Valid child pointing to same user's parent tag
-        child_valid = Tag(user=self.user_a, parent=parent_a, name='Child Valid')
-        try:
-            child_valid.clean()
-        except ValidationError:
-            self.fail("clean() raised ValidationError unexpectedly for same-user parent tag.")
-
-        # Invalid child pointing to another user's parent tag
-        child_invalid = Tag(user=self.user_a, parent=parent_b, name='Child Invalid')
+        # 1. Direct model instantiation + save() write path
+        child_invalid = Tag(user=self.user_a, parent=parent_b, name='Child Invalid Save')
         with self.assertRaises(ValidationError) as ctx:
-            child_invalid.clean()
+            child_invalid.save()
         self.assertIn('parent', ctx.exception.message_dict)
+
+        # 2. Model.objects.create() write path
+        with self.assertRaises(ValidationError) as ctx:
+            Tag.objects.create(user=self.user_a, parent=parent_b, name='Child Invalid Create')
+        self.assertIn('parent', ctx.exception.message_dict)
+
+        # 3. Update existing object save() write path
+        child_valid = Tag.objects.create(user=self.user_a, parent=parent_a, name='Child Valid Initially')
+        child_valid.parent = parent_b
+        with self.assertRaises(ValidationError) as ctx:
+            child_valid.save()
+        self.assertIn('parent', ctx.exception.message_dict)
+
+        # 4. Form-based creation & update write path
+        form = TagTestForm(
+            data={'name': 'Child Form Test', 'color': '#10B981', 'parent': str(parent_b.id)},
+            instance=Tag(user=self.user_a)
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn('parent', form.errors)
+
+        # Valid form with same-user parent
+        form_valid = TagTestForm(
+            data={'name': 'Child Form Valid', 'color': '#10B981', 'parent': str(parent_a.id)},
+            instance=Tag(user=self.user_a)
+        )
+        self.assertTrue(form_valid.is_valid())
+
+        # 5. Bulk create write path
+        with self.assertRaises(ValidationError):
+            Tag.objects.bulk_create([
+                Tag(user=self.user_a, parent=parent_b, name='Bulk Invalid Tag')
+            ])
+
+        # 6. Bulk update write path
+        child_for_bulk = Tag.objects.create(user=self.user_a, name='For Bulk Update')
+        child_for_bulk.parent = parent_b
+        with self.assertRaises(ValidationError):
+            Tag.objects.bulk_update([child_for_bulk], fields=['parent'])
+
+        # 7. Missing user ownership validation
+        tag_no_user = Tag(name='Orphan Tag')
+        with self.assertRaises(ValidationError):
+            tag_no_user.save()
 
 
 # ==============================================================================
-# 2. ACTIVITY LOGGER TESTS
+# 2. ACTIVITY LOGGER TESTS (Privacy & Field-Level Policies)
 # ==============================================================================
 
 class ActivityLoggerTestCase(TestCase):
@@ -195,6 +255,7 @@ class ActivityLoggerTestCase(TestCase):
             'auth_secret': 'auth-value',
             'private_key': 'private-pem-data',
             'p256dh': 'browser-push-key',
+            'pin': '1234',
             'nested': {
                 'safe_field': 42,
                 'secret_token': 'nested-secret',
@@ -215,8 +276,70 @@ class ActivityLoggerTestCase(TestCase):
         self.assertEqual(changes['auth_secret'], '[REDACTED]')
         self.assertEqual(changes['private_key'], '[REDACTED]')
         self.assertEqual(changes['p256dh'], '[REDACTED]')
+        self.assertEqual(changes['pin'], '[REDACTED]')
         self.assertEqual(changes['nested']['safe_field'], 42)
         self.assertEqual(changes['nested']['secret_token'], '[REDACTED]')
+
+    def test_activity_logger_privacy_omits_private_content_and_truncates(self):
+        rec_id = uuid.uuid4()
+        privacy_changes = {
+            'title': 'Personal Life Journal',
+            'note': 'This is confidential personal health information.',
+            'journal_text': 'Detailed personal reflection that should never be stored in plaintext in the audit log.',
+            'content': 'Large document body text...',
+            'long_field': 'X' * 350,
+        }
+        log_entry = ActivityLogger.log(
+            user=self.user,
+            action='UPDATE',
+            module_name='journal',
+            record_id=rec_id,
+            record_title='Personal Journal Entry',
+            changes=privacy_changes
+        )
+        changes = log_entry.changes
+        self.assertEqual(changes['title'], 'Personal Life Journal')
+        self.assertIn('[PRIVATE_CONTENT_OMITTED', changes['note'])
+        self.assertIn('[PRIVATE_CONTENT_OMITTED', changes['journal_text'])
+        self.assertIn('[PRIVATE_CONTENT_OMITTED', changes['content'])
+        self.assertTrue(changes['long_field'].endswith('... [TRUNCATED]'))
+
+    def test_activity_logger_explicit_field_policy(self):
+        rec_id = uuid.uuid4()
+        changes = {
+            'title': 'Task Title',
+            'priority': 'HIGH',
+            'internal_metadata': 'Confidential',
+            'extra_blob': 'Omit me'
+        }
+        # Whitelist policy: only 'title' and 'priority' allowed
+        log1 = ActivityLogger.log(
+            user=self.user,
+            action='UPDATE',
+            module_name='tasks',
+            record_id=rec_id,
+            record_title='Task 1',
+            changes=changes,
+            allowed_fields=['title', 'priority']
+        )
+        self.assertEqual(log1.changes['title'], 'Task Title')
+        self.assertEqual(log1.changes['priority'], 'HIGH')
+        self.assertEqual(log1.changes['internal_metadata'], '[OMITTED]')
+        self.assertEqual(log1.changes['extra_blob'], '[OMITTED]')
+
+        # Blacklist policy: exclude 'internal_metadata'
+        log2 = ActivityLogger.log(
+            user=self.user,
+            action='UPDATE',
+            module_name='tasks',
+            record_id=rec_id,
+            record_title='Task 1',
+            changes=changes,
+            excluded_fields=['internal_metadata']
+        )
+        self.assertEqual(log2.changes['title'], 'Task Title')
+        self.assertEqual(log2.changes['internal_metadata'], '[OMITTED]')
+        self.assertEqual(log2.changes['extra_blob'], 'Omit me')
 
     def test_activity_logger_unauthenticated_user_ignored(self):
         rec_id = uuid.uuid4()
@@ -252,7 +375,7 @@ class ActivityLoggerTestCase(TestCase):
 
 
 # ==============================================================================
-# 3. RECYCLE BIN SERVICE TESTS
+# 3. RECYCLE BIN SERVICE TESTS (Single & Bulk Consistency)
 # ==============================================================================
 
 class RecycleBinServiceTestCase(TestCase):
@@ -316,6 +439,31 @@ class RecycleBinServiceTestCase(TestCase):
         log = ActivityLog.objects.filter(user=self.user_a, action='DELETE').first()
         self.assertIsNotNone(log)
         self.assertEqual(log.record_id, tag.id)
+
+    def test_bulk_soft_delete_service_consistency(self):
+        t1 = Tag.objects.create(user=self.user_a, name='Batch Tag 1')
+        t2 = Tag.objects.create(user=self.user_a, name='Batch Tag 2')
+
+        count = RecycleBinService.bulk_soft_delete(
+            queryset=Tag.objects.filter(id__in=[t1.id, t2.id]),
+            user=self.user_a,
+            module_name='tags',
+            record_title_attr='name'
+        )
+        self.assertEqual(count, 2)
+
+        t1.refresh_from_db()
+        t2.refresh_from_db()
+        self.assertTrue(t1.is_deleted)
+        self.assertTrue(t2.is_deleted)
+
+        # Both records have RecycleBinItem entries
+        bin_items = RecycleBinItem.objects.filter(user=self.user_a, record_id__in=[t1.id, t2.id])
+        self.assertEqual(bin_items.count(), 2)
+
+        # Both records have DELETE ActivityLog entries
+        logs = ActivityLog.objects.filter(user=self.user_a, record_id__in=[t1.id, t2.id], action='DELETE')
+        self.assertEqual(logs.count(), 2)
 
     def test_restore_recovers_record_and_removes_bin_item(self):
         tag = Tag.objects.create(user=self.user_a, name='Tag To Restore')
@@ -445,7 +593,7 @@ class PurgeRecycleBinCommandTestCase(TestCase):
 
 
 # ==============================================================================
-# 5. SEARCH REGISTRY TESTS
+# 5. SEARCH REGISTRY TESTS (Direct & Inherited Ownership Resolution)
 # ==============================================================================
 
 class SearchRegistryTestCase(TestCase):
@@ -460,8 +608,10 @@ class SearchRegistryTestCase(TestCase):
             username='search_b',
             password='Password123!'
         )
-        self.custom_registry = SearchRegistry()
-        self.custom_registry.register(
+
+    def test_search_finds_matching_records_direct_user(self):
+        registry = SearchRegistry()
+        registry.register(
             model_class=Tag,
             search_fields=['name'],
             title_field='name',
@@ -470,32 +620,114 @@ class SearchRegistryTestCase(TestCase):
             badge_text='Tag'
         )
 
-    def test_search_finds_matching_records(self):
-        Tag.objects.create(user=self.user_a, name='Architecture')
-        Tag.objects.create(user=self.user_a, name='Grocery')
+        Tag.objects.create(user=self.user_a, name='Architecture Blueprint')
+        Tag.objects.create(user=self.user_a, name='Grocery Shopping List')
 
-        results = self.custom_registry.search(self.user_a, 'Architecture')
+        results = registry.search(self.user_a, 'Architecture')
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]['title'], 'Architecture')
+        self.assertEqual(results[0]['title'], 'Architecture Blueprint')
         self.assertEqual(results[0]['module'], 'tags')
         self.assertEqual(results[0]['badge'], 'Tag')
 
-    def test_search_user_isolation(self):
-        # Both users have items with identical name
-        Tag.objects.create(user=self.user_a, name='Confidential')
-        Tag.objects.create(user=self.user_b, name='Confidential')
+    def test_search_user_isolation_direct(self):
+        registry = SearchRegistry()
+        registry.register(
+            model_class=Tag,
+            search_fields=['name'],
+            title_field='name',
+            url_name='common:recycle_bin',
+            module_name='tags',
+            badge_text='Tag'
+        )
 
-        results_a = self.custom_registry.search(self.user_a, 'Confidential')
+        Tag.objects.create(user=self.user_a, name='Confidential Project')
+        Tag.objects.create(user=self.user_b, name='Confidential Project')
+
+        results_a = registry.search(self.user_a, 'Confidential')
         self.assertEqual(len(results_a), 1)
 
-        results_b = self.custom_registry.search(self.user_b, 'Confidential')
+        results_b = registry.search(self.user_b, 'Confidential')
         self.assertEqual(len(results_b), 1)
 
+    def test_search_nested_inherited_parent_ownership_resolution(self):
+        # Test models whose ownership is inherited through a parent relation (user_field_path='parent__user')
+        parent_a = Tag.objects.create(user=self.user_a, name='Parent User A')
+        parent_b = Tag.objects.create(user=self.user_b, name='Parent User B')
+
+        child_a = Tag.objects.create(user=self.user_a, parent=parent_a, name='Nested Child Phoenix')
+        child_b = Tag.objects.create(user=self.user_b, parent=parent_b, name='Nested Child Phoenix')
+
+        registry = SearchRegistry()
+        registry.register(
+            model_class=Tag,
+            search_fields=['name'],
+            title_field='name',
+            url_name='common:recycle_bin',
+            module_name='tags',
+            user_field_path='parent__user',
+            badge_text='NestedTag'
+        )
+
+        # User A only finds their child, even though both children share identical names
+        results_a = registry.search(self.user_a, 'Phoenix')
+        self.assertEqual(len(results_a), 1)
+        self.assertEqual(results_a[0]['title'], 'Nested Child Phoenix')
+
+        results_b = registry.search(self.user_b, 'Phoenix')
+        self.assertEqual(len(results_b), 1)
+
+    def test_search_ownership_resolver_callable(self):
+        parent_a = Tag.objects.create(user=self.user_a, name='Parent Resolver A')
+        parent_b = Tag.objects.create(user=self.user_b, name='Parent Resolver B')
+
+        Tag.objects.create(user=self.user_a, parent=parent_a, name='Resolver Child Item')
+        Tag.objects.create(user=self.user_b, parent=parent_b, name='Resolver Child Item')
+
+        registry = SearchRegistry()
+        registry.register(
+            model_class=Tag,
+            search_fields=['name'],
+            title_field='name',
+            url_name='common:recycle_bin',
+            module_name='tags',
+            ownership_resolver=lambda qs, user: qs.filter(parent__user=user),
+            badge_text='CallableTag'
+        )
+
+        results = registry.search(self.user_a, 'Resolver')
+        self.assertEqual(len(results), 1)
+
+    def test_search_excludes_soft_deleted_records(self):
+        registry = SearchRegistry()
+        registry.register(
+            model_class=Tag,
+            search_fields=['name'],
+            title_field='name',
+            url_name='common:recycle_bin',
+            module_name='tags',
+            badge_text='Tag'
+        )
+
+        tag = Tag.objects.create(user=self.user_a, name='Active Searchable Tag')
+        self.assertEqual(len(registry.search(self.user_a, 'Searchable')), 1)
+
+        # Soft delete the tag -> must disappear from search
+        tag.soft_delete()
+        self.assertEqual(len(registry.search(self.user_a, 'Searchable')), 0)
+
     def test_search_query_too_short_or_empty(self):
+        registry = SearchRegistry()
+        registry.register(
+            model_class=Tag,
+            search_fields=['name'],
+            title_field='name',
+            url_name='common:recycle_bin',
+            module_name='tags'
+        )
         Tag.objects.create(user=self.user_a, name='Single Char Test')
-        self.assertEqual(self.custom_registry.search(self.user_a, 'S'), [])
-        self.assertEqual(self.custom_registry.search(self.user_a, '  '), [])
-        self.assertEqual(self.custom_registry.search(None, 'Valid Query'), [])
+        self.assertEqual(registry.search(self.user_a, 'S'), [])
+        self.assertEqual(registry.search(self.user_a, '  '), [])
+        self.assertEqual(registry.search(None, 'Valid Query'), [])
 
 
 # ==============================================================================
@@ -708,10 +940,15 @@ class CommonViewsTestCase(TestCase):
 
         self.assertFalse(ModuleRetentionPolicy.objects.filter(user=self.user_a, module_name='habits').exists())
 
-    def test_quick_actions_component_in_base(self):
+    def test_quick_actions_component_in_base_without_keyboard_shortcuts(self):
         self.client.force_login(self.user_a)
         res = self.client.get(reverse('accounts:profile'))
         self.assertEqual(res.status_code, 200)
         # Verify quick actions modal exists in the rendered base template
         self.assertContains(res, 'id="quick-actions-modal"')
+        self.assertContains(res, 'id="quick-actions-trigger"')
         self.assertContains(res, 'Quick Actions')
+
+        # Verify no keyboard shortcuts are rendered in the template
+        self.assertNotContains(res, 'Ctrl+K')
+        self.assertNotContains(res, 'Cmd+K')
