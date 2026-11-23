@@ -315,21 +315,27 @@ class TaskService:
         # 1. Soft-delete all descendants bottom-up or in order
         for desc in descendants:
             if not desc.is_deleted:
+                ancestor_titles = [a.title for a in reversed(desc.get_ancestors())]
+                original_path = " > ".join(ancestor_titles) if ancestor_titles else ""
                 RecycleBinService.soft_delete(
                     instance=desc,
                     user=user,
                     module_name='tasks',
                     record_title=desc.title,
-                    parent_id=desc.parent_id
+                    parent_id=desc.parent_id,
+                    original_path=original_path
                 )
 
         # 2. Soft-delete the task itself
+        ancestor_titles = [a.title for a in reversed(task.get_ancestors())]
+        original_path = " > ".join(ancestor_titles) if ancestor_titles else ""
         bin_item = RecycleBinService.soft_delete(
             instance=task,
             user=user,
             module_name='tasks',
             record_title=task.title,
-            parent_id=task.parent_id
+            parent_id=task.parent_id,
+            original_path=original_path
         )
 
         # 3. Recalculate surviving parent progress
@@ -343,22 +349,59 @@ class TaskService:
     def restore_task_hierarchy(cls, user, bin_item):
         """
         Restores a task and its soft-deleted descendant hierarchy from the Recycle Bin.
-        Ensures a child is never restored into an invalid/purged parent.
+        Ensures a child is never restored into an invalid/purged parent. If the parent was
+        permanently purged or remains in the Recycle Bin, the child is promoted to root level,
+        preserves original hierarchy metadata in ActivityLog, and attaches a user restoration_notice.
         """
         if bin_item.user_id != user.pk:
             raise PermissionError(_("Cannot restore tasks belonging to another account."))
+
+        orig_parent_id = bin_item.parent_id
+        orig_path = bin_item.original_path
 
         task = RecycleBinService.restore(bin_item, user)
         if not task:
             return None
 
-        # Check parent validity: if parent is still soft-deleted or does not exist, promote to root
-        if task.parent_id:
-            parent = Task.objects.filter(pk=task.parent_id, is_deleted=False).first()
+        if not hasattr(task, 'subtasks'):
+            return task
+
+        task.restoration_notice = None
+
+        # Check parent validity: if original parent was set, verify parent state
+        if orig_parent_id:
+            parent = Task.objects.filter(pk=orig_parent_id, is_deleted=False).first()
             if not parent:
-                # Parent is deleted/purged; safely promote to root level
+                # Parent was permanently purged or remains in Recycle Bin: safely promote to root
                 task.parent = None
                 task.save(update_fields=['parent', 'updated_at'])
+
+                parent_in_bin = RecycleBinItem.objects.filter(user=user, record_id=orig_parent_id).exists()
+                status_desc = _("currently in the Recycle Bin") if parent_in_bin else _("permanently deleted")
+                path_info = f" (Original hierarchy: {orig_path})" if orig_path else ""
+
+                task.restoration_notice = _(
+                    "Notice: Original parent task was %(status)s. Restored '%(title)s' at the root level to prevent data loss.%(path)s"
+                ) % {'status': status_desc, 'title': task.title, 'path': path_info}
+
+                ActivityLogger.log(
+                    user=user,
+                    action='RESTORE',
+                    module_name='tasks',
+                    record_id=task.id,
+                    record_title=task.title,
+                    changes={
+                        'promoted_to_root': True,
+                        'original_parent_id': str(orig_parent_id),
+                        'original_path': orig_path,
+                        'reason': f"Original parent was {status_desc}."
+                    }
+                )
+            else:
+                # Parent is active, restore connection if needed
+                if task.parent_id != orig_parent_id:
+                    task.parent = parent
+                    task.save(update_fields=['parent', 'updated_at'])
 
         # Restore soft-deleted descendants that were part of this task's subtree
         descendant_bin_items = RecycleBinItem.objects.filter(

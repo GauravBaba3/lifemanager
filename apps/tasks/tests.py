@@ -366,7 +366,10 @@ class TaskRecycleBinAndPreservationTests(TasksBaseTestCase):
         child = TaskService.create_task(self.user1, 'Orphaned Child', parent=parent)
 
         bin_parent = RecycleBinService.soft_delete(parent, self.user1, module_name='tasks', record_title=parent.title)
-        bin_child = RecycleBinService.soft_delete(child, self.user1, module_name='tasks', record_title=child.title, parent_id=parent.id)
+        bin_child = RecycleBinService.soft_delete(
+            child, self.user1, module_name='tasks', record_title=child.title,
+            parent_id=parent.id, original_path="Doomed Parent"
+        )
 
         # Purge parent permanently
         RecycleBinService.permanent_delete(bin_parent, self.user1)
@@ -378,6 +381,40 @@ class TaskRecycleBinAndPreservationTests(TasksBaseTestCase):
         self.assertFalse(restored_child.is_deleted)
         # Parent was permanently purged, child should safely promote to root level
         self.assertIsNone(restored_child.parent)
+        # Verify user is informed via restoration notice
+        self.assertIsNotNone(restored_child.restoration_notice)
+        self.assertIn("permanently deleted", restored_child.restoration_notice)
+        self.assertIn("Doomed Parent", restored_child.restoration_notice)
+
+        # Verify ActivityLog preserved original parent ID and path
+        restore_log = ActivityLog.objects.filter(
+            user=self.user1,
+            record_id=child.id,
+            action='RESTORE',
+            changes__promoted_to_root=True
+        ).first()
+        self.assertIsNotNone(restore_log)
+        self.assertEqual(restore_log.changes.get('original_parent_id'), str(parent.id))
+        self.assertEqual(restore_log.changes.get('original_path'), "Doomed Parent")
+
+    def test_child_restored_when_parent_still_in_recycle_bin(self):
+        parent = TaskService.create_task(self.user1, 'Parent In Bin')
+        child = TaskService.create_task(self.user1, 'Child In Bin', parent=parent)
+
+        bin_parent = RecycleBinService.soft_delete(parent, self.user1, module_name='tasks', record_title=parent.title)
+        bin_child = RecycleBinService.soft_delete(
+            child, self.user1, module_name='tasks', record_title=child.title,
+            parent_id=parent.id, original_path="Parent In Bin"
+        )
+
+        # Restore child individually while parent remains in recycle bin
+        restored_child = TaskService.restore_task_hierarchy(self.user1, bin_child)
+        restored_child.refresh_from_db()
+
+        self.assertFalse(restored_child.is_deleted)
+        self.assertIsNone(restored_child.parent)
+        self.assertIsNotNone(restored_child.restoration_notice)
+        self.assertIn("currently in the Recycle Bin", restored_child.restoration_notice)
 
 
 class TaskCategoriesAndAuditLogTests(TasksBaseTestCase):
@@ -551,6 +588,25 @@ class TaskViewsAndSecurityTests(TasksBaseTestCase):
         rem_resp = self.client1.post(f'/tasks/{t2.id}/dependencies/remove/{t1.id}/')
         self.assertEqual(rem_resp.status_code, 302)
         self.assertFalse(TaskDependency.objects.filter(task=t2, prerequisite=t1).exists())
+
+    def test_recycle_bin_restore_view_displays_orphaned_task_warning(self):
+        parent = TaskService.create_task(self.user1, 'Base Architecture')
+        child = TaskService.create_task(self.user1, 'Feature Branch', parent=parent)
+
+        bin_parent = RecycleBinService.soft_delete(parent, self.user1, module_name='tasks', record_title=parent.title)
+        bin_child = RecycleBinService.soft_delete(
+            child, self.user1, module_name='tasks', record_title=child.title,
+            parent_id=parent.id, original_path="Base Architecture"
+        )
+        RecycleBinService.permanent_delete(bin_parent, self.user1)
+
+        resp = self.client1.post(f'/common/recycle-bin/{bin_child.id}/restore/', follow=True)
+        self.assertEqual(resp.status_code, 200)
+        child.refresh_from_db()
+        self.assertFalse(child.is_deleted)
+        self.assertIsNone(child.parent)
+        self.assertContains(resp, "Original parent task was permanently deleted")
+        self.assertContains(resp, "Restored &#x27;Feature Branch&#x27; at the root level")
 
     def test_subtask_inline_create_view(self):
         parent = TaskService.create_task(self.user1, 'Parent Feature')

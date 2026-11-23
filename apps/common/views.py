@@ -84,8 +84,16 @@ def recycle_bin_restore_view(request, item_id):
     """
     item = get_object_or_404(RecycleBinItem, id=item_id, user=request.user)
     title = item.record_title
-    RecycleBinService.restore(item, request.user)
-    messages.success(request, f"Successfully restored '{title}'.")
+    if item.model_name.lower() in ('tasks.task', 'task'):
+        from apps.tasks.services import TaskService
+        task = TaskService.restore_task_hierarchy(request.user, item)
+        if task and getattr(task, 'restoration_notice', None):
+            messages.warning(request, task.restoration_notice)
+        else:
+            messages.success(request, f"Successfully restored '{title}'.")
+    else:
+        RecycleBinService.restore(item, request.user)
+        messages.success(request, f"Successfully restored '{title}'.")
     return redirect('common:recycle_bin')
 
 
@@ -116,8 +124,23 @@ def recycle_bin_bulk_action_view(request):
         return redirect('common:recycle_bin')
 
     if action == 'restore':
-        count = RecycleBinService.bulk_restore(request.user, item_ids)
-        messages.success(request, f"Successfully restored {count} items.")
+        task_items = list(RecycleBinItem.objects.filter(user=request.user, pk__in=item_ids, model_name__iexact='tasks.task'))
+        other_item_ids = [i for i in item_ids if str(i) not in [str(t.pk) for t in task_items]]
+        restored_count = 0
+        notices = []
+        if task_items:
+            from apps.tasks.services import TaskService
+            for t_item in task_items:
+                task = TaskService.restore_task_hierarchy(request.user, t_item)
+                if task:
+                    restored_count += 1
+                    if getattr(task, 'restoration_notice', None):
+                        notices.append(task.restoration_notice)
+        if other_item_ids:
+            restored_count += RecycleBinService.bulk_restore(request.user, other_item_ids)
+        messages.success(request, f"Successfully restored {restored_count} items.")
+        for notice in notices:
+            messages.warning(request, notice)
     elif action == 'delete':
         count = RecycleBinService.bulk_permanent_delete(request.user, item_ids)
         messages.success(request, f"Permanently deleted {count} items.")
