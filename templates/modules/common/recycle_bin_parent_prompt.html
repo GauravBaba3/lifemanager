@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Restore Subtask Hierarchy - {{ item.record_title }}{% endblock %}
+
+{% block content %}
+<div class="content-container" style="max-width: 680px; margin: 2rem auto;">
+  <div class="card" style="padding: 2rem;">
+    <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+      <div style="width: 48px; height: 48px; border-radius: 12px; background: rgba(245, 158, 11, 0.15); display: flex; align-items: center; justify-content: center; color: var(--color-warning, #f59e0b);">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+      <div>
+        <h2 style="font-size: 1.25rem; font-weight: 700; margin: 0;">Parent Task in Recycle Bin</h2>
+        <p class="text-muted" style="margin: 0.25rem 0 0 0; font-size: 0.875rem;">
+          Select how you want to restore this nested subtask
+        </p>
+      </div>
+    </div>
+
+    <div style="background: var(--bg-subtle); border-radius: 8px; padding: 1.25rem; margin-bottom: 1.5rem; border: 1px solid var(--border-subtle);">
+      <div style="margin-bottom: 0.75rem;">
+        <span class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Subtask to Restore</span>
+        <div style="font-weight: 600; font-size: 1.0625rem; margin-top: 2px;">{{ item.record_title }}</div>
+      </div>
+      <div style="margin-bottom: 0.75rem;">
+        <span class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Original Hierarchy Path</span>
+        <div style="font-size: 0.9375rem; color: var(--text-color); margin-top: 2px;">
+          <strong>{{ original_path }}</strong>
+        </div>
+      </div>
+      <div>
+        <span class="text-xs text-muted" style="text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Original Parent</span>
+        <div style="font-size: 0.875rem; color: var(--text-muted); margin-top: 2px;">
+          {{ parent_bin.record_title }} <span class="badge badge-warning" style="font-size: 0.75rem; margin-left: 0.5rem;">In Recycle Bin</span>
+        </div>
+      </div>
+    </div>
+
+    <p style="font-size: 0.875rem; color: var(--text-muted); margin-bottom: 1.5rem; line-height: 1.5;">
+      The original parent task is still preserved in the Recycle Bin. Restoring this subtask directly under an inactive parent would break hierarchy navigation. Please choose one of the following restoration options:
+    </p>
+
+    <form method="post" action="{% url 'common:recycle_bin_restore' item.id %}" style="display: flex; flex-direction: column; gap: 1rem;">
+      {% csrf_token %}
+
+      <!-- Option 1: Restore Parent & Complete Hierarchy -->
+      <div style="border: 1px solid var(--border-subtle); border-radius: 8px; padding: 1.25rem; background: var(--bg-card); display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+        <div>
+          <div style="font-weight: 600; font-size: 0.9375rem;">Restore Parent &amp; Complete Hierarchy (Recommended)</div>
+          <div class="text-muted" style="font-size: 0.8125rem; margin-top: 4px; line-height: 1.4;">
+            Restores <strong>{{ parent_bin.record_title }}</strong> and all its subtasks, preserving the full original project structure without detaching relationships.
+          </div>
+        </div>
+        <button type="submit" name="restore_mode" value="restore_parent" class="btn btn-primary btn-sm" style="white-space: nowrap;">
+          Restore Parent &amp; All
+        </button>
+      </div>
+
+      <!-- Option 2: Restore Child as Root Level Task -->
+      <div style="border: 1px solid var(--border-subtle); border-radius: 8px; padding: 1.25rem; background: var(--bg-card); display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+        <div>
+          <div style="font-weight: 600; font-size: 0.9375rem; color: var(--color-warning, #f59e0b);">Restore Only This Task at Root Level</div>
+          <div class="text-muted" style="font-size: 0.8125rem; margin-top: 4px; line-height: 1.4;">
+            Detaches this task from its original parent and restores it as an independent top-level task. (Requires explicit confirmation).
+          </div>
+        </div>
+        <button type="submit" name="restore_mode" value="promote_root" class="btn btn-warning btn-sm" style="white-space: nowrap;" onclick="return confirm('Confirm promoting \'{{ item.record_title|escapejs }}\' to the root level? It will be detached from \'{{ parent_bin.record_title|escapejs }}\'.');">
+          Promote to Root
+        </button>
+      </div>
+
+      <!-- Cancel -->
+      <div style="margin-top: 0.75rem; display: flex; justify-content: flex-end;">
+        <a href="{% url 'common:recycle_bin' %}" class="btn btn-secondary btn-sm">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

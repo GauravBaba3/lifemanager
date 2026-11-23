@@ -147,7 +147,11 @@ class TaskService:
                 'priority': priority,
                 'status': status,
                 'due_date': due_date.isoformat() if due_date else None,
+                'description': description or "",
+                'category': category.name if category else None,
+                'category_id': str(category.id) if category else None,
                 'parent_id': str(parent.id) if parent else None,
+                'parent_title': parent.title if parent else None,
                 'is_subtask': bool(parent)
             }
         )
@@ -158,15 +162,21 @@ class TaskService:
     def update_task(cls, user, task, new_data):
         """
         Updates task attributes, handles potential parent changes, and propagates progress.
+        Records granular audit log diffs for title, description, priority, status, due_date,
+        category assignment/reassignment, and parent-child hierarchy changes.
         """
         if task.user_id != user.pk:
             raise PermissionError(_("Cannot modify tasks belonging to another account."))
 
         old_parent_id = task.parent_id
+        old_parent_title = task.parent.title if task.parent else None
         old_status = task.status
         old_priority = task.priority
         old_due = task.due_date
         old_title = task.title
+        old_description = task.description or ""
+        old_category_id = task.category_id
+        old_category_name = task.category.name if task.category else None
 
         for field, val in new_data.items():
             if hasattr(task, field):
@@ -189,6 +199,8 @@ class TaskService:
         changes = {}
         if task.title != old_title:
             changes['title'] = {'old': old_title, 'new': task.title}
+        if task.description != old_description:
+            changes['description'] = {'old': old_description, 'new': task.description}
         if task.status != old_status:
             changes['status'] = {'old': old_status, 'new': task.status}
         if task.priority != old_priority:
@@ -198,10 +210,31 @@ class TaskService:
                 'old': old_due.isoformat() if old_due else None,
                 'new': task.due_date.isoformat() if task.due_date else None
             }
+        if task.category_id != old_category_id:
+            new_cat_name = task.category.name if task.category else None
+            changes['category'] = {
+                'old': old_category_name,
+                'new': new_cat_name,
+                'old_id': str(old_category_id) if old_category_id else None,
+                'new_id': str(task.category_id) if task.category_id else None
+            }
         if task.parent_id != old_parent_id:
+            new_parent_title = task.parent.title if task.parent else None
+            changes['parent'] = {
+                'old': old_parent_title,
+                'new': new_parent_title,
+                'old_id': str(old_parent_id) if old_parent_id else None,
+                'new_id': str(task.parent_id) if task.parent_id else None
+            }
             changes['parent_id'] = {
                 'old': str(old_parent_id) if old_parent_id else None,
                 'new': str(task.parent_id) if task.parent_id else None
+            }
+            changes['hierarchy_change'] = {
+                'old_parent': old_parent_title,
+                'new_parent': new_parent_title,
+                'was_subtask': bool(old_parent_id),
+                'is_subtask': bool(task.parent_id)
             }
 
         ActivityLogger.log(
@@ -345,70 +378,14 @@ class TaskService:
         return bin_item
 
     @classmethod
-    @transaction.atomic
-    def restore_task_hierarchy(cls, user, bin_item):
+    def _restore_descendants(cls, user, task):
         """
-        Restores a task and its soft-deleted descendant hierarchy from the Recycle Bin.
-        Ensures a child is never restored into an invalid/purged parent. If the parent was
-        permanently purged or remains in the Recycle Bin, the child is promoted to root level,
-        preserves original hierarchy metadata in ActivityLog, and attaches a user restoration_notice.
+        Restores soft-deleted descendants that were part of this task's subtree.
         """
-        if bin_item.user_id != user.pk:
-            raise PermissionError(_("Cannot restore tasks belonging to another account."))
-
-        orig_parent_id = bin_item.parent_id
-        orig_path = bin_item.original_path
-
-        task = RecycleBinService.restore(bin_item, user)
-        if not task:
-            return None
-
-        if not hasattr(task, 'subtasks'):
-            return task
-
-        task.restoration_notice = None
-
-        # Check parent validity: if original parent was set, verify parent state
-        if orig_parent_id:
-            parent = Task.objects.filter(pk=orig_parent_id, is_deleted=False).first()
-            if not parent:
-                # Parent was permanently purged or remains in Recycle Bin: safely promote to root
-                task.parent = None
-                task.save(update_fields=['parent', 'updated_at'])
-
-                parent_in_bin = RecycleBinItem.objects.filter(user=user, record_id=orig_parent_id).exists()
-                status_desc = _("currently in the Recycle Bin") if parent_in_bin else _("permanently deleted")
-                path_info = f" (Original hierarchy: {orig_path})" if orig_path else ""
-
-                task.restoration_notice = _(
-                    "Notice: Original parent task was %(status)s. Restored '%(title)s' at the root level to prevent data loss.%(path)s"
-                ) % {'status': status_desc, 'title': task.title, 'path': path_info}
-
-                ActivityLogger.log(
-                    user=user,
-                    action='RESTORE',
-                    module_name='tasks',
-                    record_id=task.id,
-                    record_title=task.title,
-                    changes={
-                        'promoted_to_root': True,
-                        'original_parent_id': str(orig_parent_id),
-                        'original_path': orig_path,
-                        'reason': f"Original parent was {status_desc}."
-                    }
-                )
-            else:
-                # Parent is active, restore connection if needed
-                if task.parent_id != orig_parent_id:
-                    task.parent = parent
-                    task.save(update_fields=['parent', 'updated_at'])
-
-        # Restore soft-deleted descendants that were part of this task's subtree
         descendant_bin_items = RecycleBinItem.objects.filter(
             user=user,
             module_name='tasks'
         )
-        # Find all descendants that belonged to this task subtree
         queue = [task.pk]
         while queue:
             curr_parent_id = queue.pop(0)
@@ -418,9 +395,143 @@ class TaskService:
                 if restored_child:
                     queue.append(restored_child.pk)
 
-        # Recalculate progress for this task and its ancestors
-        cls.recalculate_and_propagate(task)
-        return task
+    @classmethod
+    @transaction.atomic
+    def restore_task_hierarchy(cls, user, bin_item, restore_parent=False, promote_to_root=False):
+        """
+        Restores a task and its soft-deleted descendant hierarchy from the Recycle Bin.
+        Handles two distinct scenarios when original parent is not active:
+          Case A: Parent is still in Recycle Bin:
+            - If restore_parent=True: restores parent and its complete hierarchy.
+            - If promote_to_root=True: confirms promotion to root, preserving original hierarchy in ActivityLog.
+            - If neither: raises ValidationError with choices.
+          Case B: Parent was permanently purged:
+            - Safely restores child at root level with explicit notice and ActivityLog audit trail.
+        """
+        if bin_item.user_id != user.pk:
+            raise PermissionError(_("Cannot restore tasks belonging to another account."))
+
+        orig_parent_id = bin_item.parent_id
+        orig_path = bin_item.original_path
+
+        # Case 1: Root task (no parent)
+        if not orig_parent_id:
+            task = RecycleBinService.restore(bin_item, user)
+            if not task or not hasattr(task, 'subtasks'):
+                return task
+            task.restoration_notice = None
+            cls._restore_descendants(user, task)
+            cls.recalculate_and_propagate(task)
+            return task
+
+        # Check if parent is active in database
+        active_parent = Task.objects.filter(pk=orig_parent_id, is_deleted=False).first()
+
+        # Case 2: Parent is already active in database
+        if active_parent:
+            task = RecycleBinService.restore(bin_item, user)
+            if not task or not hasattr(task, 'subtasks'):
+                return task
+            task.restoration_notice = None
+            if task.parent_id != orig_parent_id:
+                task.parent = active_parent
+                task.save(update_fields=['parent', 'updated_at'])
+            cls._restore_descendants(user, task)
+            cls.recalculate_and_propagate(task)
+            cls.recalculate_and_propagate(active_parent)
+            return task
+
+        # Parent is not active. Check if parent still exists in Recycle Bin or DB (Case A vs Case B)
+        parent_bin = RecycleBinItem.objects.filter(user=user, record_id=orig_parent_id).first()
+        parent_is_soft_deleted = parent_bin is not None or Task.all_objects.filter(pk=orig_parent_id, is_deleted=True).exists()
+
+        if parent_is_soft_deleted:
+            # =================================================================
+            # CASE A: Parent is still in the Recycle Bin
+            # =================================================================
+            if restore_parent:
+                # Option 1: Restore parent and complete hierarchy
+                if parent_bin:
+                    return cls.restore_task_hierarchy(user, parent_bin)
+                else:
+                    p_inst = Task.all_objects.filter(pk=orig_parent_id).first()
+                    if p_inst:
+                        p_inst.restore()
+                        return cls.restore_task_hierarchy(user, bin_item)
+
+            elif promote_to_root:
+                # Option 2: Restore child only at root level (user confirmed)
+                task = RecycleBinService.restore(bin_item, user)
+                if not task or not hasattr(task, 'subtasks'):
+                    return task
+                task.parent = None
+                task.save(update_fields=['parent', 'updated_at'])
+                path_info = f" (Original hierarchy: {orig_path})" if orig_path else ""
+                task.restoration_notice = _(
+                    "Notice: Restored '%(title)s' at root level as confirmed.%(path)s"
+                ) % {'title': task.title, 'path': path_info}
+
+                ActivityLogger.log(
+                    user=user,
+                    action='RESTORE',
+                    module_name='tasks',
+                    record_id=task.id,
+                    record_title=task.title,
+                    changes={
+                        'promoted_to_root': True,
+                        'confirmed_by_user': True,
+                        'original_parent_id': str(orig_parent_id),
+                        'original_path': orig_path,
+                        'reason': 'User confirmed promotion to root level while parent remains in Recycle Bin.'
+                    }
+                )
+                cls._restore_descendants(user, task)
+                cls.recalculate_and_propagate(task)
+                return task
+
+            else:
+                # Do NOT automatically discard original parent relationship!
+                parent_title = parent_bin.record_title if parent_bin else ""
+                raise ValidationError({
+                    'parent_in_recycle_bin': _(
+                        "The original parent task is still in the Recycle Bin. "
+                        "Choose to restore parent hierarchy or confirm promotion to root level."
+                    ),
+                    'parent_id': orig_parent_id,
+                    'original_path': orig_path,
+                    'parent_title': parent_title
+                })
+
+        else:
+            # =================================================================
+            # CASE B: Parent has been permanently purged
+            # =================================================================
+            task = RecycleBinService.restore(bin_item, user)
+            if not task or not hasattr(task, 'subtasks'):
+                return task
+            task.parent = None
+            task.save(update_fields=['parent', 'updated_at'])
+            path_info = f" (Original hierarchy: {orig_path})" if orig_path else ""
+            task.restoration_notice = _(
+                "Notice: Original parent task was permanently deleted. Restored '%(title)s' at the root level to prevent data loss.%(path)s"
+            ) % {'title': task.title, 'path': path_info}
+
+            ActivityLogger.log(
+                user=user,
+                action='RESTORE',
+                module_name='tasks',
+                record_id=task.id,
+                record_title=task.title,
+                changes={
+                    'promoted_to_root': True,
+                    'original_parent_id': str(orig_parent_id),
+                    'original_path': orig_path,
+                    'reason': 'Original parent was permanently deleted.'
+                }
+            )
+            cls._restore_descendants(user, task)
+            cls.recalculate_and_propagate(task)
+            return task
 
     # =========================================================================
     # 4. DEPENDENCY GRAPH MANAGEMENT
@@ -523,7 +634,12 @@ class TaskService:
             module_name='tasks',
             record_id=cat.id,
             record_title=cat.name,
-            changes={'color': cat.color, 'icon': cat.icon}
+            changes={
+                'name': cat.name,
+                'description': cat.description,
+                'color': cat.color,
+                'icon': cat.icon
+            }
         )
         return cat
 
@@ -533,11 +649,26 @@ class TaskService:
         if category.user_id != user.pk:
             raise PermissionError(_("Cannot modify categories belonging to another account."))
 
+        old_name = category.name
+        old_desc = category.description or ""
+        old_color = category.color
+        old_icon = category.icon
+
         category.name = name.strip()
         category.description = description.strip()
         category.color = color.strip()
         category.icon = icon.strip()
         category.save()
+
+        changes = {}
+        if category.name != old_name:
+            changes['name'] = {'old': old_name, 'new': category.name}
+        if category.description != old_desc:
+            changes['description'] = {'old': old_desc, 'new': category.description}
+        if category.color != old_color:
+            changes['color'] = {'old': old_color, 'new': category.color}
+        if category.icon != old_icon:
+            changes['icon'] = {'old': old_icon, 'new': category.icon}
 
         ActivityLogger.log(
             user=user,
@@ -545,7 +676,7 @@ class TaskService:
             module_name='tasks',
             record_id=category.id,
             record_title=category.name,
-            changes={'name': category.name, 'color': category.color, 'icon': category.icon}
+            changes=changes
         )
         return category
 
@@ -561,6 +692,7 @@ class TaskService:
 
         cat_title = category.name
         cat_id = category.id
+        unlinked_tasks_count = Task.objects.filter(user=user, category=category).count()
         category.delete()
 
         ActivityLogger.log(
@@ -569,6 +701,9 @@ class TaskService:
             module_name='tasks',
             record_id=cat_id,
             record_title=cat_title,
-            changes={'deleted': True}
+            changes={
+                'deleted': True,
+                'unlinked_tasks_count': unlinked_tasks_count
+            }
         )
         return True

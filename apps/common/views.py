@@ -81,20 +81,50 @@ def recycle_bin_view(request):
 def recycle_bin_restore_view(request, item_id):
     """
     Restore a single item from the Recycle Bin.
+    Handles Case A (parent in Recycle Bin) with prompt/options and Case B (parent purged) cleanly.
     """
     item = get_object_or_404(RecycleBinItem, id=item_id, user=request.user)
     title = item.record_title
     if item.model_name.lower() in ('tasks.task', 'task'):
         from apps.tasks.services import TaskService
+        from apps.tasks.models import Task
+        restore_mode = request.POST.get('restore_mode')
+
+        # Check if this task has a parent
+        if item.parent_id:
+            parent_is_active = Task.objects.filter(pk=item.parent_id, is_deleted=False).exists()
+            parent_bin = RecycleBinItem.objects.filter(user=request.user, record_id=item.parent_id).first()
+
+            if not parent_is_active and parent_bin:
+                # Case A: Parent is still in Recycle Bin
+                if restore_mode == 'restore_parent':
+                    TaskService.restore_task_hierarchy(request.user, item, restore_parent=True)
+                    messages.success(request, f"Successfully restored parent '{parent_bin.record_title}' and its complete nested hierarchy.")
+                    return redirect('common:recycle_bin')
+                elif restore_mode == 'promote_root':
+                    task = TaskService.restore_task_hierarchy(request.user, item, promote_to_root=True)
+                    notice = getattr(task, 'restoration_notice', None) or f"Restored '{title}' at root level as confirmed. (Original hierarchy: {item.original_path})"
+                    messages.warning(request, notice)
+                    return redirect('common:recycle_bin')
+                else:
+                    # Require explicit choice / confirmation: render prompt
+                    return render(request, 'modules/common/recycle_bin_parent_prompt.html', {
+                        'item': item,
+                        'parent_bin': parent_bin,
+                        'original_path': item.original_path or parent_bin.record_title,
+                    })
+
+        # Case B (parent permanently purged), or parent active, or root task
         task = TaskService.restore_task_hierarchy(request.user, item)
         if task and getattr(task, 'restoration_notice', None):
             messages.warning(request, task.restoration_notice)
         else:
             messages.success(request, f"Successfully restored '{title}'.")
+        return redirect('common:recycle_bin')
     else:
         RecycleBinService.restore(item, request.user)
         messages.success(request, f"Successfully restored '{title}'.")
-    return redirect('common:recycle_bin')
+        return redirect('common:recycle_bin')
 
 
 @login_required
@@ -130,8 +160,14 @@ def recycle_bin_bulk_action_view(request):
         notices = []
         if task_items:
             from apps.tasks.services import TaskService
+            from apps.tasks.models import Task
             for t_item in task_items:
-                task = TaskService.restore_task_hierarchy(request.user, t_item)
+                if not RecycleBinItem.objects.filter(pk=t_item.pk).exists():
+                    continue
+                promote_root = False
+                if t_item.parent_id and not Task.objects.filter(pk=t_item.parent_id, is_deleted=False).exists():
+                    promote_root = True
+                task = TaskService.restore_task_hierarchy(request.user, t_item, promote_to_root=promote_root)
                 if task:
                     restored_count += 1
                     if getattr(task, 'restoration_notice', None):

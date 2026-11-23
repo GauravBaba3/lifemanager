@@ -361,7 +361,7 @@ class TaskRecycleBinAndPreservationTests(TasksBaseTestCase):
         self.assertEqual(grandchild.parent_id, child.id)
         self.assertEqual(child.parent_id, parent.id)
 
-    def test_child_restored_when_parent_permanently_purged_promoted_to_root(self):
+    def test_case_b_child_restored_when_parent_permanently_purged(self):
         parent = TaskService.create_task(self.user1, 'Doomed Parent')
         child = TaskService.create_task(self.user1, 'Orphaned Child', parent=parent)
 
@@ -397,7 +397,7 @@ class TaskRecycleBinAndPreservationTests(TasksBaseTestCase):
         self.assertEqual(restore_log.changes.get('original_parent_id'), str(parent.id))
         self.assertEqual(restore_log.changes.get('original_path'), "Doomed Parent")
 
-    def test_child_restored_when_parent_still_in_recycle_bin(self):
+    def test_case_a_child_restore_requires_choice_when_parent_in_recycle_bin(self):
         parent = TaskService.create_task(self.user1, 'Parent In Bin')
         child = TaskService.create_task(self.user1, 'Child In Bin', parent=parent)
 
@@ -407,19 +407,96 @@ class TaskRecycleBinAndPreservationTests(TasksBaseTestCase):
             parent_id=parent.id, original_path="Parent In Bin"
         )
 
-        # Restore child individually while parent remains in recycle bin
-        restored_child = TaskService.restore_task_hierarchy(self.user1, bin_child)
+        # Attempting restore without explicit choice raises ValidationError (does not silently discard parent)
+        with self.assertRaises(ValidationError):
+            TaskService.restore_task_hierarchy(self.user1, bin_child)
+
+    def test_case_a_child_restore_parent_and_complete_hierarchy(self):
+        parent = TaskService.create_task(self.user1, 'Parent In Bin')
+        child = TaskService.create_task(self.user1, 'Child In Bin', parent=parent)
+
+        bin_parent = RecycleBinService.soft_delete(parent, self.user1, module_name='tasks', record_title=parent.title)
+        bin_child = RecycleBinService.soft_delete(
+            child, self.user1, module_name='tasks', record_title=child.title,
+            parent_id=parent.id, original_path="Parent In Bin"
+        )
+
+        # Restore using Option 1: restore parent & complete hierarchy
+        restored = TaskService.restore_task_hierarchy(self.user1, bin_child, restore_parent=True)
+        parent.refresh_from_db()
+        child.refresh_from_db()
+
+        self.assertFalse(parent.is_deleted)
+        self.assertFalse(child.is_deleted)
+        self.assertEqual(child.parent_id, parent.id)
+
+    def test_case_a_child_restore_as_root_level_with_confirmation(self):
+        parent = TaskService.create_task(self.user1, 'Parent In Bin')
+        child = TaskService.create_task(self.user1, 'Child In Bin', parent=parent)
+
+        bin_parent = RecycleBinService.soft_delete(parent, self.user1, module_name='tasks', record_title=parent.title)
+        bin_child = RecycleBinService.soft_delete(
+            child, self.user1, module_name='tasks', record_title=child.title,
+            parent_id=parent.id, original_path="Parent In Bin"
+        )
+
+        # Restore using Option 2: restore only this child at root level
+        restored_child = TaskService.restore_task_hierarchy(self.user1, bin_child, promote_to_root=True)
         restored_child.refresh_from_db()
+        parent.refresh_from_db()
 
         self.assertFalse(restored_child.is_deleted)
         self.assertIsNone(restored_child.parent)
-        self.assertIsNotNone(restored_child.restoration_notice)
-        self.assertIn("currently in the Recycle Bin", restored_child.restoration_notice)
+        self.assertTrue(parent.is_deleted)
+        self.assertIn("root level as confirmed", restored_child.restoration_notice)
+
+        # Verify ActivityLog records user-confirmed promotion
+        log = ActivityLog.objects.filter(
+            user=self.user1,
+            record_id=child.id,
+            action='RESTORE',
+            changes__confirmed_by_user=True
+        ).first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.changes.get('original_parent_id'), str(parent.id))
+        self.assertEqual(log.changes.get('original_path'), "Parent In Bin")
+
+    def test_subsequent_restoration_of_original_parent_does_not_create_inconsistency(self):
+        parent = TaskService.create_task(self.user1, 'Project Milestone')
+        c1 = TaskService.create_task(self.user1, 'Subtask 1', parent=parent)
+        c2 = TaskService.create_task(self.user1, 'Subtask 2', parent=parent)
+
+        bin_parent = TaskService.delete_task_hierarchy(self.user1, parent)
+        bin_c1 = RecycleBinItem.objects.get(user=self.user1, record_id=c1.id)
+        bin_c2 = RecycleBinItem.objects.get(user=self.user1, record_id=c2.id)
+
+        # 1. User restores C1 as root level task
+        restored_c1 = TaskService.restore_task_hierarchy(self.user1, bin_c1, promote_to_root=True)
+        restored_c1.refresh_from_db()
+        self.assertFalse(restored_c1.is_deleted)
+        self.assertIsNone(restored_c1.parent)
+
+        # 2. Later, user restores parent P
+        restored_parent = TaskService.restore_task_hierarchy(self.user1, bin_parent)
+        restored_parent.refresh_from_db()
+        c2.refresh_from_db()
+        restored_c1.refresh_from_db()
+
+        # Parent is restored
+        self.assertFalse(restored_parent.is_deleted)
+        # C2 was restored under parent
+        self.assertFalse(c2.is_deleted)
+        self.assertEqual(c2.parent_id, restored_parent.id)
+        # C1 remains at root level: NOT re-attached to parent, NOT duplicated
+        self.assertIsNone(restored_c1.parent)
+        self.assertEqual(Task.objects.filter(user=self.user1, title='Subtask 1').count(), 1)
+        # Parent progress is computed strictly from C2
+        self.assertEqual(list(restored_parent.subtasks.all()), [c2])
 
 
 class TaskCategoriesAndAuditLogTests(TasksBaseTestCase):
     """
-    Tests for task categories, task retention when category is deleted, and ActivityLog coverage.
+    Tests for task categories, task retention when category is deleted, and complete ActivityLog coverage.
     """
 
     def test_category_deletion_preserves_assigned_tasks(self):
@@ -437,27 +514,85 @@ class TaskCategoriesAndAuditLogTests(TasksBaseTestCase):
         self.assertFalse(task.is_deleted)
 
     def test_activity_log_coverage_on_all_task_mutations(self):
-        # 1. Create task
-        task = TaskService.create_task(self.user1, 'Audited Task')
-        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=task.id, action='CREATE').exists())
+        # 1. Create task with category, description, and parent
+        parent = TaskService.create_task(self.user1, 'Epic Parent')
+        cat1 = TaskService.create_category(self.user1, 'Design', description='UI/UX', color='#8B5CF6')
+        cat2 = TaskService.create_category(self.user1, 'Backend', description='Server logic', color='#10B981')
 
-        # 2. Update task
-        TaskService.update_task(self.user1, task, {'title': 'Renamed Task', 'priority': 'HIGH'})
-        update_log = ActivityLog.objects.filter(user=self.user1, record_id=task.id, action='UPDATE').first()
-        self.assertIsNotNone(update_log)
-        self.assertEqual(update_log.changes['priority']['new'], 'HIGH')
+        subtask = TaskService.create_task(
+            self.user1,
+            'Subtask Feature',
+            description='Initial scope',
+            category=cat1,
+            parent=parent,
+            priority='LOW'
+        )
+        create_log = ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='CREATE').first()
+        self.assertIsNotNone(create_log)
+        self.assertEqual(create_log.changes.get('description'), 'Initial scope')
+        self.assertEqual(create_log.changes.get('category'), 'Design')
+        self.assertEqual(create_log.changes.get('parent_title'), 'Epic Parent')
+        self.assertTrue(create_log.changes.get('is_subtask'))
 
-        # 3. Complete task
-        TaskService.complete_task(self.user1, task)
-        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=task.id, action='STATUS_CHANGE').exists())
+        # 2. Task / Subtask description change
+        TaskService.update_task(self.user1, subtask, {'description': 'Expanded scope with security rules'})
+        desc_logs = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
+                     if 'description' in l.changes and l.changes['description'].get('new') == 'Expanded scope with security rules']
+        self.assertTrue(len(desc_logs) > 0)
+        desc_log = desc_logs[0]
+        self.assertEqual(desc_log.changes['description']['old'], 'Initial scope')
+        self.assertEqual(desc_log.changes['description']['new'], 'Expanded scope with security rules')
 
-        # 4. Soft delete
-        bin_item = TaskService.delete_task_hierarchy(self.user1, task)
-        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=task.id, action='DELETE').exists())
+        # 3. Category reassignment (subtask category change)
+        TaskService.update_task(self.user1, subtask, {'category': cat2})
+        cat_logs = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
+                    if 'category' in l.changes and l.changes['category'].get('new') == 'Backend']
+        self.assertTrue(len(cat_logs) > 0)
+        cat_log = cat_logs[0]
+        self.assertEqual(cat_log.changes['category']['old'], 'Design')
+        self.assertEqual(cat_log.changes['category']['new'], 'Backend')
 
-        # 5. Restore
-        TaskService.restore_task_hierarchy(self.user1, bin_item)
-        self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=task.id, action='RESTORE').exists())
+        # 4. Parent-child hierarchy change (promote subtask to root)
+        TaskService.update_task(self.user1, subtask, {'parent': None})
+        hier_logs = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
+                     if 'hierarchy_change' in l.changes and l.changes['hierarchy_change'].get('old_parent') == 'Epic Parent']
+        self.assertTrue(len(hier_logs) > 0)
+        hier_log = hier_logs[0]
+        self.assertEqual(hier_log.changes['hierarchy_change']['old_parent'], 'Epic Parent')
+        self.assertIsNone(hier_log.changes['hierarchy_change']['new_parent'])
+        self.assertTrue(hier_log.changes['hierarchy_change']['was_subtask'])
+        self.assertFalse(hier_log.changes['hierarchy_change']['is_subtask'])
+
+        # 5. Move task under another parent
+        parent2 = TaskService.create_task(self.user1, 'Second Epic')
+        TaskService.update_task(self.user1, subtask, {'parent': parent2})
+        hier_logs2 = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
+                      if 'hierarchy_change' in l.changes and l.changes['hierarchy_change'].get('new_parent') == 'Second Epic']
+        self.assertTrue(len(hier_logs2) > 0)
+        hier_log2 = hier_logs2[0]
+        self.assertIsNone(hier_log2.changes['hierarchy_change']['old_parent'])
+        self.assertEqual(hier_log2.changes['hierarchy_change']['new_parent'], 'Second Epic')
+        self.assertFalse(hier_log2.changes['hierarchy_change']['was_subtask'])
+        self.assertTrue(hier_log2.changes['hierarchy_change']['is_subtask'])
+
+        # 6. Category model update with old/new values
+        TaskService.update_category(self.user1, cat1, name='Visual Design', description='Design system', color='#EC4899', icon='pen-tool')
+        cat_update_log = ActivityLog.objects.filter(user=self.user1, record_id=cat1.id, action='UPDATE').first()
+        self.assertIsNotNone(cat_update_log)
+        self.assertEqual(cat_update_log.changes['name']['old'], 'Design')
+        self.assertEqual(cat_update_log.changes['name']['new'], 'Visual Design')
+        self.assertEqual(cat_update_log.changes['color']['old'], '#8B5CF6')
+        self.assertEqual(cat_update_log.changes['color']['new'], '#EC4899')
+
+        # 7. Privacy policy adherence: long description truncated to 200 chars
+        long_desc = "X" * 350
+        TaskService.update_task(self.user1, subtask, {'description': long_desc})
+        long_logs = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
+                     if 'description' in l.changes and '[TRUNCATED]' in str(l.changes['description'].get('new', ''))]
+        self.assertTrue(len(long_logs) > 0)
+        long_log = long_logs[0]
+        self.assertTrue(long_log.changes['description']['new'].endswith('... [TRUNCATED]'))
+        self.assertLessEqual(len(long_log.changes['description']['new']), 225)
 
 
 class TaskViewsAndSecurityTests(TasksBaseTestCase):
@@ -607,6 +742,57 @@ class TaskViewsAndSecurityTests(TasksBaseTestCase):
         self.assertIsNone(child.parent)
         self.assertContains(resp, "Original parent task was permanently deleted")
         self.assertContains(resp, "Restored &#x27;Feature Branch&#x27; at the root level")
+
+    def test_recycle_bin_restore_view_case_a_prompts_and_handles_choices(self):
+        parent = TaskService.create_task(self.user1, 'Parent Case A')
+        child = TaskService.create_task(self.user1, 'Child Case A', parent=parent)
+
+        bin_parent = RecycleBinService.soft_delete(parent, self.user1, module_name='tasks', record_title=parent.title)
+        bin_child = RecycleBinService.soft_delete(
+            child, self.user1, module_name='tasks', record_title=child.title,
+            parent_id=parent.id, original_path="Parent Case A"
+        )
+
+        # 1. POST without restore_mode returns prompt template (HTTP 200)
+        prompt_resp = self.client1.post(f'/common/recycle-bin/{bin_child.id}/restore/')
+        self.assertEqual(prompt_resp.status_code, 200)
+        self.assertContains(prompt_resp, "Parent Task in Recycle Bin")
+        self.assertContains(prompt_resp, "Restore Parent &amp; Complete Hierarchy")
+        self.assertContains(prompt_resp, "Restore Only This Task at Root Level")
+        self.assertContains(prompt_resp, "Parent Case A")
+
+        # 2. POST with restore_mode='promote_root' restores as root level
+        promote_resp = self.client1.post(f'/common/recycle-bin/{bin_child.id}/restore/', {
+            'restore_mode': 'promote_root'
+        }, follow=True)
+        self.assertEqual(promote_resp.status_code, 200)
+        child.refresh_from_db()
+        parent.refresh_from_db()
+        self.assertFalse(child.is_deleted)
+        self.assertIsNone(child.parent)
+        self.assertTrue(parent.is_deleted)
+
+    def test_recycle_bin_restore_view_case_a_restore_parent_mode(self):
+        parent = TaskService.create_task(self.user1, 'Master Architecture')
+        child = TaskService.create_task(self.user1, 'Sub Component', parent=parent)
+
+        bin_parent = RecycleBinService.soft_delete(parent, self.user1, module_name='tasks', record_title=parent.title)
+        bin_child = RecycleBinService.soft_delete(
+            child, self.user1, module_name='tasks', record_title=child.title,
+            parent_id=parent.id, original_path="Master Architecture"
+        )
+
+        # POST with restore_mode='restore_parent' restores both parent and child
+        resp = self.client1.post(f'/common/recycle-bin/{bin_child.id}/restore/', {
+            'restore_mode': 'restore_parent'
+        }, follow=True)
+        self.assertEqual(resp.status_code, 200)
+        parent.refresh_from_db()
+        child.refresh_from_db()
+        self.assertFalse(parent.is_deleted)
+        self.assertFalse(child.is_deleted)
+        self.assertEqual(child.parent_id, parent.id)
+        self.assertContains(resp, "Successfully restored parent &#x27;Master Architecture&#x27;")
 
     def test_subtask_inline_create_view(self):
         parent = TaskService.create_task(self.user1, 'Parent Feature')

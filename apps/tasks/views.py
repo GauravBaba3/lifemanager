@@ -172,10 +172,17 @@ def task_create_view(request):
     if request.method == 'POST':
         form = TaskForm(request.POST, user=request.user)
         if form.is_valid():
-            task = form.save(commit=False)
-            task.user = request.user
-            task.save()
-            TaskService.recalculate_and_propagate(task)
+            cleaned = form.cleaned_data
+            task = TaskService.create_task(
+                user=request.user,
+                title=cleaned['title'],
+                description=cleaned.get('description', ''),
+                priority=cleaned.get('priority', 'MEDIUM'),
+                due_date=cleaned.get('due_date'),
+                category=cleaned.get('category'),
+                parent=cleaned.get('parent'),
+                status=cleaned.get('status', 'PENDING')
+            )
 
             messages.success(request, _("Task '%(title)s' created successfully.") % {'title': task.title})
             if task.parent_id:
@@ -201,8 +208,8 @@ def task_edit_view(request, pk):
     if request.method == 'POST':
         form = TaskForm(request.POST, instance=task, user=request.user)
         if form.is_valid():
-            task = form.save()
-            TaskService.recalculate_and_propagate(task)
+            cleaned = form.cleaned_data
+            task = TaskService.update_task(request.user, task, cleaned)
             messages.success(request, _("Task '%(title)s' updated successfully.") % {'title': task.title})
             return redirect('tasks:detail', pk=task.pk)
     else:
@@ -283,13 +290,18 @@ def subtask_create_view(request, pk):
     form = SubtaskForm(request.POST, user=request.user)
 
     if form.is_valid():
-        subtask = form.save(commit=False)
-        subtask.user = request.user
-        subtask.parent = parent_task
-        if not subtask.category and parent_task.category:
-            subtask.category = parent_task.category
-        subtask.save()
-        TaskService.recalculate_and_propagate(parent_task)
+        cleaned = form.cleaned_data
+        category = cleaned.get('category') or parent_task.category
+        subtask = TaskService.create_task(
+            user=request.user,
+            title=cleaned['title'],
+            description=cleaned.get('description', ''),
+            priority=cleaned.get('priority', 'MEDIUM'),
+            due_date=cleaned.get('due_date'),
+            category=category,
+            parent=parent_task,
+            status=cleaned.get('status', 'PENDING')
+        )
         messages.success(request, _("Subtask '%(title)s' added.") % {'title': subtask.title})
     else:
         messages.error(request, _("Failed to add subtask. Please check required fields."))
@@ -363,9 +375,14 @@ def category_create_view(request):
     """
     form = TaskCategoryForm(request.POST, user=request.user)
     if form.is_valid():
-        cat = form.save(commit=False)
-        cat.user = request.user
-        cat.save()
+        cleaned = form.cleaned_data
+        cat = TaskService.create_category(
+            user=request.user,
+            name=cleaned['name'],
+            description=cleaned.get('description', ''),
+            color=cleaned.get('color', '#6366F1'),
+            icon=cleaned.get('icon', 'tag')
+        )
         messages.success(request, _("Category '%(name)s' created.") % {'name': cat.name})
     else:
         messages.error(request, _("Error creating category. Please check form."))
@@ -381,7 +398,15 @@ def category_edit_view(request, pk):
     if request.method == 'POST':
         form = TaskCategoryForm(request.POST, instance=cat, user=request.user)
         if form.is_valid():
-            form.save()
+            cleaned = form.cleaned_data
+            TaskService.update_category(
+                user=request.user,
+                category=cat,
+                name=cleaned['name'],
+                description=cleaned.get('description', ''),
+                color=cleaned.get('color', '#6366F1'),
+                icon=cleaned.get('icon', 'tag')
+            )
             messages.success(request, _("Category '%(name)s' updated.") % {'name': cat.name})
             return redirect('tasks:categories')
     else:
