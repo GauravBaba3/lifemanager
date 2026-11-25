@@ -32,9 +32,14 @@
             </a>
             <span class="badge badge-primary">{{ result.badge }}</span>
           </div>
+          {% if result.description %}
+          <div class="text-xs text-muted" style="margin-bottom: 0.25rem; line-height: 1.4;">
+            {{ result.description|truncatewords:24 }}
+          </div>
+          {% endif %}
           {% if result.date %}
           <div class="text-xs text-muted">
-            Created: {{ result.date|date:"d M Y, H:i" }}
+            Date: {{ result.date|date:"d M Y" }}
           </div>
           {% endif %}
         </div>

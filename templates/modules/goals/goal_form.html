@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% if is_create %}Create Goal{% else %}Edit Goal: {{ goal.title }}{% endif %} | LifeManager{% endblock %}
+{% block breadcrumb %}Habits &amp; Goals / {% if is_create %}New Goal{% else %}Edit Goal{% endif %}{% endblock %}
+
+{% block content %}
+<div style="max-width: 720px; margin: 0 auto;">
+
+  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
+    <ol style="display: flex; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
+      <li><a href="{% url 'goals:list' %}" style="color: var(--text-muted); text-decoration: none;">Goals</a></li>
+      <li style="color: var(--border-strong);">&rsaquo;</li>
+      <li style="font-weight: 600; color: var(--text-main);">{% if is_create %}New Goal{% else %}Edit {{ goal.title }}{% endif %}</li>
+    </ol>
+  </nav>
+
+  <div class="card" style="padding: 2rem;">
+    <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">
+      {% if is_create %}Create New Goal{% else %}Edit Goal Details{% endif %}
+    </h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.5rem;">
+      Define outcome title, priority, start date, deadline, and whether progress is updated manually or derived from linked tasks &amp; habits.
+    </p>
+
+    <form method="POST" action="">
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+      <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div class="form-group">
+        <label class="form-label" for="id_title">Goal Title *</label>
+        {{ form.title }}
+        {% if form.title.errors %}<div class="form-error">{{ form.title.errors }}</div>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="id_description">Description (Optional)</label>
+        {{ form.description }}
+        {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_category">Category</label>
+          {{ form.category }}
+          {% if form.category.errors %}<div class="form-error">{{ form.category.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_priority">Priority</label>
+          {{ form.priority }}
+          {% if form.priority.errors %}<div class="form-error">{{ form.priority.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_status">Status</label>
+          {{ form.status }}
+          {% if form.status.errors %}<div class="form-error">{{ form.status.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_progress_mode">Progress Calculation Mode</label>
+          {{ form.progress_mode }}
+          <div class="form-help">Manual preserves user-entered progress; Linked derives progress from linked tasks and habits.</div>
+          {% if form.progress_mode.errors %}<div class="form-error">{{ form.progress_mode.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_start_date">Start Date *</label>
+          {{ form.start_date }}
+          {% if form.start_date.errors %}<div class="form-error">{{ form.start_date.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_deadline">Target Deadline (Optional)</label>
+          {{ form.deadline }}
+          {% if form.deadline.errors %}<div class="form-error">{{ form.deadline.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+        {% if is_create %}
+        <a href="{% url 'goals:list' %}" class="btn btn-secondary">Cancel</a>
+        {% else %}
+        <a href="{% url 'goals:detail' goal.id %}" class="btn btn-secondary">Cancel</a>
+        {% endif %}
+        <button type="submit" class="btn btn-primary">{% if is_create %}Create Goal{% else %}Save Changes{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

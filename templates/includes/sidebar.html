@@ -111,14 +111,53 @@
       <span>Task Categories</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 5-9)</div>
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Habits &amp; Goals (Phase 5)</div>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 5: Habits & Goals">
+    <a href="{% url 'habits:list' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and request.resolver_match.url_name != 'analytics' and request.resolver_match.url_name != 'categories' and request.resolver_match.url_name != 'category_detail' and request.resolver_match.url_name != 'category_edit' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
+        <path d="M17 1l4 4-4 4"></path>
+        <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+        <path d="M7 23l-4-4 4-4"></path>
+        <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
       </svg>
-      <span>Habits & Goals</span>
-    </span>
+      <span>Habits</span>
+    </a>
+
+    <a href="{% url 'habits:analytics' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and request.resolver_match.url_name == 'analytics' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="20" x2="18" y2="10"></line>
+        <line x1="12" y1="20" x2="12" y2="4"></line>
+        <line x1="6" y1="20" x2="6" y2="14"></line>
+      </svg>
+      <span>Habit Analytics</span>
+    </a>
+
+    <a href="{% url 'habits:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and 'category' in request.resolver_match.url_name or request.resolver_match.app_name == 'habits' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
+      </svg>
+      <span>Habit Categories</span>
+    </a>
+
+    <a href="{% url 'goals:list' %}" class="nav-item {% if request.resolver_match.app_name == 'goals' and 'category' not in request.resolver_match.url_name and request.resolver_match.url_name != 'categories' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <circle cx="12" cy="12" r="6"></circle>
+        <circle cx="12" cy="12" r="2"></circle>
+      </svg>
+      <span>Goals</span>
+    </a>
+
+    <a href="{% url 'goals:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'goals' and 'category' in request.resolver_match.url_name or request.resolver_match.app_name == 'goals' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
+      </svg>
+      <span>Goal Categories</span>
+    </a>
+
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 6-9)</div>
 
     <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 6: Finance & Budgets">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

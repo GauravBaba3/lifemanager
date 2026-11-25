@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}Edit Habit Category: {{ category.name }} | LifeManager{% endblock %}
+{% block breadcrumb %}Habits &amp; Goals / Edit Category{% endblock %}
+
+{% block content %}
+<div style="max-width: 560px; margin: 0 auto;">
+  <div class="card" style="padding: 2rem;">
+    <h1 style="font-size: 1.5rem; margin-bottom: 1.25rem;">Edit Habit Category</h1>
+    <form method="POST">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label" for="id_name">Category Name *</label>
+        {{ form.name }}
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="id_description">Description</label>
+        {{ form.description }}
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_color">Color</label>
+          {{ form.color }}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="id_icon">Icon</label>
+          {{ form.icon }}
+        </div>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+        <a href="{% url 'habits:categories' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{{ goal.title }} | Goals | LifeManager{% endblock %}
+{% block breadcrumb %}Habits &amp; Goals / Goals / {{ goal.title }}{% endblock %}
+
+{% block content %}
+<div style="max-width: 1080px; margin: 0 auto;">
+
+  <!-- Breadcrumb -->
+  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
+    <ol style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
+      <li><a href="{% url 'goals:list' %}" style="color: var(--text-muted); text-decoration: none;">Goals</a></li>
+      <li style="color: var(--border-strong);">&rsaquo;</li>
+      <li style="font-weight: 600; color: var(--text-main);">{{ goal.title }}</li>
+    </ol>
+  </nav>
+
+  <!-- Overview Header Card -->
+  <div class="card" style="padding: 1.75rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem;">
+      <div>
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+          {% if goal.category %}
+          <span class="badge" style="background-color: {{ goal.category.color }}22; color: {{ goal.category.color }}; border: 1px solid {{ goal.category.color }}44;">
+            {{ goal.category.name }}
+          </span>
+          {% elif goal.category_name_snapshot %}
+          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">{{ goal.category_name_snapshot }}</span>
+          {% endif %}
+
+          {% if goal.priority == 'HIGH' %}
+          <span class="badge" style="background: var(--color-danger-subtle); color: var(--color-danger);">High Priority</span>
+          {% elif goal.priority == 'LOW' %}
+          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Low Priority</span>
+          {% else %}
+          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-main);">Medium Priority</span>
+          {% endif %}
+
+          {% if goal.status == 'COMPLETED' %}
+          <span class="badge badge-success">Completed</span>
+          {% elif goal.status == 'IN_PROGRESS' %}
+          <span class="badge badge-primary">In Progress</span>
+          {% elif goal.status == 'ON_HOLD' %}
+          <span class="badge" style="background: var(--color-warning-subtle); color: var(--color-warning);">On Hold</span>
+          {% else %}
+          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Not Started</span>
+          {% endif %}
+
+          <span class="badge badge-primary">{{ goal.get_progress_mode_display }} Mode</span>
+          {% if goal.is_archived %}
+          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Archived</span>
+          {% endif %}
+        </div>
+
+        <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">{{ goal.title }}</h1>
+        <div class="text-xs text-muted">
+          Start: <strong>{{ goal.start_date|date:"M d, Y" }}</strong> &bull;
+          Deadline: <strong {% if goal.is_overdue %}style="color: var(--color-danger);"{% endif %}>{{ goal.deadline|date:"M d, Y"|default:"No deadline" }}</strong>
+          {% if goal.is_overdue %}<span style="color: var(--color-danger); font-weight: 700;"> (Overdue)</span>{% endif %}
+          {% if goal.completed_at %}&bull; Completed: <strong style="color: var(--color-success);">{{ goal.completed_at|date:"M d, Y H:i" }}</strong>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <a href="{% url 'goals:edit' goal.id %}" class="btn btn-secondary btn-sm">Edit</a>
+        {% if goal.status != 'COMPLETED' %}
+        <form method="POST" action="{% url 'goals:change_status' goal.id %}" style="margin: 0;">
+          {% csrf_token %}
+          <input type="hidden" name="status" value="COMPLETED">
+          <button type="submit" class="btn btn-primary btn-sm" style="background-color: var(--color-success); border-color: var(--color-success);">Mark Completed</button>
+        </form>
+        {% else %}
+        <form method="POST" action="{% url 'goals:change_status' goal.id %}" style="margin: 0;">
+          {% csrf_token %}
+          <input type="hidden" name="status" value="IN_PROGRESS">
+          <button type="submit" class="btn btn-secondary btn-sm">Reopen Goal</button>
+        </form>
+        {% endif %}
+        <form method="POST" action="{% url 'goals:archive' goal.id %}" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-secondary btn-sm">{% if goal.is_archived %}Unarchive{% else %}Archive{% endif %}</button>
+        </form>
+        <form method="POST" action="{% url 'goals:delete' goal.id %}" style="margin: 0;" onsubmit="return confirm('Move goal to Recycle Bin? Progress history remains preserved.');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+        </form>
+      </div>
+    </div>
+
+    {% if goal.description %}
+    <div class="text-sm text-muted" style="margin-bottom: 1.25rem; line-height: 1.5; white-space: pre-wrap;">{{ goal.description }}</div>
+    {% endif %}
+
+    <!-- Master Progress Bar -->
+    <div style="padding: 1rem 1.25rem; border-radius: var(--radius-md); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+        <span class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Active Goal Progress ({{ goal.get_progress_mode_display }})</span>
+        <span style="font-size: 1.25rem; font-weight: 700; color: {% if goal.progress == 100 %}var(--color-success){% else %}var(--color-primary){% endif %};">{{ goal.progress }}%</span>
+      </div>
+      <div style="height: 12px; background: var(--bg-surface); border-radius: 6px; overflow: hidden; border: 1px solid var(--border-subtle);">
+        <div style="height: 100%; width: {{ goal.progress }}%; background: {% if goal.progress == 100 %}var(--color-success){% else %}var(--color-primary){% endif %};"></div>
+      </div>
+      <div class="text-xs text-muted" style="margin-top: 0.5rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+        <span>Saved Manual Progress: <strong>{{ goal.manual_progress }}%</strong></span>
+        <span>Linked Items Derived Progress: <strong>{{ linked_breakdown.progress }}%</strong> ({{ linked_breakdown.item_count }} active item{{ linked_breakdown.item_count|pluralize }})</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Progress Control & Mode Switcher -->
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
+      <div>
+        <h3 class="card-title" style="margin-bottom: 0.125rem;">Progress Control</h3>
+        <div class="text-xs text-muted">Manual progress is never overwritten by linked tasks/habits. Switching modes preserves all history.</div>
+      </div>
+
+      <form method="POST" action="{% url 'goals:switch_mode' goal.id %}" style="margin: 0;">
+        {% csrf_token %}
+        {% if goal.progress_mode == 'MANUAL' %}
+        <input type="hidden" name="progress_mode" value="LINKED">
+        <button type="submit" class="btn btn-secondary btn-sm">Switch to Linked Mode</button>
+        {% else %}
+        <input type="hidden" name="progress_mode" value="MANUAL">
+        <button type="submit" class="btn btn-secondary btn-sm">Switch to Manual Mode</button>
+        {% endif %}
+      </form>
+    </div>
+
+    {% if goal.progress_mode == 'MANUAL' %}
+    <form method="POST" action="{% url 'goals:update_progress' goal.id %}" style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin: 0;">
+      {% csrf_token %}
+      <div style="width: 120px;">
+        <label class="form-label" for="id_progress">Progress (0-100%)</label>
+        {{ progress_form.progress }}
+      </div>
+      <div style="flex: 1; min-width: 220px;">
+        <label class="form-label" for="id_notes">Optional Progress Note</label>
+        <input type="text" name="notes" id="id_notes" class="form-input" placeholder="e.g. Completed milestone 2...">
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">Update Progress</button>
+    </form>
+    {% else %}
+    <div style="font-size: 0.875rem;">
+      <p class="text-muted" style="margin-bottom: 0.75rem;">
+        This goal's progress (<strong>{{ goal.progress }}%</strong>) is automatically calculated from its linked Tasks and Habits:
+        equi-weighted average of deduplicated task progress percentages and habit scheduled completion rates.
+      </p>
+      {% if linked_breakdown.deduplicated_descendants %}
+      <div class="alert alert-info" style="font-size: 0.8125rem; margin-bottom: 0;">
+        <strong>Double-Count Prevention Active:</strong>
+        {% for d in linked_breakdown.deduplicated_descendants %}
+          Task <em>{{ d.task.title }}</em> is counted inside its linked ancestor <em>{{ d.covered_by.title }}</em>{% if not forloop.last %}; {% endif %}
+        {% endfor %}.
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Linked Tasks & Linked Habits -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+    <!-- Linked Tasks -->
+    <div class="card" style="padding: 1.5rem;">
+      <h3 class="card-title" style="margin-bottom: 0.25rem;">Linked Tasks</h3>
+      <p class="text-xs text-muted" style="margin-bottom: 1rem;">Connect tasks/subtasks contributing toward this goal.</p>
+
+      <form method="POST" action="{% url 'goals:link_task' goal.id %}" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
+        {% csrf_token %}
+        <div style="flex: 1; min-width: 0;">{{ link_task_form.task }}</div>
+        <button type="submit" class="btn btn-primary btn-sm">Link Task</button>
+      </form>
+
+      {% if task_links %}
+      <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+        {% for link in task_links %}
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.625rem 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+          <div>
+            <a href="{% url 'tasks:detail' link.task.id %}" style="font-weight: 600; font-size: 0.875rem; color: var(--text-main); text-decoration: none;">{{ link.task.title }}</a>
+            <div class="text-xs text-muted">{{ link.task.get_status_display }} &bull; {{ link.task.progress }}%</div>
+          </div>
+          <form method="POST" action="{% url 'goals:unlink_task' goal.id link.task.id %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-danger);">Unlink</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-xs text-muted" style="margin: 0;">No tasks linked yet.</p>
+      {% endif %}
+    </div>
+
+    <!-- Linked Habits -->
+    <div class="card" style="padding: 1.5rem;">
+      <h3 class="card-title" style="margin-bottom: 0.25rem;">Linked Habits</h3>
+      <p class="text-xs text-muted" style="margin-bottom: 1rem;">Connect habits whose scheduled consistency supports this goal.</p>
+
+      <form method="POST" action="{% url 'goals:link_habit' goal.id %}" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem;">
+        {% csrf_token %}
+        <div style="flex: 1; min-width: 0;">{{ link_habit_form.habit }}</div>
+        <button type="submit" class="btn btn-primary btn-sm">Link Habit</button>
+      </form>
+
+      {% if habit_links %}
+      <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+        {% for link in habit_links %}
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.625rem 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+          <div>
+            <a href="{% url 'habits:detail' link.habit.id %}" style="font-weight: 600; font-size: 0.875rem; color: var(--text-main); text-decoration: none;">{{ link.habit.title }}</a>
+            <div class="text-xs text-muted">{{ link.habit.get_frequency_display }} &bull; {{ link.habit.weekday_labels|join:", " }}</div>
+          </div>
+          <form method="POST" action="{% url 'goals:unlink_habit' goal.id link.habit.id %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-danger);">Unlink</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-xs text-muted" style="margin: 0;">No habits linked yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Progress History Timeline -->
+  <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 2rem;">
+    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
+      <h3 class="card-title">Progress &amp; Milestone History</h3>
+      <span class="text-xs text-muted">Immutable Event Timeline</span>
+    </div>
+    {% if progress_history %}
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
+        <thead style="background: var(--bg-surface-hover); border-bottom: 1px solid var(--border-subtle);">
+          <tr>
+            <th style="padding: 0.75rem 1rem;">Timestamp</th>
+            <th style="padding: 0.75rem 1rem;">Event</th>
+            <th style="padding: 0.75rem 1rem;">Progress Change</th>
+            <th style="padding: 0.75rem 1rem;">Status Change</th>
+            <th style="padding: 0.75rem 1rem;">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in progress_history %}
+          <tr style="border-bottom: 1px solid var(--border-subtle);">
+            <td style="padding: 0.75rem 1rem; color: var(--text-muted);">{{ h.recorded_at|date:"M d, Y H:i" }}</td>
+            <td style="padding: 0.75rem 1rem;">
+              <span class="badge {% if h.event_type == 'COMPLETED' %}badge-success{% elif h.event_type == 'REOPENED' %}badge-primary{% else %}badge-primary{% endif %}">
+                {{ h.get_event_type_display }}
+              </span>
+            </td>
+            <td style="padding: 0.75rem 1rem; font-weight: 600;">{{ h.previous_progress }}% &rarr; {{ h.new_progress }}%</td>
+            <td style="padding: 0.75rem 1rem;" class="text-xs text-muted">{{ h.previous_status }} &rarr; {{ h.new_status }}</td>
+            <td style="padding: 0.75rem 1rem; color: var(--text-muted);">{{ h.notes|default:"-" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div style="padding: 2rem; text-align: center;" class="text-sm text-muted">No progress updates recorded yet.</div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

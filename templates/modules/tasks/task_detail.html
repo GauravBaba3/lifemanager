@@ -406,6 +406,33 @@
     </div>
   </div>
 
+  <!-- Related Goals Card (Phase 5) -->
+  <div class="card" style="padding: 1.5rem; margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <div>
+        <h3 class="card-title" style="margin-bottom: 0.125rem;">Related Goals</h3>
+        <span class="text-xs text-muted">Long-term goals linked to this task</span>
+      </div>
+      <a href="{% url 'goals:list' %}" class="btn btn-secondary btn-sm">View Goals</a>
+    </div>
+
+    {% if related_goals %}
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem;">
+      {% for g in related_goals %}
+      <a href="{% url 'goals:detail' g.id %}" style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); text-decoration: none; color: inherit;">
+        <div>
+          <div style="font-weight: 600; font-size: 0.9375rem;">{{ g.title }}</div>
+          <div class="text-xs text-muted">{{ g.get_status_display }} &bull; {{ g.get_priority_display }}</div>
+        </div>
+        <span class="badge {% if g.progress == 100 %}badge-success{% else %}badge-primary{% endif %}">{{ g.progress }}%</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-xs text-muted" style="font-style: italic; margin: 0;">No goals linked to this task yet. Link tasks from any Goal detail page.</p>
+    {% endif %}
+  </div>
+
 </div>
 
 <script>

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}Habit Analytics | LifeManager{% endblock %}
+{% block breadcrumb %}Habits &amp; Goals / Habit Analytics{% endblock %}
+
+{% block content %}
+<div style="max-width: 1100px; margin: 0 auto;">
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+    <div>
+      <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">Habit Analytics &amp; Trends</h1>
+      <div class="text-sm text-muted">
+        Daily, weekly, and monthly consistency analytics across active and historical habits ({{ global_data.user_today|date:"M d, Y" }}).
+      </div>
+    </div>
+    <a href="{% url 'habits:list' %}" class="btn btn-secondary btn-sm">&larr; Back to Habits</a>
+  </div>
+
+  <!-- 4-Week Consistency Trend -->
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+    <h3 class="card-title" style="margin-bottom: 1rem;">4-Week Consistency Trend</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+      {% for t in global_data.trends %}
+      <div style="padding: 1rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+        <div class="text-xs text-muted">{{ t.label }}</div>
+        <div style="font-size: 1.5rem; font-weight: 700; margin: 0.25rem 0; color: var(--color-primary);">{{ t.rate }}%</div>
+        <div class="text-xs text-muted">{{ t.completed }} / {{ t.evaluated }} completed</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Habit Breakdown Table -->
+  <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 1.5rem;">
+    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
+      <h3 class="card-title">Habit-Wise Performance Breakdown</h3>
+    </div>
+    {% if global_data.habit_rows %}
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
+        <thead style="background: var(--bg-surface-hover); border-bottom: 1px solid var(--border-subtle);">
+          <tr>
+            <th style="padding: 0.75rem 1rem;">Habit</th>
+            <th style="padding: 0.75rem 1rem;">Current Streak</th>
+            <th style="padding: 0.75rem 1rem;">Longest Streak</th>
+            <th style="padding: 0.75rem 1rem;">Weekly %</th>
+            <th style="padding: 0.75rem 1rem;">Monthly %</th>
+            <th style="padding: 0.75rem 1rem;">Completed</th>
+            <th style="padding: 0.75rem 1rem;">Skipped</th>
+            <th style="padding: 0.75rem 1rem;">Missed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in global_data.habit_rows %}
+          <tr style="border-bottom: 1px solid var(--border-subtle);">
+            <td style="padding: 0.75rem 1rem; font-weight: 600;">
+              <a href="{% url 'habits:detail' row.habit.id %}" style="color: var(--text-main); text-decoration: none;">{{ row.habit.title }}</a>
+            </td>
+            <td style="padding: 0.75rem 1rem; color: var(--color-success); font-weight: 700;">{{ row.current_streak }}</td>
+            <td style="padding: 0.75rem 1rem;">{{ row.longest_streak }}</td>
+            <td style="padding: 0.75rem 1rem;">{{ row.weekly.completion_percentage }}%</td>
+            <td style="padding: 0.75rem 1rem; font-weight: 600;">{{ row.monthly.completion_percentage }}%</td>
+            <td style="padding: 0.75rem 1rem;">{{ row.overall.completed_count }}</td>
+            <td style="padding: 0.75rem 1rem; color: var(--color-warning);">{{ row.overall.skipped_count }}</td>
+            <td style="padding: 0.75rem 1rem; color: var(--color-danger);">{{ row.overall.missed_count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div style="padding: 2rem; text-align: center;" class="text-sm text-muted">No active habits to analyze yet.</div>
+    {% endif %}
+  </div>
+
+  <!-- Preserved Historical Logs from Permanently Purged Habits -->
+  {% if global_data.purged_logs %}
+  <div class="card" style="padding: 0; overflow: hidden;">
+    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
+      <h3 class="card-title">Preserved Historical Archive (Deleted Habits)</h3>
+      <span class="text-xs text-muted">Immutable Snapshots Retained After Permanent Habit Deletion</span>
+    </div>
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
+        <thead style="background: var(--bg-surface-hover); border-bottom: 1px solid var(--border-subtle);">
+          <tr>
+            <th style="padding: 0.75rem 1rem;">Original Habit Title</th>
+            <th style="padding: 0.75rem 1rem;">Category</th>
+            <th style="padding: 0.75rem 1rem;">Date</th>
+            <th style="padding: 0.75rem 1rem;">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in global_data.purged_logs %}
+          <tr style="border-bottom: 1px solid var(--border-subtle);">
+            <td style="padding: 0.75rem 1rem; font-weight: 600;">{{ log.display_title }}</td>
+            <td style="padding: 0.75rem 1rem;">{{ log.display_category|default:"-" }}</td>
+            <td style="padding: 0.75rem 1rem;">{{ log.date|date:"M d, Y" }}</td>
+            <td style="padding: 0.75rem 1rem;">{{ log.get_status_display }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

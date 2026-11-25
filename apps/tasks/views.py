@@ -141,6 +141,16 @@ def task_detail_view(request, pk):
     subtask_form = SubtaskForm(user=request.user)
     dependency_form = TaskDependencyForm(user=request.user, current_task=task)
 
+    # Related Goals (Phase 5 integration without circular dependency)
+    related_goals = []
+    if hasattr(task, 'goal_links'):
+        related_goals = [
+            link.goal for link in task.goal_links.filter(
+                user=request.user,
+                goal__is_deleted=False
+            ).select_related('goal', 'goal__category')
+        ]
+
     context = {
         'task': task,
         'ancestors': ancestors,
@@ -148,6 +158,7 @@ def task_detail_view(request, pk):
         'prerequisites': prerequisites,
         'unfinished_prereqs': unfinished_prereqs,
         'dependent_tasks': dependent_tasks,
+        'related_goals': related_goals,
         'subtask_form': subtask_form,
         'dependency_form': dependency_form,
         'today': timezone.localdate(),

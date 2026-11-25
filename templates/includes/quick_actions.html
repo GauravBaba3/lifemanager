@@ -1,5 +1,5 @@
 <div id="quick-actions-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.5); z-index: 55; align-items: center; justify-content: center; padding: 1rem;">
-  <div class="card" style="width: 100%; max-width: 520px; box-shadow: var(--shadow-lg); padding: 1.5rem; position: relative;">
+  <div class="card" style="width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow-lg); padding: 1.5rem; position: relative;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
       <h3 style="font-size: 1.125rem; margin-bottom: 0;">Quick Actions</h3>
       <button type="button" id="quick-actions-close" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer; line-height: 1;">&times;</button>
@@ -49,6 +49,31 @@
         <div>
           <div class="font-semibold text-sm">Create New Task</div>
           <div class="text-xs text-muted">Add a new project task or nested subtask with deadlines.</div>
+        </div>
+      </a>
+
+      <a href="{% url 'habits:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 1l4 4-4 4"></path>
+          <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+          <path d="M7 23l-4-4 4-4"></path>
+          <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+        </svg>
+        <div>
+          <div class="font-semibold text-sm">Create New Habit</div>
+          <div class="text-xs text-muted">Build daily, weekly, or custom recurring habits and track streaks.</div>
+        </div>
+      </a>
+
+      <a href="{% url 'goals:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <circle cx="12" cy="12" r="6"></circle>
+          <circle cx="12" cy="12" r="2"></circle>
+        </svg>
+        <div>
+          <div class="font-semibold text-sm">Create New Goal</div>
+          <div class="text-xs text-muted">Set outcomes with deadlines and link supporting tasks or habits.</div>
         </div>
       </a>
 

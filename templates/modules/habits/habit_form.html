@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% if is_create %}Create Habit{% else %}Edit Habit: {{ habit.title }}{% endif %} | LifeManager{% endblock %}
+{% block breadcrumb %}Habits &amp; Goals / {% if is_create %}New Habit{% else %}Edit Habit{% endif %}{% endblock %}
+
+{% block content %}
+<div style="max-width: 720px; margin: 0 auto;">
+
+  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
+    <ol style="display: flex; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
+      <li><a href="{% url 'habits:list' %}" style="color: var(--text-muted); text-decoration: none;">Habits</a></li>
+      <li style="color: var(--border-strong);">&rsaquo;</li>
+      <li style="font-weight: 600; color: var(--text-main);">{% if is_create %}Create Habit{% else %}Edit {{ habit.title }}{% endif %}</li>
+    </ol>
+  </nav>
+
+  <div class="card" style="padding: 2rem;">
+    <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">
+      {% if is_create %}Create New Habit{% else %}Edit Habit &amp; Schedule{% endif %}
+    </h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.5rem;">
+      Configure habit frequency and active dates. Historical completion, skip, and missed records remain safely preserved across schedule edits.
+    </p>
+
+    <form method="POST" action="">
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+      <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div class="form-group">
+        <label class="form-label" for="id_title">Habit Title *</label>
+        {{ form.title }}
+        {% if form.title.errors %}<div class="form-error">{{ form.title.errors }}</div>{% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="id_description">Description (Optional)</label>
+        {{ form.description }}
+        {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_category">Category</label>
+          {{ form.category }}
+          {% if form.category.errors %}<div class="form-error">{{ form.category.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_frequency">Frequency *</label>
+          {{ form.frequency }}
+          {% if form.frequency.errors %}<div class="form-error">{{ form.frequency.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <!-- Weekdays & Custom Pattern Section -->
+      <div id="schedule-options-box" style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle); margin-bottom: 1.25rem;">
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+          <label class="form-label">Select Expected Weekdays</label>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem;">
+            {% for checkbox in form.weekdays %}
+            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.875rem; cursor: pointer;">
+              {{ checkbox.tag }}
+              <span>{{ checkbox.choice_label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          {% if form.weekdays.errors %}<div class="form-error">{{ form.weekdays.errors }}</div>{% endif %}
+        </div>
+
+        <div id="custom-interval-group" class="form-group" style="margin-bottom: 0;">
+          <label class="form-label" for="id_interval_days">{{ form.interval_days.label }}</label>
+          {{ form.interval_days }}
+          <div class="form-help">Optional extensible pattern: repeat every N days starting from effective date.</div>
+          {% if form.interval_days.errors %}<div class="form-error">{{ form.interval_days.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_start_date">Start Date *</label>
+          {{ form.start_date }}
+          {% if form.start_date.errors %}<div class="form-error">{{ form.start_date.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_end_date">Optional End Date</label>
+          {{ form.end_date }}
+          {% if form.end_date.errors %}<div class="form-error">{{ form.end_date.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      {% if not is_create %}
+      <div class="form-group" style="padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+        <label class="form-label" for="id_effective_date">{{ form.effective_date.label }}</label>
+        {{ form.effective_date }}
+        <div class="form-help">{{ form.effective_date.help_text }}</div>
+        {% if form.effective_date.errors %}<div class="form-error">{{ form.effective_date.errors }}</div>{% endif %}
+      </div>
+      {% endif %}
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+        {% if is_create %}
+        <a href="{% url 'habits:list' %}" class="btn btn-secondary">Cancel</a>
+        {% else %}
+        <a href="{% url 'habits:detail' habit.id %}" class="btn btn-secondary">Cancel</a>
+        {% endif %}
+        <button type="submit" class="btn btn-primary">{% if is_create %}Create Habit{% else %}Save Changes{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  (function() {
+    const freqSelect = document.getElementById('id_frequency');
+    const optionsBox = document.getElementById('schedule-options-box');
+    const intervalBox = document.getElementById('custom-interval-group');
+
+    function syncFrequencyUI() {
+      if (!freqSelect || !optionsBox) return;
+      const val = freqSelect.value;
+      if (val === 'DAILY') {
+        optionsBox.style.display = 'none';
+      } else if (val === 'WEEKLY') {
+        optionsBox.style.display = 'block';
+        if (intervalBox) intervalBox.style.display = 'none';
+      } else {
+        optionsBox.style.display = 'block';
+        if (intervalBox) intervalBox.style.display = 'block';
+      }
+    }
+
+    if (freqSelect) {
+      freqSelect.addEventListener('change', syncFrequencyUI);
+      syncFrequencyUI();
+    }
+  })();
+</script>
+{% endblock %}

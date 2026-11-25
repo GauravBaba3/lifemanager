@@ -32,6 +32,10 @@ INSTALLED_APPS = [
 
     # Phase 4: Tasks, Subtasks & Hierarchy
     'apps.tasks',
+
+    # Phase 5: Habit Tracking & Goal Management
+    'apps.habits',
+    'apps.goals',
 ]
 
 MIDDLEWARE = [

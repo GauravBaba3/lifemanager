@@ -23,7 +23,10 @@ function initThemeEngine() {
 
   // Update theme UI and persist to server
   function setTheme(theme) {
+    htmlRoot.classList.add('theme-switching');
     htmlRoot.setAttribute('data-theme', theme);
+    void htmlRoot.offsetHeight;
+    htmlRoot.classList.remove('theme-switching');
     localStorage.setItem('life_manager_theme', theme);
 
     // If user is authenticated, persist to server
@@ -44,15 +47,9 @@ function initThemeEngine() {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       const current = getActiveTheme();
-      let nextTheme = 'dark';
-      if (current === 'dark') {
-        nextTheme = 'light';
-      } else if (current === 'light') {
-        nextTheme = 'system';
-      } else {
-        nextTheme = 'dark';
-      }
-      setTheme(nextTheme);
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isCurrentlyDark = current === 'dark' || (current === 'system' && prefersDark);
+      setTheme(isCurrentlyDark ? 'light' : 'dark');
     });
   });
 }

@@ -23,7 +23,8 @@ class ActivityLogger:
 
     PRIVATE_CONTENT_FIELDS = {
         'content', 'body', 'note', 'notes', 'journal_text', 'entry_text',
-        'raw_content', 'rich_content', 'transcript', 'vault_data', 'memo'
+        'raw_content', 'rich_content', 'transcript', 'vault_data', 'memo',
+        'completion_notes', 'progress_notes', 'skip_reason'
     }
 
     MAX_FIELD_LENGTH = 200
@@ -267,7 +268,8 @@ class SearchRegistry:
         user_field_path='user',
         ownership_resolver=None,
         date_field=None,
-        badge_text=None
+        badge_text=None,
+        description_field=None
     ):
         """
         Register a model for global search.
@@ -282,7 +284,10 @@ class SearchRegistry:
             ownership_resolver: Optional callable (queryset, user) -> user-filtered queryset.
             date_field: Optional field name for timestamp.
             badge_text: Display text for badge (e.g., 'Task', 'Habit', 'Note').
+            description_field: Optional field name or callable (item) -> description string.
         """
+        # Avoid duplicate registration across test reloads
+        self._registry = [s for s in self._registry if s['model'] is not model_class]
         self._registry.append({
             'model': model_class,
             'search_fields': search_fields,
@@ -293,6 +298,7 @@ class SearchRegistry:
             'ownership_resolver': ownership_resolver,
             'date_field': date_field,
             'badge_text': badge_text or module_name.capitalize(),
+            'description_field': description_field,
         })
 
     def search(self, user, query_str, limit_per_model=5):
@@ -338,6 +344,13 @@ class SearchRegistry:
             for item in matches:
                 title = getattr(item, spec['title_field'], str(item))
                 date_val = getattr(item, spec['date_field'], None) if spec['date_field'] else getattr(item, 'created_at', None)
+                desc_spec = spec.get('description_field')
+                if callable(desc_spec):
+                    desc_val = desc_spec(item) or ""
+                elif desc_spec:
+                    desc_val = getattr(item, desc_spec, "") or ""
+                else:
+                    desc_val = ""
                 try:
                     url = reverse(spec['url_name'], args=[item.pk])
                 except Exception:
@@ -345,6 +358,7 @@ class SearchRegistry:
 
                 results.append({
                     'title': str(title),
+                    'description': str(desc_val),
                     'module': spec['module_name'],
                     'badge': spec['badge_text'],
                     'date': date_val,

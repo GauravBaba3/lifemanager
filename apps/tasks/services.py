@@ -131,11 +131,8 @@ class TaskService:
         )
         task.save()
 
-        # Recalculate and propagate progress to parent
-        if parent:
-            cls.recalculate_and_propagate(parent)
-        else:
-            cls.recalculate_and_propagate(task)
+        # Recalculate leaf progress and propagate upward to any parent hierarchy
+        cls.recalculate_and_propagate(task)
 
         ActivityLogger.log(
             user=user,

@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}Habit Tracker | LifeManager{% endblock %}
+{% block breadcrumb %}Habits &amp; Goals / Habits{% endblock %}
+
+{% block content %}
+<div style="max-width: 1140px; margin: 0 auto;">
+
+  <!-- Header -->
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+    <div>
+      <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">Habit Tracker</h1>
+      <div class="text-sm text-muted">
+        Build consistent daily routines, track scheduled occurrences, and analyze streaks ({{ user_timezone }}).
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'habits:analytics' %}" class="btn btn-secondary btn-sm">Analytics</a>
+      <a href="{% url 'habits:categories' %}" class="btn btn-secondary btn-sm">Categories</a>
+      <a href="{% url 'habits:create' %}" class="btn btn-primary btn-sm">+ New Habit</a>
+    </div>
+  </div>
+
+  <!-- Date Selector Bar -->
+  <div class="card" style="padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;">
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+      <a href="?date={{ prev_date|date:'Y-m-d' }}{% if state_filter %}&state={{ state_filter }}{% endif %}" class="btn btn-secondary btn-sm">&larr; Prev</a>
+      <span style="font-weight: 700; font-size: 1rem; padding: 0 0.5rem;">
+        {{ target_date|date:"D, M j, Y" }}
+        {% if target_date == user_today %}
+        <span class="badge badge-primary" style="margin-left: 0.35rem;">Today</span>
+        {% endif %}
+      </span>
+      <a href="?date={{ next_date|date:'Y-m-d' }}{% if state_filter %}&state={{ state_filter }}{% endif %}" class="btn btn-secondary btn-sm">Next &rarr;</a>
+    </div>
+
+    <form method="GET" action="{% url 'habits:list' %}" style="display: flex; align-items: center; gap: 0.5rem; margin: 0;">
+      <input type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-input" style="padding: 0.25rem 0.5rem; width: auto; font-size: 0.8125rem;" onchange="this.form.submit()">
+      {% if target_date != user_today %}
+      <a href="{% url 'habits:list' %}" class="btn btn-secondary btn-sm">Jump to Today</a>
+      {% endif %}
+    </form>
+  </div>
+
+  <!-- Summary KPI Cards -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Scheduled Today</div>
+      <div style="font-size: 1.75rem; font-weight: 700; margin-top: 0.25rem;">{{ widget_data.scheduled_today_count }}</div>
+    </div>
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Completed Today</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-success); margin-top: 0.25rem;">{{ widget_data.completed_today_count }}</div>
+    </div>
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Pending Today</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-primary); margin-top: 0.25rem;">{{ widget_data.pending_today_count }}</div>
+    </div>
+    <div class="card" style="padding: 1rem; text-align: center;">
+      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Skipped Today</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-warning); margin-top: 0.25rem;">{{ widget_data.skipped_today_count }}</div>
+    </div>
+  </div>
+
+  <!-- Search & Filters Card -->
+  <div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem;">
+    <form method="GET" action="{% url 'habits:list' %}" style="display: flex; flex-direction: column; gap: 1rem; margin: 0;">
+      <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+      <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search habits by title or description..." style="flex: 1; min-width: min(100%, 200px);">
+        <button type="submit" class="btn btn-primary btn-sm">Search</button>
+        {% if query or freq_filter or category_id or state_filter != 'active' or sort_by != 'title' %}
+        <a href="{% url 'habits:list' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Reset</a>
+        {% endif %}
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;">
+        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+          <a href="?date={{ target_date|date:'Y-m-d' }}&state=active{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'active' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Active Habits</a>
+          <a href="?date={{ target_date|date:'Y-m-d' }}&state=scheduled_date{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'scheduled_date' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Scheduled on Date</a>
+          <a href="?date={{ target_date|date:'Y-m-d' }}&state=archived{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'archived' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Archived</a>
+          <a href="?date={{ target_date|date:'Y-m-d' }}&state=all{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'all' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">All</a>
+        </div>
+
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <select name="frequency" class="form-input" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+            <option value="">All Frequencies</option>
+            <option value="DAILY" {% if freq_filter == 'DAILY' %}selected{% endif %}>Daily</option>
+            <option value="WEEKLY" {% if freq_filter == 'WEEKLY' %}selected{% endif %}>Weekly</option>
+            <option value="CUSTOM" {% if freq_filter == 'CUSTOM' %}selected{% endif %}>Custom</option>
+          </select>
+
+          <select name="category" class="form-input" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+            <option value="">All Categories</option>
+            {% for cat in categories %}
+            <option value="{{ cat.id }}" {% if category_id == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+
+          <select name="sort" class="form-input" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+            <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Sort: Title (A-Z)</option>
+            <option value="-title" {% if sort_by == '-title' %}selected{% endif %}>Sort: Title (Z-A)</option>
+            <option value="-streak" {% if sort_by == '-streak' %}selected{% endif %}>Sort: Highest Streak</option>
+            <option value="start_date" {% if sort_by == 'start_date' %}selected{% endif %}>Sort: Start Date</option>
+            <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Sort: Recently Created</option>
+          </select>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- Habit List -->
+  <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 2rem;">
+    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
+      <h3 class="card-title">Habits ({{ habit_cards|length }})</h3>
+      <span class="text-xs text-muted">Manual Check-in for {{ target_date|date:"M j, Y" }}</span>
+    </div>
+
+    {% if habit_cards %}
+    <div style="display: flex; flex-direction: column;">
+      {% for card in habit_cards %}
+      <div style="padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border-subtle); {% if card.day_status == 'COMPLETED' %}background-color: rgba(16, 185, 129, 0.04);{% endif %}">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+          <!-- Info -->
+          <div style="flex: 1; min-width: min(100%, 240px);">
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+              <a href="{% url 'habits:detail' card.habit.id %}?date={{ target_date|date:'Y-m-d' }}" style="font-weight: 700; font-size: 1rem; color: var(--text-main); text-decoration: none;">
+                {{ card.habit.title }}
+              </a>
+              {% if card.habit.category %}
+              <span class="badge" style="background-color: {{ card.habit.category.color }}22; color: {{ card.habit.category.color }}; border: 1px solid {{ card.habit.category.color }}44;">
+                {{ card.habit.category.name }}
+              </span>
+              {% endif %}
+              <span class="badge badge-primary">{{ card.habit.get_frequency_display }}</span>
+              {% if card.habit.is_archived %}
+              <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Archived</span>
+              {% endif %}
+            </div>
+
+            {% if card.habit.description %}
+            <div class="text-xs text-muted" style="margin-bottom: 0.45rem;">{{ card.habit.description|truncatewords:20 }}</div>
+            {% endif %}
+
+            <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.75rem; color: var(--text-muted);">
+              <span>Schedule: <strong>{{ card.habit.weekday_labels|join:", " }}</strong></span>
+              <span>Current Streak: <strong style="color: var(--color-success);">{{ card.current_streak }}</strong></span>
+              <span>Best Streak: <strong>{{ card.longest_streak }}</strong></span>
+              <span>Month %: <strong>{{ card.monthly_pct }}%</strong></span>
+            </div>
+          </div>
+
+          <!-- Actions for Target Date -->
+          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            {% if not card.is_scheduled %}
+              <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Unscheduled on {{ target_date|date:"M j" }}</span>
+            {% elif card.day_status == 'COMPLETED' %}
+              <span class="badge badge-success">Completed</span>
+              <form method="POST" action="{% url 'habits:undo_complete' card.habit.id %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Undo</button>
+              </form>
+            {% elif card.day_status == 'SKIPPED' %}
+              <span class="badge" style="background: var(--color-warning-subtle); color: var(--color-warning);">Skipped</span>
+              <form method="POST" action="{% url 'habits:restore_skip' card.habit.id %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Restore</button>
+              </form>
+            {% else %}
+              {% if card.day_status == 'MISSED' %}
+              <span class="badge" style="background: var(--color-danger-subtle); color: var(--color-danger);">Missed</span>
+              {% else %}
+              <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Pending</span>
+              {% endif %}
+
+              <form method="POST" action="{% url 'habits:complete' card.habit.id %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-primary btn-sm" style="background-color: var(--color-success); border-color: var(--color-success);">Complete</button>
+              </form>
+
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleElement('skip-box-{{ card.habit.id }}')">Skip</button>
+            {% endif %}
+
+            <a href="{% url 'habits:detail' card.habit.id %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Details</a>
+          </div>
+        </div>
+
+        {% if card.is_scheduled and card.day_status != 'COMPLETED' and card.day_status != 'SKIPPED' %}
+        <div id="skip-box-{{ card.habit.id }}" style="display: none; margin-top: 0.75rem; padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+          <form method="POST" action="{% url 'habits:skip' card.habit.id %}" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <input type="text" name="reason" class="form-input" placeholder="Optional skip reason (e.g. rest day, travel)..." style="flex: 1; min-width: 200px;">
+            <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-warning); border-color: var(--color-warning);">Confirm Skip</button>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div style="padding: 3rem 1.5rem; text-align: center; color: var(--text-muted);">
+      <p class="text-sm" style="margin-bottom: 0.75rem;">No habits match your current filters.</p>
+      <a href="{% url 'habits:create' %}" class="btn btn-primary btn-sm">Create Your First Habit</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  function toggleElement(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+    }
+  }
+</script>
+{% endblock %}
