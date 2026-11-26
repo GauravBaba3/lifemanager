@@ -24,7 +24,9 @@ class ActivityLogger:
     PRIVATE_CONTENT_FIELDS = {
         'content', 'body', 'note', 'notes', 'journal_text', 'entry_text',
         'raw_content', 'rich_content', 'transcript', 'vault_data', 'memo',
-        'completion_notes', 'progress_notes', 'skip_reason', 'reschedule_reason'
+        'completion_notes', 'progress_notes', 'skip_reason', 'reschedule_reason',
+        'thoughts', 'experiences', 'achievements', 'mistakes', 'reflections',
+        'content_snapshot',
     }
 
     MAX_FIELD_LENGTH = 200
@@ -339,7 +341,7 @@ class SearchRegistry:
             for field in spec['search_fields']:
                 q_filter |= Q(**{f"{field}__icontains": query})
 
-            matches = qs.filter(q_filter)[:limit_per_model]
+            matches = qs.filter(q_filter).distinct()[:limit_per_model]
 
             for item in matches:
                 title = getattr(item, spec['title_field'], str(item))

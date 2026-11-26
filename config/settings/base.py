@@ -38,6 +38,9 @@ INSTALLED_APPS = [
     'apps.goals',
     # Phase 6: Time Tracking & Activity Timer
     'apps.time_tracking',
+    # Phase 7: Notes & Daily Journal
+    'apps.notes',
+    'apps.journal',
 ]
 
 MIDDLEWARE = [

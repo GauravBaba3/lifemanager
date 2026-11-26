@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+
+{% block title %}Journal for {{ target_date|date:"M j, Y" }} - LifeManager{% endblock %}
+{% block breadcrumb %}Daily Journal / {{ target_date|date:"Y-m-d" }}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 920px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem; flex-wrap: wrap;">
+    <div>
+      <a href="{% url 'journal:list' %}" class="text-sm text-muted" style="text-decoration: none;">← Full Journal History</a>
+      <h1 style="font-size: 1.5rem; margin-top: 0.375rem; margin-bottom: 0.25rem;">{{ target_date|date:"l, F j, Y" }}</h1>
+      <p class="text-sm text-muted">{{ entries|length }} journal entr{{ entries|length|pluralize:"y,ies" }} recorded for this date.</p>
+    </div>
+
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+      <a href="?date={{ prev_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">← Prev Day</a>
+      {% if not is_today %}
+      <a href="?date={{ today_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Today</a>
+      {% endif %}
+      <a href="?date={{ next_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Next Day →</a>
+      <a href="{% url 'journal:create' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-primary btn-sm">+ Add Entry for Date</a>
+    </div>
+  </div>
+
+  <!-- Jump to any date -->
+  <form method="get" class="card" style="padding: 1rem; margin-bottom: 1.5rem; display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+    <div style="min-width: 190px; flex: 1;">
+      <label class="form-label text-xs" for="jump-date">Jump to Date</label>
+      <input id="jump-date" type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-input">
+    </div>
+    <button type="submit" class="btn btn-secondary btn-sm">Go to Date</button>
+  </form>
+
+  {% if entries %}
+    <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+      {% for entry in entries %}
+      <div class="card" style="padding: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+          <div>
+            <h2 style="font-size: 1.25rem; margin-bottom: 0.25rem;">{{ entry.display_label }}</h2>
+            <div class="text-xs text-muted">
+              Created: {{ entry.created_at|date:"M j, Y H:i" }} · Modified: {{ entry.updated_at|date:"M j, Y H:i" }}
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.5rem;">
+            <a href="{% url 'journal:detail' entry.pk %}" class="btn btn-secondary btn-sm">Open</a>
+            <a href="{% url 'journal:edit' entry.pk %}" class="btn btn-primary btn-sm">Edit</a>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          {% for sec in entry.filled_sections %}
+          <div style="padding: 0.875rem 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle);">
+            <div class="text-xs text-muted font-semibold" style="text-transform: uppercase; margin-bottom: 0.35rem;">{{ sec.label }}</div>
+            <div class="text-sm" style="white-space: pre-wrap; word-break: break-word;">{{ sec.text }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card" style="padding: 2.5rem 1.5rem; text-align: center;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0.5rem;">No Reflections for {{ target_date|date:"M j, Y" }}</h3>
+      <p class="text-sm text-muted" style="margin-bottom: 1rem;">Write a reflection capturing thoughts, achievements, or lessons learned for this date.</p>
+      <a href="{% url 'journal:create' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-primary btn-sm">+ Add Entry for {{ target_date|date:"M j" }}</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

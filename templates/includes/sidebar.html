@@ -188,7 +188,52 @@
       <span>Time Analytics</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 7-9)</div>
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Notes &amp; Journal (Phase 7)</div>
+
+    <a href="{% url 'notes:list' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and request.resolver_match.url_name != 'categories' and 'category' not in request.resolver_match.url_name and 'tag' not in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+        <line x1="16" y1="13" x2="8" y2="13"></line>
+        <line x1="16" y1="17" x2="8" y2="17"></line>
+      </svg>
+      <span>Notes</span>
+    </a>
+
+    <a href="{% url 'notes:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'category' in request.resolver_match.url_name or request.resolver_match.app_name == 'notes' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+      </svg>
+      <span>Note Categories</span>
+    </a>
+
+    <a href="{% url 'notes:tags' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'tag' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
+      </svg>
+      <span>Tags</span>
+    </a>
+
+    <a href="{% url 'journal:list' %}" class="nav-item {% if request.resolver_match.app_name == 'journal' and request.resolver_match.url_name != 'by_date' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+      </svg>
+      <span>Daily Journal</span>
+    </a>
+
+    <a href="{% url 'journal:by_date' %}" class="nav-item {% if request.resolver_match.app_name == 'journal' and request.resolver_match.url_name == 'by_date' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </svg>
+      <span>Journal By Date</span>
+    </a>
+
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 8-9)</div>
 
     <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 6: Finance & Budgets">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

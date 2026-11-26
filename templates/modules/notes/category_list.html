@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}Note Categories - LifeManager{% endblock %}
+{% block breadcrumb %}Notes / Categories{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 980px;">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Note Categories</h1>
+      <p class="text-sm text-muted">Organize notes into custom categories without losing notes when categories change.</p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'notes:list' %}" class="btn btn-secondary btn-sm">← All Notes</a>
+      <a href="{% url 'notes:category_create' %}" class="btn btn-primary btn-sm">+ New Category</a>
+    </div>
+  </div>
+
+  {% if categories %}
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem;">
+    {% for cat in categories %}
+    <div class="card" style="padding: 1.25rem; border-left: 4px solid {{ cat.color }};">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+        <div>
+          <h2 style="font-size: 1.0625rem; font-weight: 700; margin-bottom: 0.25rem;">{{ cat.name }}</h2>
+          <div class="text-xs text-muted">{{ cat.note_count }} note{{ cat.note_count|pluralize }} · Icon: {{ cat.icon }}</div>
+        </div>
+        <span class="badge" style="background: {{ cat.color }}20; color: {{ cat.color }};">{{ cat.color }}</span>
+      </div>
+      {% if cat.description %}
+      <p class="text-xs text-muted" style="margin-top: 0.625rem;">{{ cat.description }}</p>
+      {% endif %}
+      <div style="display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap;">
+        <a href="{% url 'notes:category_detail' cat.pk %}" class="btn btn-secondary btn-sm">View Notes</a>
+        <a href="{% url 'notes:category_edit' cat.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+        <a href="{% url 'notes:category_delete' cat.pk %}" class="btn btn-danger btn-sm">Delete</a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card" style="padding: 2rem; text-align: center;">
+    <p class="text-sm text-muted" style="margin-bottom: 1rem;">No note categories created yet.</p>
+    <a href="{% url 'notes:category_create' %}" class="btn btn-primary btn-sm">+ Create Category</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
