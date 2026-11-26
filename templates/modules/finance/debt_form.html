@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_create %}Record Debt{% else %}Edit Debt Record{% endif %} - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Debt Tracking / {% if is_create %}New{% else %}Edit{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 640px;">
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 1.25rem;">{% if is_create %}Record Debt (Money Lent or Borrowed){% else %}Edit Debt Record{% endif %}</h1>
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.debt_type.id_for_label }}">Type</label>
+          {{ form.debt_type }}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.person_name.id_for_label }}">Person Name</label>
+          {{ form.person_name }}
+          {% if form.person_name.errors %}<div class="form-error">{{ form.person_name.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.original_amount.id_for_label }}">Original Amount (INR ₹)</label>
+          {{ form.original_amount }}
+          {% if form.original_amount.errors %}<div class="form-error">{{ form.original_amount.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.date.id_for_label }}">Date</label>
+          {{ form.date }}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.due_date.id_for_label }}">Due Date (Optional)</label>
+          {{ form.due_date }}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="{{ form.description.id_for_label }}">Description / Context</label>
+        {{ form.description }}
+      </div>
+
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap;">
+        <a href="{% url 'finance:debts' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">{% if is_create %}Save Debt Record{% else %}Update Debt Record{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

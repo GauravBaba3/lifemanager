@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     # Phase 7: Notes & Daily Journal
     'apps.notes',
     'apps.journal',
+    # Phase 8: Personal Finance Management
+    'apps.finance',
 ]
 
 MIDDLEWARE = [

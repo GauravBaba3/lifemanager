@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ goal.name }} - Savings Goal - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Savings / {{ goal.name|truncatechars:35 }}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 900px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'finance:savings' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Savings Goals</a>
+  </div>
+
+  <!-- Summary Card -->
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+      <div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+          {% if goal.is_emergency_fund %}<span class="badge badge-warning">Emergency Fund</span>{% endif %}
+          {% if goal.is_completed %}<span class="badge badge-success">Completed</span>{% else %}<span class="badge badge-primary">Active</span>{% endif %}
+        </div>
+        <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">{{ goal.name }}</h1>
+        {% if goal.target_date %}<div class="text-xs text-muted">Target Date: {{ goal.target_date|date:"M j, Y" }}</div>{% endif %}
+      </div>
+      <div style="display: flex; gap: 0.5rem;">
+        <a href="{% url 'finance:savings_edit' goal.pk %}" class="btn btn-secondary btn-sm">Edit Goal</a>
+        <form method="post" action="{% url 'finance:savings_delete' goal.pk %}" onsubmit="return confirm('Move savings goal to Recycle Bin?');" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+        </form>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+      <div style="padding: 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Saved Amount</div>
+        <div style="font-size: 1.25rem; font-weight: 800; color: var(--success, #16a34a);">{{ goal.formatted_current }}</div>
+      </div>
+      <div style="padding: 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Target Amount</div>
+        <div style="font-size: 1.25rem; font-weight: 800;">{{ goal.formatted_target }}</div>
+      </div>
+      <div style="padding: 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Remaining</div>
+        <div style="font-size: 1.25rem; font-weight: 800;">{{ goal.formatted_remaining }}</div>
+      </div>
+    </div>
+
+    <div style="height: 10px; background: var(--bg-surface-hover); border-radius: 999px; overflow: hidden;">
+      <div style="height: 100%; width: {{ goal.progress_percentage }}%; background: {% if goal.is_completed %}var(--success, #16a34a){% else %}var(--primary, #2563eb){% endif %};"></div>
+    </div>
+    {% if goal.description %}
+    <p class="text-sm text-muted" style="margin-top: 0.875rem; margin-bottom: 0;">{{ goal.description }}</p>
+    {% endif %}
+  </div>
+
+  <!-- Add Contribution Form -->
+  <div class="card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;">
+    <h2 style="font-size: 1.0625rem; margin-bottom: 0.25rem;">Record Manual Savings Contribution</h2>
+    <p class="text-xs text-muted" style="margin-bottom: 1rem;">Contributions allocate existing money toward your goal and are never double-counted as new income.</p>
+    <form method="post" action="{% url 'finance:savings_contribute' goal.pk %}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; align-items: end;">
+      {% csrf_token %}
+      <div>
+        <label class="form-label text-xs" for="{{ contrib_form.amount.id_for_label }}">Amount (INR ₹)</label>
+        {{ contrib_form.amount }}
+      </div>
+      <div>
+        <label class="form-label text-xs" for="{{ contrib_form.date.id_for_label }}">Date</label>
+        {{ contrib_form.date }}
+      </div>
+      <div>
+        <label class="form-label text-xs" for="{{ contrib_form.description.id_for_label }}">Note (Optional)</label>
+        {{ contrib_form.description }}
+      </div>
+      <button type="submit" class="btn btn-primary">Add Contribution</button>
+    </form>
+  </div>
+
+  <!-- Contribution Ledger History -->
+  <div class="card" style="padding: 1.25rem 1.5rem;">
+    <h2 style="font-size: 1.0625rem; margin-bottom: 0.875rem;">Contribution History ({{ contributions|length }})</h2>
+    {% if contributions %}
+      <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+        {% for c in contributions %}
+        <div style="padding: 0.75rem 1rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+          <div>
+            <div class="font-bold text-sm" style="color: var(--success, #16a34a);">+{{ c.formatted_amount }}</div>
+            <div class="text-xs text-muted">{{ c.date|date:"M j, Y" }}{% if c.description %} · {{ c.description }}{% endif %}</div>
+          </div>
+          <form method="post" action="{% url 'finance:contribution_delete' c.pk %}" onsubmit="return confirm('Remove this contribution entry?');" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm text-muted" style="margin-bottom: 0;">No contributions recorded yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -27,6 +27,10 @@ class ActivityLogger:
         'completion_notes', 'progress_notes', 'skip_reason', 'reschedule_reason',
         'thoughts', 'experiences', 'achievements', 'mistakes', 'reflections',
         'content_snapshot',
+        'financial_amount', 'financial_description', 'transaction_amount',
+        'allocated_amount', 'original_amount', 'cached_current_amount',
+        'cached_outstanding_balance', 'person_name', 'person_name_snapshot',
+        'debt_person', 'savings_goal_name', 'contribution_amount', 'repayment_amount',
     }
 
     MAX_FIELD_LENGTH = 200

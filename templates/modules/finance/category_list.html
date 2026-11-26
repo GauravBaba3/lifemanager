@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+
+{% block title %}Financial Categories - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Categories{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1020px;">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Income &amp; Expense Categories</h1>
+      <p class="text-sm text-muted">Deleting a category preserves all existing transactions safely.</p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'finance:payment_methods' %}" class="btn btn-secondary btn-sm">Payment Methods</a>
+      <a href="{% url 'finance:category_create' %}" class="btn btn-primary btn-sm">+ New Category</a>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.25rem;">
+    <!-- Income Categories -->
+    <div class="card" style="padding: 1.25rem;">
+      <h2 style="font-size: 1.0625rem; margin-bottom: 0.875rem; color: var(--success, #16a34a);">Income Categories ({{ income_categories|length }})</h2>
+      {% if income_categories %}
+        <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+          {% for cat in income_categories %}
+          <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border-left: 4px solid {{ cat.color }}; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div>
+              <div class="font-bold text-sm">{{ cat.name }}</div>
+              <div class="text-xs text-muted">{{ cat.tx_count }} transaction{{ cat.tx_count|pluralize }}{% if cat.description %} · {{ cat.description|truncatechars:60 }}{% endif %}</div>
+            </div>
+            <div style="display: flex; gap: 0.375rem;">
+              <a href="{% url 'finance:category_edit' cat.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+              <a href="{% url 'finance:category_delete' cat.pk %}" class="btn btn-danger btn-sm">Delete</a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted">No income categories yet.</p>
+      {% endif %}
+    </div>
+
+    <!-- Expense Categories -->
+    <div class="card" style="padding: 1.25rem;">
+      <h2 style="font-size: 1.0625rem; margin-bottom: 0.875rem; color: var(--danger, #dc2626);">Expense Categories ({{ expense_categories|length }})</h2>
+      {% if expense_categories %}
+        <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+          {% for cat in expense_categories %}
+          <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border-left: 4px solid {{ cat.color }}; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div>
+              <div class="font-bold text-sm">{{ cat.name }}</div>
+              <div class="text-xs text-muted">{{ cat.tx_count }} transaction{{ cat.tx_count|pluralize }}{% if cat.description %} · {{ cat.description|truncatechars:60 }}{% endif %}</div>
+            </div>
+            <div style="display: flex; gap: 0.375rem;">
+              <a href="{% url 'finance:category_edit' cat.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+              <a href="{% url 'finance:category_delete' cat.pk %}" class="btn btn-danger btn-sm">Delete</a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted">No expense categories yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_create %}Record Transaction{% else %}Edit Transaction{% endif %} - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / {% if is_create %}Record Transaction{% else %}Edit Transaction{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 680px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'finance:transactions' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Transactions</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 1.25rem;">{% if is_create %}Record Manual Transaction (INR ₹){% else %}Edit Transaction{% endif %}</h1>
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.transaction_type.id_for_label }}">Type</label>
+          {{ form.transaction_type }}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.amount.id_for_label }}">Amount (INR ₹)</label>
+          {{ form.amount }}
+          {% if form.amount.errors %}<div class="form-error">{{ form.amount.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.date.id_for_label }}">Date</label>
+          {{ form.date }}
+          {% if form.date.errors %}<div class="form-error">{{ form.date.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.category.id_for_label }}">Category</label>
+          {{ form.category }}
+          {% if form.category.errors %}<div class="form-error">{{ form.category.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.payment_method.id_for_label }}">Payment Method</label>
+          {{ form.payment_method }}
+          {% if form.payment_method.errors %}<div class="form-error">{{ form.payment_method.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="{{ form.description.id_for_label }}">Description / Notes</label>
+        {{ form.description }}
+      </div>
+
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; flex-wrap: wrap; margin-top: 1.25rem;">
+        <a href="{% url 'finance:transactions' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">{% if is_create %}Save Transaction{% else %}Update Transaction{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+
+{% block title %}Income & Expense History - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Transactions{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1100px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Income &amp; Expense History</h1>
+      <p class="text-sm text-muted">
+        {{ total_count }} transaction{{ total_count|pluralize }} · Income: <strong style="color: var(--success, #16a34a);">{{ formatted_income_sum }}</strong> · Expenses: <strong style="color: var(--danger, #dc2626);">{{ formatted_expense_sum }}</strong>
+      </p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'finance:transaction_create' %}?type=INCOME" class="btn btn-secondary btn-sm">+ Record Income</a>
+      <a href="{% url 'finance:transaction_create' %}?type=EXPENSE" class="btn btn-primary btn-sm">+ Record Expense</a>
+    </div>
+  </div>
+
+  <!-- Search & Filters -->
+  <form method="get" class="card" style="padding: 1.25rem; margin-bottom: 1.5rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 0.75rem;">
+      <div>
+        <label class="form-label text-xs" for="tx-q">Search</label>
+        <input id="tx-q" type="text" name="q" value="{{ q }}" placeholder="Description, category, method..." class="form-input">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="tx-type">Type</label>
+        <select id="tx-type" name="type" class="form-input">
+          <option value="" {% if not tx_type %}selected{% endif %}>All Types</option>
+          <option value="INCOME" {% if tx_type == 'INCOME' %}selected{% endif %}>Income</option>
+          <option value="EXPENSE" {% if tx_type == 'EXPENSE' %}selected{% endif %}>Expense</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="tx-cat">Category</label>
+        <select id="tx-cat" name="category" class="form-input">
+          <option value="" {% if not cat_filter %}selected{% endif %}>All Categories</option>
+          {% for cat in categories %}
+            <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }} ({{ cat.get_category_type_display }})</option>
+          {% endfor %}
+          <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="tx-pm">Payment Method</label>
+        <select id="tx-pm" name="payment_method" class="form-input">
+          <option value="" {% if not pm_filter %}selected{% endif %}>All Methods</option>
+          {% for pm in payment_methods %}
+            <option value="{{ pm.pk }}" {% if pm_filter == pm.pk|stringformat:"s" %}selected{% endif %}>{{ pm.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="tx-from">From Date</label>
+        <input id="tx-from" type="date" name="date_from" value="{{ date_from }}" class="form-input">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="tx-to">To Date</label>
+        <input id="tx-to" type="date" name="date_to" value="{{ date_to }}" class="form-input">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="tx-sort">Sort</label>
+        <select id="tx-sort" name="sort" class="form-input">
+          <option value="-date" {% if sort_by == '-date' %}selected{% endif %}>Newest Date</option>
+          <option value="date" {% if sort_by == 'date' %}selected{% endif %}>Oldest Date</option>
+          <option value="-amount" {% if sort_by == '-amount' %}selected{% endif %}>Highest Amount</option>
+          <option value="amount" {% if sort_by == 'amount' %}selected{% endif %}>Lowest Amount</option>
+        </select>
+      </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem; margin-top: 0.875rem; flex-wrap: wrap;">
+      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+      <a href="{% url 'finance:transactions' %}" class="btn btn-secondary btn-sm">Clear</a>
+    </div>
+  </form>
+
+  <!-- Transactions List -->
+  {% if page_obj.object_list %}
+    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+      {% for tx in page_obj.object_list %}
+      <div class="card" style="padding: 1rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; border-left: 4px solid {{ tx.effective_category_color }};">
+        <div style="flex: 1; min-width: 220px;">
+          <div style="display: flex; gap: 0.375rem; flex-wrap: wrap; margin-bottom: 0.3rem;">
+            <span class="badge {% if tx.transaction_type == 'INCOME' %}badge-success{% else %}badge-danger{% endif %}">{{ tx.get_transaction_type_display }}</span>
+            <span class="badge" style="background: {{ tx.effective_category_color }}20; color: {{ tx.effective_category_color }};">{{ tx.effective_category_name }}</span>
+            <span class="badge badge-secondary">{{ tx.effective_payment_method }}</span>
+          </div>
+          <a href="{% url 'finance:transaction_detail' tx.pk %}" style="font-weight: 700; text-decoration: none; color: inherit;">
+            {{ tx.date|date:"D, M j, Y" }}
+          </a>
+          {% if tx.description %}
+            <div class="text-xs text-muted" style="margin-top: 0.2rem; word-break: break-word;">{{ tx.description|truncatechars:140 }}</div>
+          {% endif %}
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 0.625rem; flex-wrap: wrap;">
+          <div style="font-size: 1.125rem; font-weight: 800; color: {% if tx.transaction_type == 'INCOME' %}var(--success, #16a34a){% else %}var(--danger, #dc2626){% endif %};">
+            {% if tx.transaction_type == 'INCOME' %}+{% else %}-{% endif %}{{ tx.formatted_amount }}
+          </div>
+          <a href="{% url 'finance:transaction_detail' tx.pk %}" class="btn btn-secondary btn-sm">Details</a>
+          <a href="{% url 'finance:transaction_edit' tx.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1.5rem; flex-wrap: wrap;">
+      {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}&type={{ tx_type }}&category={{ cat_filter }}&payment_method={{ pm_filter }}&date_from={{ date_from }}&date_to={{ date_to }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Previous</a>
+      {% endif %}
+      <span class="btn btn-secondary btn-sm" style="pointer-events: none;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&q={{ q|urlencode }}&type={{ tx_type }}&category={{ cat_filter }}&payment_method={{ pm_filter }}&date_from={{ date_from }}&date_to={{ date_to }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Next</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% else %}
+    <div class="card" style="padding: 2.5rem 1.5rem; text-align: center;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0.5rem;">No Matching Transactions</h3>
+      <p class="text-sm text-muted" style="margin-bottom: 1rem;">Record manual income or expenses in INR (₹) cleanly.</p>
+      <a href="{% url 'finance:transaction_create' %}" class="btn btn-primary btn-sm">+ Record Transaction</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

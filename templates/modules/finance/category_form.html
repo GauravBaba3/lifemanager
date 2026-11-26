@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_create %}New Category{% else %}Edit Category{% endif %} - Finance - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Categories / {% if is_create %}New{% else %}Edit{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 600px;">
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 1.25rem;">{% if is_create %}New Financial Category{% else %}Edit Financial Category{% endif %}</h1>
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.name.id_for_label }}">Name</label>
+          {{ form.name }}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.category_type.id_for_label }}">Type</label>
+          {{ form.category_type }}
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="{{ form.description.id_for_label }}">Description</label>
+        {{ form.description }}
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.color.id_for_label }}">Color</label>
+          {{ form.color }}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.icon.id_for_label }}">Icon</label>
+          {{ form.icon }}
+        </div>
+      </div>
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem;">
+        <a href="{% url 'finance:categories' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">{% if is_create %}Create Category{% else %}Save Changes{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

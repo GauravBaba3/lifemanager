@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ debt.person_name }} - Debt Record - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Debt Tracking / {{ debt.person_name }}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 900px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'finance:debts' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Debt Tracking</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+      <div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+          <span class="badge {% if debt.debt_type == 'LENT' %}badge-primary{% else %}badge-danger{% endif %}">{{ debt.get_debt_type_display }}</span>
+          <span class="badge {% if debt.status == 'PAID' %}badge-success{% elif debt.status == 'PARTIALLY_PAID' %}badge-warning{% else %}badge-secondary{% endif %}">{{ debt.get_status_display }}</span>
+        </div>
+        <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">{{ debt.person_name }}</h1>
+        <div class="text-xs text-muted">
+          Recorded: {{ debt.date|date:"M j, Y" }}{% if debt.due_date %} · Due: {{ debt.due_date|date:"M j, Y" }}{% endif %}
+        </div>
+      </div>
+      <div style="display: flex; gap: 0.5rem;">
+        <a href="{% url 'finance:debt_edit' debt.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+        <form method="post" action="{% url 'finance:debt_delete' debt.pk %}" onsubmit="return confirm('Move debt record to Recycle Bin?');" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+        </form>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+      <div style="padding: 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Original Principal</div>
+        <div style="font-size: 1.25rem; font-weight: 800;">{{ debt.formatted_original }}</div>
+      </div>
+      <div style="padding: 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Total Repaid</div>
+        <div style="font-size: 1.25rem; font-weight: 800; color: var(--success, #16a34a);">{{ debt.formatted_repaid }}</div>
+      </div>
+      <div style="padding: 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Outstanding Balance</div>
+        <div style="font-size: 1.25rem; font-weight: 800;">{{ debt.formatted_outstanding }}</div>
+      </div>
+    </div>
+
+    <div style="height: 10px; background: var(--bg-surface-hover); border-radius: 999px; overflow: hidden;">
+      <div style="height: 100%; width: {{ debt.repayment_progress_pct }}%; background: var(--success, #16a34a);"></div>
+    </div>
+    {% if debt.description %}
+    <p class="text-sm text-muted" style="margin-top: 0.875rem; margin-bottom: 0;">{{ debt.description }}</p>
+    {% endif %}
+  </div>
+
+  <!-- Record Partial/Full Repayment -->
+  {% if debt.status != 'PAID' %}
+  <div class="card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;">
+    <h2 style="font-size: 1.0625rem; margin-bottom: 0.25rem;">Record Repayment</h2>
+    <p class="text-xs text-muted" style="margin-bottom: 1rem;">Partial repayments append cleanly to the ledger without overwriting previous payments.</p>
+    <form method="post" action="{% url 'finance:debt_repay' debt.pk %}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; align-items: end;">
+      {% csrf_token %}
+      <div>
+        <label class="form-label text-xs" for="{{ repay_form.amount.id_for_label }}">Repayment Amount (INR ₹)</label>
+        {{ repay_form.amount }}
+      </div>
+      <div>
+        <label class="form-label text-xs" for="{{ repay_form.date.id_for_label }}">Date</label>
+        {{ repay_form.date }}
+      </div>
+      <div>
+        <label class="form-label text-xs" for="{{ repay_form.description.id_for_label }}">Note (Optional)</label>
+        {{ repay_form.description }}
+      </div>
+      <button type="submit" class="btn btn-primary">Record Repayment</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <!-- Repayment Ledger History -->
+  <div class="card" style="padding: 1.25rem 1.5rem;">
+    <h2 style="font-size: 1.0625rem; margin-bottom: 0.875rem;">Repayment History ({{ repayments|length }})</h2>
+    {% if repayments %}
+      <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+        {% for rep in repayments %}
+        <div style="padding: 0.75rem 1rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+          <div>
+            <div class="font-bold text-sm" style="color: var(--success, #16a34a);">{{ rep.formatted_amount }}</div>
+            <div class="text-xs text-muted">{{ rep.date|date:"M j, Y" }}{% if rep.description %} · {{ rep.description }}{% endif %}</div>
+          </div>
+          <form method="post" action="{% url 'finance:repayment_delete' rep.pk %}" onsubmit="return confirm('Remove this repayment and recalculate outstanding balance?');" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm text-muted" style="margin-bottom: 0;">No repayments recorded yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

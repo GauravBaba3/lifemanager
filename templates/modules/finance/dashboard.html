@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% load finance_filters %}
+
+{% block title %}Personal Finance Overview - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Overview{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1120px;">
+  <!-- Header & Quick Actions -->
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Personal Finance (INR)</h1>
+      <p class="text-sm text-muted">
+        Period: <strong>{{ period_label }}</strong> · Manual income, expenses, budgets, savings ledger &amp; debt balances.
+      </p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'finance:transaction_create' %}?type=INCOME" class="btn btn-secondary btn-sm">+ Income</a>
+      <a href="{% url 'finance:transaction_create' %}?type=EXPENSE" class="btn btn-primary btn-sm">+ Expense</a>
+      <a href="{% url 'finance:budgets' %}" class="btn btn-secondary btn-sm">Budgets</a>
+      <a href="{% url 'finance:savings' %}" class="btn btn-secondary btn-sm">Savings</a>
+      <a href="{% url 'finance:debts' %}" class="btn btn-secondary btn-sm">Debts</a>
+    </div>
+  </div>
+
+  <!-- Period Selector -->
+  <div class="card" style="padding: 1rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="?period=daily" class="btn btn-sm {% if period == 'daily' %}btn-primary{% else %}btn-secondary{% endif %}">Daily</a>
+      <a href="?period=weekly" class="btn btn-sm {% if period == 'weekly' %}btn-primary{% else %}btn-secondary{% endif %}">Weekly</a>
+      <a href="?period=monthly" class="btn btn-sm {% if period == 'monthly' %}btn-primary{% else %}btn-secondary{% endif %}">Monthly</a>
+      <a href="?period=custom&date_from={{ date_from }}&date_to={{ date_to }}" class="btn btn-sm {% if period == 'custom' %}btn-primary{% else %}btn-secondary{% endif %}">Custom Range</a>
+    </div>
+
+    <form method="get" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+      <input type="hidden" name="period" value="custom">
+      <input type="date" name="date_from" value="{{ date_from }}" class="form-input" style="width: auto; height: 34px;" aria-label="From Date">
+      <span class="text-xs text-muted">to</span>
+      <input type="date" name="date_to" value="{{ date_to }}" class="form-input" style="width: auto; height: 34px;" aria-label="To Date">
+      <button type="submit" class="btn btn-secondary btn-sm">Apply Range</button>
+    </form>
+  </div>
+
+  <!-- Top KPI Cards -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div class="card" style="padding: 1.25rem; border-top: 3px solid var(--success, #16a34a);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Total Income</div>
+      <div style="font-size: 1.5rem; font-weight: 800; margin: 0.25rem 0; color: var(--success, #16a34a);">{{ analytics.formatted_income }}</div>
+      <div class="text-xs text-muted">Earned income only (excludes savings)</div>
+    </div>
+
+    <div class="card" style="padding: 1.25rem; border-top: 3px solid var(--danger, #dc2626);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Total Expenses</div>
+      <div style="font-size: 1.5rem; font-weight: 800; margin: 0.25rem 0; color: var(--danger, #dc2626);">{{ analytics.formatted_expenses }}</div>
+      <div class="text-xs text-muted">
+        {% if analytics.highest_expense_category %}
+          Top: {{ analytics.highest_expense_category.name }} ({{ analytics.highest_expense_category.formatted }})
+        {% else %}
+          {{ analytics.tx_count }} transactions in period
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card" style="padding: 1.25rem; border-top: 3px solid var(--primary, #2563eb);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Net Cash Flow</div>
+      <div style="font-size: 1.5rem; font-weight: 800; margin: 0.25rem 0;">{{ analytics.formatted_net }}</div>
+      <div class="text-xs text-muted">Income minus Expenses</div>
+    </div>
+
+    <div class="card" style="padding: 1.25rem;">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Total Savings Ledger</div>
+      <div style="font-size: 1.5rem; font-weight: 800; margin: 0.25rem 0;">{{ analytics.formatted_total_saved_all }}</div>
+      <div class="text-xs text-muted">+{{ analytics.formatted_period_savings }} allocated in period</div>
+    </div>
+
+    <div class="card" style="padding: 1.25rem;">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Debt Outstanding</div>
+      <div style="font-size: 1.05rem; font-weight: 700; margin: 0.35rem 0;">
+        Lent: {{ analytics.formatted_lent_outstanding }}<br>
+        Borrowed: {{ analytics.formatted_borrowed_outstanding }}
+      </div>
+      <div class="text-xs text-muted">Repaid in period: {{ analytics.formatted_period_repaid }}</div>
+    </div>
+  </div>
+
+  <!-- Category & Payment Method Analysis -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem;">
+    <div class="card" style="padding: 1.25rem;">
+      <h2 style="font-size: 1.0625rem; margin-bottom: 0.875rem;">Category-Wise Expenses</h2>
+      {% if analytics.expense_by_category %}
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          {% for cat in analytics.expense_by_category %}
+          <div>
+            <div style="display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem;">
+              <span class="text-sm font-semibold">{{ cat.name }}</span>
+              <span class="text-sm font-semibold">{{ cat.formatted }} ({{ cat.pct }}%)</span>
+            </div>
+            <div style="height: 8px; background: var(--bg-surface-hover); border-radius: 999px; overflow: hidden;">
+              <div style="height: 100%; width: {{ cat.pct }}%; background: {{ cat.color|default:'#ef4444' }};"></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted">No expenses recorded in this window.</p>
+      {% endif %}
+    </div>
+
+    <div class="card" style="padding: 1.25rem;">
+      <h2 style="font-size: 1.0625rem; margin-bottom: 0.875rem;">Payment Method Breakdown</h2>
+      {% if analytics.payment_method_breakdown %}
+        <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+          {% for pm in analytics.payment_method_breakdown %}
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+            <div>
+              <div class="text-sm font-semibold">{{ pm.name }}</div>
+              <div class="text-xs text-muted">{{ pm.count }} expense{{ pm.count|pluralize }}</div>
+            </div>
+            <span class="badge badge-secondary">{{ pm.formatted }} ({{ pm.pct }}%)</span>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted">No expense payment method data in this window.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Active Budgets & Recent Transactions -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.25rem;">
+    <div class="card" style="padding: 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.875rem;">
+        <h2 style="font-size: 1.0625rem; margin-bottom: 0;">Budgets vs Actual</h2>
+        <a href="{% url 'finance:budgets' %}" class="text-xs font-semibold">Manage →</a>
+      </div>
+      {% if analytics.budget_evaluations %}
+        <div style="display: flex; flex-direction: column; gap: 0.875rem;">
+          {% for ev in analytics.budget_evaluations %}
+          <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+            <div style="display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem; flex-wrap: wrap;">
+              <span class="font-semibold text-sm">{{ ev.budget.effective_scope_label }} ({{ ev.budget.get_period_type_display }})</span>
+              <span class="text-xs {% if ev.is_over_budget %}text-danger font-semibold{% else %}text-muted{% endif %}">
+                {{ ev.formatted_actual }} / {{ ev.formatted_allocated }}
+              </span>
+            </div>
+            <div style="height: 8px; background: var(--bg-surface); border-radius: 999px; overflow: hidden; margin-bottom: 0.25rem;">
+              <div style="height: 100%; width: {{ ev.bar_pct }}%; background: {% if ev.is_over_budget %}var(--danger, #dc2626){% else %}var(--primary, #2563eb){% endif %};"></div>
+            </div>
+            <div class="text-xs text-muted">Remaining: <strong>{{ ev.formatted_remaining }}</strong></div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted">No budgets defined for this period. <a href="{% url 'finance:budget_create' %}">Create a budget</a>.</p>
+      {% endif %}
+    </div>
+
+    <div class="card" style="padding: 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.875rem;">
+        <h2 style="font-size: 1.0625rem; margin-bottom: 0;">Recent Transactions</h2>
+        <a href="{% url 'finance:transactions' %}" class="text-xs font-semibold">View all →</a>
+      </div>
+      {% if recent_transactions %}
+        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+          {% for tx in recent_transactions %}
+          <a href="{% url 'finance:transaction_detail' tx.pk %}" style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.625rem 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); text-decoration: none; color: inherit;">
+            <div style="min-width: 0; flex: 1;">
+              <div class="text-sm font-semibold" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ tx.effective_category_name }}</div>
+              <div class="text-xs text-muted">{{ tx.date|date:"M j" }} · {{ tx.effective_payment_method }}</div>
+            </div>
+            <span class="badge {% if tx.transaction_type == 'INCOME' %}badge-success{% else %}badge-danger{% endif %}" style="flex-shrink: 0;">
+              {% if tx.transaction_type == 'INCOME' %}+{% else %}-{% endif %}{{ tx.formatted_amount }}
+            </span>
+          </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted">No transactions logged yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

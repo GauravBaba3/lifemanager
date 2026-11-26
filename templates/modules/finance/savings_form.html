@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_create %}New Savings Goal{% else %}Edit Savings Goal{% endif %} - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Savings / {% if is_create %}New Goal{% else %}Edit{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 620px;">
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 1.25rem;">{% if is_create %}Create Savings Goal{% else %}Edit Savings Goal{% endif %}</h1>
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label" for="{{ form.name.id_for_label }}">Goal Name</label>
+        {{ form.name }}
+        {% if form.name.errors %}<div class="form-error">{{ form.name.errors }}</div>{% endif %}
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.target_amount.id_for_label }}">Target Amount (INR ₹)</label>
+          {{ form.target_amount }}
+          {% if form.target_amount.errors %}<div class="form-error">{{ form.target_amount.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.target_date.id_for_label }}">Target Date (Optional)</label>
+          {{ form.target_date }}
+        </div>
+      </div>
+      <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem;">
+        {{ form.is_emergency_fund }}
+        <label for="{{ form.is_emergency_fund.id_for_label }}" class="text-sm font-semibold">Designate as Emergency Fund</label>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="{{ form.description.id_for_label }}">Description</label>
+        {{ form.description }}
+      </div>
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem;">
+        <a href="{% url 'finance:savings' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">{% if is_create %}Create Goal{% else %}Save Changes{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+
+{% block title %}Delete Financial Category - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Categories / Delete{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 600px;">
+  <div class="card" style="padding: 1.5rem; border-left: 4px solid var(--danger, #dc2626);">
+    <h1 style="font-size: 1.375rem; margin-bottom: 0.5rem;">Delete Category: {{ category.name }}</h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
+      Deleting this {{ category.get_category_type_display|lower }} category will <strong>not</strong> delete your {{ attached_count }} existing transaction{{ attached_count|pluralize }}. You can reassign them or keep preserved historical snapshots.
+    </p>
+    <form method="post">
+      {% csrf_token %}
+      {% if other_categories %}
+      <div class="form-group">
+        <label class="form-label" for="reassign_to">Optional Reassignment Category</label>
+        <select id="reassign_to" name="reassign_to" class="form-input">
+          <option value="">Keep Uncategorized (Preserve "{{ category.name }}" snapshot)</option>
+          {% for cat in other_categories %}
+            <option value="{{ cat.pk }}">{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap;">
+        <a href="{% url 'finance:categories' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-danger">Confirm Delete</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

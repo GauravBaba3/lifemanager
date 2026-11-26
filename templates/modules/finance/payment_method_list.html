@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}Payment Methods - Finance - LifeManager{% endblock %}
+{% block breadcrumb %}Finance / Payment Methods{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 820px;">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Payment Methods</h1>
+      <p class="text-sm text-muted">Includes standard defaults (Cash, UPI, Cards, Net Banking, Other) plus custom methods.</p>
+    </div>
+    <a href="{% url 'finance:categories' %}" class="btn btn-secondary btn-sm">← Financial Categories</a>
+  </div>
+
+  <div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem;">
+    <h2 style="font-size: 1rem; margin-bottom: 0.75rem;">Add Custom Payment Method</h2>
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger" style="margin-bottom: 0.75rem;"><div>{{ form.non_field_errors }}</div></div>
+    {% endif %}
+    <form method="post" style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end;">
+      {% csrf_token %}
+      <div style="flex: 1; min-width: 200px;">
+        <label class="form-label text-xs" for="{{ form.name.id_for_label }}">Method Name</label>
+        {{ form.name }}
+        {% if form.name.errors %}<div class="form-error">{{ form.name.errors }}</div>{% endif %}
+      </div>
+      <button type="submit" class="btn btn-primary">Add Method</button>
+    </form>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+    {% for pm in methods %}
+    <div class="card" style="padding: 0.875rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: 0.625rem; flex-wrap: wrap;">
+        <span class="font-bold text-sm">{{ pm.name }}</span>
+        {% if pm.is_default %}<span class="badge badge-secondary">Default</span>{% else %}<span class="badge badge-primary">Custom</span>{% endif %}
+        <span class="text-xs text-muted">{{ pm.tx_count }} transaction{{ pm.tx_count|pluralize }}</span>
+      </div>
+      <form method="post" action="{% url 'finance:payment_method_delete' pm.pk %}" onsubmit="return confirm('Delete payment method? Existing transactions keep snapshots.');" style="margin: 0;">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
