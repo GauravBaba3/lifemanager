@@ -105,7 +105,11 @@ class Habit(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         if self.frequency == 'DAILY':
             return [_('Every day')]
         mapping = dict(self.WEEKDAY_NAMES)
-        return [str(mapping[d]) for d in sorted(self.weekdays or []) if d in mapping]
+        labels = [str(mapping[d]) for d in sorted(self.weekdays or []) if d in mapping]
+        interval = (self.schedule_config or {}).get('interval_days')
+        if interval:
+            labels.insert(0, str(_('Every %(days)s days') % {'days': interval}))
+        return labels
 
     @property
     def effective_category_name(self):
@@ -215,6 +219,16 @@ class Habit(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             if rule_updates:
                 HabitScheduleRule.objects.filter(pk=rule.pk, user_id=self.user_id).update(**rule_updates)
 
+        reschedule_logs = HabitRescheduleLog.objects.filter(habit=self, user_id=self.user_id)
+        for rlog in reschedule_logs:
+            rlog_updates = {}
+            if not rlog.original_habit_id:
+                rlog_updates['original_habit_id'] = self.pk
+            if not rlog.habit_title_snapshot:
+                rlog_updates['habit_title_snapshot'] = self.title
+            if rlog_updates:
+                HabitRescheduleLog.objects.filter(pk=rlog.pk, user_id=self.user_id).update(**rlog_updates)
+
     def hard_delete(self):
         """
         Preserves historical logs, schedule rules, and snapshots before permanently purging Habit.
@@ -247,6 +261,7 @@ class HabitScheduleRule(TimeStampedModel, UserScopedModel):
     custom_pattern = models.JSONField(default=dict, blank=True)
     effective_from = models.DateField(db_index=True)
     effective_to = models.DateField(null=True, blank=True, db_index=True)
+    anchor_date = models.DateField(db_index=True)
 
     class Meta:
         ordering = ['effective_from', 'created_at']
@@ -263,14 +278,22 @@ class HabitScheduleRule(TimeStampedModel, UserScopedModel):
 
     def clean(self):
         super().clean()
+        if not self.anchor_date and self.effective_from:
+            self.anchor_date = self.effective_from
         if self.effective_from and self.effective_to and self.effective_to < self.effective_from:
             raise ValidationError({'effective_to': _("Effective end date must be on or after effective start date.")})
         if self.habit and self.user_id and self.habit.user_id != self.user_id:
             raise ValidationError({'habit': _("Referenced habit belongs to another account.")})
 
+    def save(self, *args, **kwargs):
+        if not self.anchor_date and self.effective_from:
+            self.anchor_date = self.effective_from
+        super().save(*args, **kwargs)
+
     def is_date_scheduled(self, check_date):
         """
-        Determines whether check_date matches this rule's frequency pattern.
+        Determines whether check_date matches this rule's frequency pattern,
+        anchoring interval rules to this specific rule's anchor_date.
         """
         if check_date < self.effective_from:
             return False
@@ -285,8 +308,9 @@ class HabitScheduleRule(TimeStampedModel, UserScopedModel):
             pattern = self.custom_pattern or {}
             interval_days = pattern.get('interval_days')
             if interval_days:
-                delta_days = (check_date - self.effective_from).days
-                if delta_days % int(interval_days) != 0:
+                anchor = self.anchor_date or self.effective_from
+                delta_days = (check_date - anchor).days
+                if delta_days < 0 or delta_days % int(interval_days) != 0:
                     return False
                 if self.weekdays:
                     return check_date.weekday() in self.weekdays
@@ -306,6 +330,7 @@ class HabitLog(TimeStampedModel, UserScopedModel):
         ('COMPLETED', _('Completed')),
         ('SKIPPED', _('Skipped')),
         ('MISSED', _('Missed')),
+        ('RESCHEDULED', _('Rescheduled')),
     ]
 
     habit = models.ForeignKey(
@@ -328,6 +353,10 @@ class HabitLog(TimeStampedModel, UserScopedModel):
     skipped_at = models.DateTimeField(null=True, blank=True)
     skip_reason = models.TextField(blank=True)
     missed_marked_at = models.DateTimeField(null=True, blank=True)
+    rescheduled_from_date = models.DateField(null=True, blank=True, db_index=True)
+    rescheduled_to_date = models.DateField(null=True, blank=True, db_index=True)
+    rescheduled_at = models.DateTimeField(null=True, blank=True)
+    reschedule_reason = models.TextField(blank=True)
 
     # Historical snapshots preserved even after permanent habit/category purge
     habit_title_snapshot = models.CharField(max_length=255, blank=True)
@@ -377,3 +406,63 @@ class HabitLog(TimeStampedModel, UserScopedModel):
             self.habit_title_snapshot = self.habit.title
         if self.habit and not self.category_name_snapshot:
             self.category_name_snapshot = self.habit.effective_category_name or ""
+
+
+class HabitRescheduleLog(TimeStampedModel, UserScopedModel):
+    """
+    Immutable audit log recording individual habit occurrence rescheduling events.
+    Preserves original scheduled date, new target date, reason, timestamp, and schedule
+    snapshots via on_delete=SET_NULL even if the parent habit or log is permanently purged.
+    """
+    habit = models.ForeignKey(
+        Habit,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='reschedule_logs'
+    )
+    habit_log = models.ForeignKey(
+        HabitLog,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='reschedule_logs'
+    )
+    original_habit_id = models.UUIDField(null=True, blank=True, db_index=True)
+    habit_title_snapshot = models.CharField(max_length=255, blank=True)
+    original_date = models.DateField(db_index=True)
+    rescheduled_to_date = models.DateField(db_index=True)
+    reason = models.TextField(blank=True)
+    rescheduled_at = models.DateTimeField(default=timezone.now, db_index=True)
+    original_frequency = models.CharField(max_length=15, blank=True)
+    original_weekdays = models.JSONField(default=list, blank=True)
+    original_schedule_snapshot = models.JSONField(default=dict, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        ordering = ['-rescheduled_at', '-created_at']
+        indexes = [
+            models.Index(fields=['user', 'habit', 'rescheduled_to_date', 'is_active']),
+            models.Index(fields=['user', 'original_habit_id', 'original_date']),
+        ]
+        verbose_name = _('habit reschedule log')
+        verbose_name_plural = _('habit reschedule logs')
+
+    def __str__(self):
+        title = self.habit.title if self.habit else (self.habit_title_snapshot or _('Deleted Habit'))
+        return f"Rescheduled: {title} ({self.original_date.isoformat()} -> {self.rescheduled_to_date.isoformat()})"
+
+    @property
+    def display_title(self):
+        return self.habit.title if self.habit else (self.habit_title_snapshot or _('Deleted Habit'))
+
+    def clean(self):
+        super().clean()
+        if self.original_date and self.rescheduled_to_date and self.original_date == self.rescheduled_to_date:
+            raise ValidationError({'rescheduled_to_date': _("New date must differ from the original scheduled date.")})
+        if self.habit and self.user_id and self.habit.user_id != self.user_id:
+            raise ValidationError({'habit': _("Habit reschedule log must reference a habit belonging to your account.")})
+        if self.habit and not self.original_habit_id:
+            self.original_habit_id = self.habit.pk
+        if self.habit and not self.habit_title_snapshot:
+            self.habit_title_snapshot = self.habit.title

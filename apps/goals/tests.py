@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.common.models import RecycleBinItem, ActivityLog
 from apps.common.services import RecycleBinService, search_registry
-from apps.habits.services import HabitService
+from apps.habits.services import HabitService, get_user_today
 from apps.tasks.services import TaskService
 from .models import GoalCategory, Goal, GoalProgressHistory, GoalTaskLink, GoalHabitLink
 from .services import GoalService
@@ -368,4 +368,54 @@ class GoalRecycleBinSearchAuditAndViewsTests(GoalsBaseTestCase):
 
         # Tue Nov 3 (unscheduled) excluded; Skip on Wed Nov 4 NOT counted as completed -> 1 / 2 = 50%
         self.assertEqual(goal.progress, 50)
+
+    def test_linked_habit_excludes_pre_goal_completions_and_respects_goal_window(self):
+        today = get_user_today(self.user1)
+        habit_start = today - datetime.timedelta(days=12)
+        goal_start = today - datetime.timedelta(days=4)
+
+        habit = HabitService.create_habit(
+            self.user1, 'Early Morning Study', frequency='DAILY',
+            start_date=habit_start
+        )
+        # Complete all 8 days strictly BEFORE goal.start_date -> 100% pre-goal consistency
+        for offset in range(12, 4, -1):
+            HabitService.complete_habit(self.user1, habit, target_date=today - datetime.timedelta(days=offset))
+
+        # During goal evaluation period [today - 4 .. today]:
+        # Complete today-4 and today-3 (2 Completed), leave today-2 and today-1 unfinished (2 Missed),
+        # and keep today untouched (Pending active day) -> exactly 2 / 4 = 50% inside goal window!
+        HabitService.complete_habit(self.user1, habit, target_date=goal_start)
+        HabitService.complete_habit(self.user1, habit, target_date=today - datetime.timedelta(days=3))
+
+        goal = GoalService.create_goal(
+            self.user1, 'Focused Sprint',
+            start_date=goal_start,
+            deadline=today + datetime.timedelta(days=10),
+            progress_mode='LINKED'
+        )
+        GoalService.link_habit(self.user1, goal, habit)
+        goal.refresh_from_db()
+
+        # Pre-goal completions (days -12..-5) MUST NOT inflate goal progress (would be 10/12 = 83%)
+        self.assertEqual(goal.progress, 50)
+        breakdown = GoalService.calculate_linked_progress(goal)
+        hc = breakdown['habit_contributions'][0]
+        self.assertEqual(hc['window_start'], goal_start)
+        self.assertEqual(hc['window_end'], today)
+        self.assertEqual(hc['stats']['completed_count'], 2)
+        self.assertEqual(hc['stats']['evaluated_count'], 4)
+
+        # Future Goal starting after user_today -> prior habit completions contribute 0%
+        future_goal = GoalService.create_goal(
+            self.user1, 'Next Month Target',
+            start_date=today + datetime.timedelta(days=3),
+            deadline=today + datetime.timedelta(days=30),
+            progress_mode='LINKED'
+        )
+        GoalService.link_habit(self.user1, future_goal, habit)
+        future_goal.refresh_from_db()
+        self.assertEqual(future_goal.progress, 0)
+        self.assertEqual(future_goal.status, 'NOT_STARTED')
+
 

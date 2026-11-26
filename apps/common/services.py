@@ -24,7 +24,7 @@ class ActivityLogger:
     PRIVATE_CONTENT_FIELDS = {
         'content', 'body', 'note', 'notes', 'journal_text', 'entry_text',
         'raw_content', 'rich_content', 'transcript', 'vault_data', 'memo',
-        'completion_notes', 'progress_notes', 'skip_reason'
+        'completion_notes', 'progress_notes', 'skip_reason', 'reschedule_reason'
     }
 
     MAX_FIELD_LENGTH = 200

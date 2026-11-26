@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.common.models import RecycleBinItem, ActivityLog
 from apps.common.services import RecycleBinService, search_registry
-from .models import HabitCategory, Habit, HabitScheduleRule, HabitLog
+from .models import HabitCategory, Habit, HabitScheduleRule, HabitLog, HabitRescheduleLog
 from .services import HabitService, get_user_today
 
 User = get_user_model()
@@ -448,4 +448,224 @@ class HabitViewsSearchAndIsolationTests(HabitsBaseTestCase):
         # 8. Delete Category via view
         self.client1.post(f'/habits/categories/{cat.id}/delete/')
         self.assertFalse(HabitCategory.objects.filter(pk=cat.id).exists())
+
+
+class HabitRescheduleAnchorAndSyncRegressionTests(HabitsBaseTestCase):
+    def test_individual_habit_rescheduling_single_obligation_and_history(self):
+        self.user1.settings.timezone = 'UTC'
+        self.user1.settings.save()
+        ref_now = timezone.make_aware(datetime.datetime(2026, 11, 15, 14, 0), ZoneInfo('UTC'))
+
+        # Mon (0), Wed (2), Fri (4) weekly habit starting Mon Nov 2, 2026
+        h = HabitService.create_habit(
+            self.user1, 'Gym Session', frequency='WEEKLY',
+            weekdays=[0, 2, 4], start_date=datetime.date(2026, 11, 2)
+        )
+        # Week 1: Mon Nov 2, Wed Nov 4, Fri Nov 6 completed
+        for d in (datetime.date(2026, 11, 2), datetime.date(2026, 11, 4), datetime.date(2026, 11, 6)):
+            HabitService.complete_habit(self.user1, h, target_date=d, reference_now=ref_now)
+
+        # Week 2: Complete Mon Nov 9, Reschedule Wed Nov 11 -> Thu Nov 12, Complete Thu Nov 12 & Fri Nov 13
+        HabitService.complete_habit(self.user1, h, target_date=datetime.date(2026, 11, 9), reference_now=ref_now)
+        dest_log, rlog = HabitService.reschedule_occurrence(
+            self.user1, h,
+            original_date=datetime.date(2026, 11, 11),
+            new_date=datetime.date(2026, 11, 12),
+            reason='Evening client workshop',
+            reference_now=ref_now,
+        )
+
+        self.assertEqual(dest_log.status, 'PENDING')
+        self.assertEqual(dest_log.rescheduled_from_date, datetime.date(2026, 11, 11))
+        self.assertEqual(rlog.original_date, datetime.date(2026, 11, 11))
+        self.assertEqual(rlog.rescheduled_to_date, datetime.date(2026, 11, 12))
+        self.assertEqual(rlog.reason, 'Evening client workshop')
+        self.assertIsNotNone(rlog.rescheduled_at)
+        self.assertEqual(rlog.original_frequency, 'WEEKLY')
+        self.assertEqual(rlog.original_weekdays, [0, 2, 4])
+        self.assertEqual(rlog.original_schedule_snapshot['frequency'], 'WEEKLY')
+
+        # Original date Nov 11 is vacated (RESCHEDULED -> cannot be completed or skipped)
+        orig_log = HabitLog.objects.get(habit=h, date=datetime.date(2026, 11, 11))
+        self.assertEqual(orig_log.status, 'RESCHEDULED')
+        self.assertEqual(orig_log.rescheduled_to_date, datetime.date(2026, 11, 12))
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 11)))
+        with self.assertRaises(ValidationError):
+            HabitService.complete_habit(self.user1, h, target_date=datetime.date(2026, 11, 11), reference_now=ref_now)
+        with self.assertRaises(ValidationError):
+            HabitService.skip_habit(self.user1, h, target_date=datetime.date(2026, 11, 11), reference_now=ref_now)
+
+        # Target date Nov 12 IS scheduled & can be completed; recurring MWF rule stays intact for next week
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 12)))
+        HabitService.complete_habit(self.user1, h, target_date=datetime.date(2026, 11, 12), reference_now=ref_now)
+        HabitService.complete_habit(self.user1, h, target_date=datetime.date(2026, 11, 13), reference_now=ref_now)
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 18)))   # Next Wed
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 19)))  # Next Thu stays unscheduled
+
+        # Original + Rescheduled count strictly as ONE obligation (6 total, 6 completed -> 100%, streak=6)
+        stats = HabitService.get_habit_analytics(h, self.user1, reference_now=ref_now)
+        self.assertEqual(stats['scheduled_count'], 6)
+        self.assertEqual(stats['evaluated_count'], 6)
+        self.assertEqual(stats['completed_count'], 6)
+        self.assertEqual(stats['missed_count'], 0)
+        self.assertEqual(stats['rescheduled_count'], 1)
+        self.assertEqual(stats['completion_percentage'], 100.0)
+        self.assertEqual(stats['current_streak'], 6)
+        self.assertEqual(stats['longest_streak'], 6)
+
+        # ActivityLogger recorded event cleanly without leaking private reason plaintext
+        act_log = ActivityLog.objects.filter(
+            user=self.user1, module_name='habits', record_id=h.id, action='STATUS_CHANGE'
+        ).order_by('-timestamp').first()
+        self.assertIsNotNone(act_log)
+        self.assertIn('Evening client workshop', HabitRescheduleLog.objects.first().reason)
+        self.assertNotIn('Evening client workshop', str(act_log.changes))
+
+        # Permanent habit deletion preserves HabitRescheduleLog snapshots cleanly
+        habit_id = h.id
+        h.hard_delete()
+        persisted_rlog = HabitRescheduleLog.objects.get(pk=rlog.pk)
+        self.assertIsNone(persisted_rlog.habit)
+        self.assertEqual(persisted_rlog.original_habit_id, habit_id)
+        self.assertEqual(persisted_rlog.habit_title_snapshot, 'Gym Session')
+        self.assertEqual(persisted_rlog.reason, 'Evening client workshop')
+
+    def test_habit_reschedule_validation_chaining_and_view_endpoint(self):
+        today = get_user_today(self.user1)
+        # Pick start on a known Monday (2026-11-02) with future dates allowed by keeping end_date=None
+        start = datetime.date(2026, 11, 2)
+        h = HabitService.create_habit(
+            self.user1, 'Therapy Walk', frequency='WEEKLY',
+            weekdays=[0, 4], start_date=start  # Mon & Fri
+        )
+
+        # Cannot reschedule to same date or existing scheduled date (Fri Nov 6) or before start_date
+        with self.assertRaises(ValidationError):
+            HabitService.reschedule_occurrence(self.user1, h, datetime.date(2026, 11, 2), datetime.date(2026, 11, 2))
+        with self.assertRaises(ValidationError):
+            HabitService.reschedule_occurrence(self.user1, h, datetime.date(2026, 11, 2), datetime.date(2026, 11, 6))
+        with self.assertRaises(ValidationError):
+            HabitService.reschedule_occurrence(self.user1, h, datetime.date(2026, 11, 2), datetime.date(2026, 11, 1))
+
+        # Chain reschedule: Mon Nov 2 -> Tue Nov 3 -> Wed Nov 4
+        HabitService.reschedule_occurrence(self.user1, h, datetime.date(2026, 11, 2), datetime.date(2026, 11, 3), reason='Hop 1')
+        HabitService.reschedule_occurrence(self.user1, h, datetime.date(2026, 11, 3), datetime.date(2026, 11, 4), reason='Hop 2')
+
+        self.assertEqual(HabitRescheduleLog.objects.filter(habit=h).count(), 2)
+        self.assertEqual(HabitRescheduleLog.objects.filter(habit=h, is_active=True).count(), 1)
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 2)))
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 3)))
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 4)))
+
+        # Test HTTP POST view endpoint & cross-user isolation
+        self.assertEqual(
+            self.client2.post(f'/habits/{h.id}/reschedule/', {'date': '2026-11-06', 'new_date': '2026-11-07'}).status_code,
+            404
+        )
+        resp = self.client1.post(f'/habits/{h.id}/reschedule/', {
+            'date': '2026-11-06',
+            'new_date': '2026-11-07',
+            'reason': 'Weekend hike'
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 7)))
+        detail_resp = self.client1.get(f'/habits/{h.id}/?date=2026-11-07')
+        self.assertContains(detail_resp, 'Rescheduling History')
+        self.assertContains(detail_resp, 'Weekend hike')
+
+    def test_custom_interval_effective_date_anchoring_mid_cycle(self):
+        # Habit starts Nov 1 every 2 days: Nov 1, 3, 5, 7, 9, 11...
+        h = HabitService.create_habit(
+            self.user1, 'Interval Cardio', frequency='CUSTOM',
+            schedule_config={'interval_days': 2},
+            start_date=datetime.date(2026, 11, 1)
+        )
+        for d in (1, 3, 5, 7):
+            HabitService.complete_habit(self.user1, h, datetime.date(2026, 11, d))
+
+        # Mid-cycle edit effective Nov 8 (between Nov 7 and Nov 9): change interval 2 -> 3 days
+        HabitService.update_habit(
+            self.user1, h,
+            {'frequency': 'CUSTOM', 'weekdays': [], 'schedule_config': {'interval_days': 3}},
+            effective_date=datetime.date(2026, 11, 8)
+        )
+
+        rules = list(h.schedule_rules.order_by('effective_from'))
+        self.assertEqual(len(rules), 2)
+        r1, r2 = rules[0], rules[1]
+        self.assertEqual((r1.effective_from, r1.effective_to, r1.anchor_date), (datetime.date(2026, 11, 1), datetime.date(2026, 11, 7), datetime.date(2026, 11, 1)))
+        self.assertEqual((r2.effective_from, r2.effective_to, r2.anchor_date), (datetime.date(2026, 11, 8), None, datetime.date(2026, 11, 8)))
+
+        # Historical rule preserved intact (< Nov 8)
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 1)))
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 2)))
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 7)))
+
+        # New rule anchored strictly at Nov 8 every 3 days -> Nov 8, Nov 11, Nov 14 (NOT Nov 9/10)
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 8)))
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 9)))
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 10)))
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 11)))
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 14)))
+
+        # Verify web form edit also properly branches custom interval rules (catching ModelForm in-memory mutation)
+        self.client1.post(f'/habits/{h.id}/edit/', {
+            'title': 'Interval Cardio',
+            'frequency': 'CUSTOM',
+            'interval_days': 4,
+            'start_date': '2026-11-01',
+            'effective_date': '2026-11-15',
+        })
+        r3 = h.schedule_rules.order_by('-effective_from').first()
+        self.assertEqual(r3.effective_from, datetime.date(2026, 11, 15))
+        self.assertEqual(r3.anchor_date, datetime.date(2026, 11, 15))
+        self.assertEqual(r3.custom_pattern.get('interval_days'), 4)
+        self.assertTrue(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 19)))
+        self.assertFalse(HabitService.is_scheduled_on_date(h, datetime.date(2026, 11, 17)))
+
+    def test_multi_day_inactivity_missed_sync_on_view_load_and_idempotency(self):
+        today = get_user_today(self.user1)
+        start_5_ago = today - datetime.timedelta(days=5)
+
+        h_daily = HabitService.create_habit(
+            self.user1, 'Hydration', frequency='DAILY',
+            start_date=start_5_ago
+        )
+        # Single-weekday weekly habit so at least 4 of the past 5 days are strictly unscheduled!
+        target_wd = (today - datetime.timedelta(days=3)).weekday()
+        h_weekly = HabitService.create_habit(
+            self.user1, 'Weekly Audit', frequency='WEEKLY',
+            weekdays=[target_wd], start_date=start_5_ago
+        )
+
+        # Complete day -5, skip day -4 on Daily; leave -3, -2, -1 & today untouched
+        HabitService.complete_habit(self.user1, h_daily, target_date=start_5_ago)
+        HabitService.skip_habit(self.user1, h_daily, target_date=today - datetime.timedelta(days=4), reason='Away')
+
+        # Simulate user returning after inactivity and visiting /habits/
+        resp = self.client1.get('/habits/')
+        self.assertEqual(resp.status_code, 200)
+
+        # Previous elapsed scheduled unfinished days (-3, -2, -1) materialized as MISSED
+        for d_off in (3, 2, 1):
+            d = today - datetime.timedelta(days=d_off)
+            self.assertEqual(HabitLog.objects.get(habit=h_daily, date=d).status, 'MISSED')
+
+        # Completed and skipped preserved unchanged; today NOT prematurely missed
+        self.assertEqual(HabitLog.objects.get(habit=h_daily, date=start_5_ago).status, 'COMPLETED')
+        self.assertEqual(HabitLog.objects.get(habit=h_daily, date=today - datetime.timedelta(days=4)).status, 'SKIPPED')
+        self.assertFalse(HabitLog.objects.filter(habit=h_daily, date=today, status='MISSED').exists())
+        self.assertEqual(HabitService.get_occurrence_status_for_date(h_daily, today), 'PENDING')
+
+        # Weekly habit: only target_wd (day -3) became MISSED; unscheduled days have NO logs!
+        self.assertEqual(HabitLog.objects.get(habit=h_weekly, date=today - datetime.timedelta(days=3)).status, 'MISSED')
+        self.assertEqual(HabitLog.objects.filter(habit=h_weekly).count(), 1)
+
+        # Repeated view/service sync creates zero duplicates
+        before_count = HabitLog.objects.filter(user=self.user1).count()
+        self.client1.get('/habits/')
+        self.client1.get(f'/habits/{h_daily.id}/')
+        HabitService.sync_missed_occurrences(self.user1)
+        self.assertEqual(HabitLog.objects.filter(user=self.user1).count(), before_count)
+
 

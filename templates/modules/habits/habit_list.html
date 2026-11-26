@@ -138,6 +138,9 @@
               {% if card.habit.is_archived %}
               <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Archived</span>
               {% endif %}
+              {% if card.log and card.log.rescheduled_from_date %}
+              <span class="badge" style="background: var(--color-primary-subtle); color: var(--color-primary);">Rescheduled from {{ card.log.rescheduled_from_date|date:"M j" }}</span>
+              {% endif %}
             </div>
 
             {% if card.habit.description %}
@@ -154,7 +157,11 @@
 
           <!-- Actions for Target Date -->
           <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-            {% if not card.is_scheduled %}
+            {% if card.day_status == 'RESCHEDULED' %}
+              <a href="?date={{ card.log.rescheduled_to_date|date:'Y-m-d' }}" class="badge" style="background: var(--color-primary-subtle); color: var(--color-primary); text-decoration: none;">
+                Rescheduled &rarr; {{ card.log.rescheduled_to_date|date:"M j" }}
+              </a>
+            {% elif not card.is_scheduled %}
               <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Unscheduled on {{ target_date|date:"M j" }}</span>
             {% elif card.day_status == 'COMPLETED' %}
               <span class="badge badge-success">Completed</span>
@@ -187,20 +194,32 @@
               </form>
 
               <button type="button" class="btn btn-secondary btn-sm" onclick="toggleElement('skip-box-{{ card.habit.id }}')">Skip</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleElement('resched-box-{{ card.habit.id }}')">Reschedule</button>
             {% endif %}
 
             <a href="{% url 'habits:detail' card.habit.id %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Details</a>
           </div>
         </div>
 
-        {% if card.is_scheduled and card.day_status != 'COMPLETED' and card.day_status != 'SKIPPED' %}
+        {% if card.is_scheduled and card.day_status != 'COMPLETED' and card.day_status != 'SKIPPED' and card.day_status != 'RESCHEDULED' %}
         <div id="skip-box-{{ card.habit.id }}" style="display: none; margin-top: 0.75rem; padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
           <form method="POST" action="{% url 'habits:skip' card.habit.id %}" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0;">
             {% csrf_token %}
             <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
-            <input type="text" name="reason" class="form-input" placeholder="Optional skip reason (e.g. rest day, travel)..." style="flex: 1; min-width: 200px;">
+            <input type="text" name="reason" class="form-input" placeholder="Optional skip reason (e.g. rest day, travel)..." style="flex: 1; min-width: min(100%, 200px);">
             <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-warning); border-color: var(--color-warning);">Confirm Skip</button>
+          </form>
+        </div>
+
+        <div id="resched-box-{{ card.habit.id }}" style="display: none; margin-top: 0.75rem; padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+          <form method="POST" action="{% url 'habits:reschedule' card.habit.id %}" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <input type="date" name="new_date" class="form-input" required style="width: auto;">
+            <input type="text" name="reason" class="form-input" placeholder="Optional reschedule reason..." style="flex: 1; min-width: min(100%, 180px);">
+            <button type="submit" class="btn btn-primary btn-sm">Confirm Reschedule</button>
           </form>
         </div>
         {% endif %}

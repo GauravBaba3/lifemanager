@@ -796,9 +796,10 @@ class GoalService:
         end_bound = min(user_today, goal.deadline) if goal.deadline else user_today
         for h_link in habit_links:
             h = h_link.habit
+            h_start = max(h.start_date, goal.start_date)
             h_end = min(end_bound, h.end_date) if h.end_date else end_bound
             stats = HabitService.get_habit_analytics(
-                h, user, start_date=h.start_date, end_date=h_end
+                h, user, start_date=h_start, end_date=h_end
             )
             contrib = stats['completion_percentage']
             contributions.append(float(contrib))
@@ -806,6 +807,8 @@ class GoalService:
                 'habit': h,
                 'contribution': contrib,
                 'stats': stats,
+                'window_start': h_start,
+                'window_end': h_end,
             })
 
         count = len(contributions)

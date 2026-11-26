@@ -203,15 +203,15 @@
         <button type="submit" class="btn btn-primary btn-sm">Link Habit</button>
       </form>
 
-      {% if habit_links %}
+      {% if linked_breakdown.habit_contributions %}
       <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-        {% for link in habit_links %}
+        {% for hc in linked_breakdown.habit_contributions %}
         <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.625rem 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
           <div>
-            <a href="{% url 'habits:detail' link.habit.id %}" style="font-weight: 600; font-size: 0.875rem; color: var(--text-main); text-decoration: none;">{{ link.habit.title }}</a>
-            <div class="text-xs text-muted">{{ link.habit.get_frequency_display }} &bull; {{ link.habit.weekday_labels|join:", " }}</div>
+            <a href="{% url 'habits:detail' hc.habit.id %}" style="font-weight: 600; font-size: 0.875rem; color: var(--text-main); text-decoration: none;">{{ hc.habit.title }}</a>
+            <div class="text-xs text-muted">{{ hc.habit.get_frequency_display }} &bull; {{ hc.contribution }}% ({{ hc.window_start|date:"M d" }} &ndash; {{ hc.window_end|date:"M d, Y" }})</div>
           </div>
-          <form method="POST" action="{% url 'goals:unlink_habit' goal.id link.habit.id %}" style="margin: 0;">
+          <form method="POST" action="{% url 'goals:unlink_habit' goal.id hc.habit.id %}" style="margin: 0;">
             {% csrf_token %}
             <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-danger);">Unlink</button>
           </form>

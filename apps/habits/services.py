@@ -14,6 +14,7 @@ from .models import (
     Habit,
     HabitScheduleRule,
     HabitLog,
+    HabitRescheduleLog,
 )
 
 logger = logging.getLogger(__name__)
@@ -187,11 +188,10 @@ class HabitService:
         ).order_by('-effective_from', '-created_at').first()
 
     @classmethod
-    def is_scheduled_on_date(cls, habit, target_date, rules_list=None):
+    def _is_rule_scheduled_on_date(cls, habit, target_date, rules_list=None):
         """
-        Determines whether a habit is expected on target_date using the versioned
-        HabitScheduleRule active on that date (preserving past schedules cleanly).
-        Never counts dates before start_date or after end_date.
+        Determines whether target_date matches the habit's recurring schedule rules
+        only (ignoring one-time occurrence reschedules), bounded by start_date/end_date.
         """
         if not habit or habit.start_date is None:
             return False
@@ -224,6 +224,36 @@ class HabitService:
                 return True
             return target_date.weekday() in (habit.weekdays or [])
         return False
+
+    @classmethod
+    def is_scheduled_on_date(cls, habit, target_date, rules_list=None, log=None, rescheduled_in_dates=None):
+        """
+        Determines whether a habit has an active scheduled obligation on target_date.
+        Accounts for both versioned recurring HabitScheduleRules and one-time occurrence
+        reschedules (vacating original_date and activating rescheduled_to_date).
+        """
+        if not habit or habit.start_date is None:
+            return False
+        if target_date < habit.start_date:
+            return False
+        if habit.end_date and target_date > habit.end_date:
+            return False
+
+        day_log = log if log is not None else HabitLog.objects.filter(habit=habit, date=target_date).first()
+        if day_log is not None and day_log.status == 'RESCHEDULED':
+            return False
+
+        if rescheduled_in_dates is not None:
+            if target_date in rescheduled_in_dates:
+                return True
+        elif HabitRescheduleLog.objects.filter(
+            habit=habit,
+            rescheduled_to_date=target_date,
+            is_active=True
+        ).exists():
+            return True
+
+        return cls._is_rule_scheduled_on_date(habit, target_date, rules_list=rules_list)
 
     @classmethod
     def get_schedule_snapshot_for_date(cls, habit, target_date):
@@ -289,6 +319,7 @@ class HabitService:
             custom_pattern=habit.schedule_config or {},
             effective_from=habit.start_date,
             effective_to=None,
+            anchor_date=habit.start_date,
         )
 
         ActivityLogger.log(
@@ -319,15 +350,16 @@ class HabitService:
         if habit.user_id != user.pk:
             raise PermissionError(_("Cannot modify habits belonging to another account."))
 
-        old_title = habit.title
-        old_desc = habit.description or ""
-        old_cat_id = habit.category_id
-        old_cat_name = habit.effective_category_name
-        old_freq = habit.frequency
-        old_weekdays = list(habit.weekdays or [])
-        old_config = dict(habit.schedule_config or {})
-        old_start = habit.start_date
-        old_end = habit.end_date
+        db_habit = Habit.all_objects.select_related('category').get(pk=habit.pk)
+        old_title = db_habit.title
+        old_desc = db_habit.description or ""
+        old_cat_id = db_habit.category_id
+        old_cat_name = db_habit.effective_category_name
+        old_freq = db_habit.frequency
+        old_weekdays = list(db_habit.weekdays or [])
+        old_config = dict(db_habit.schedule_config or {})
+        old_start = db_habit.start_date
+        old_end = db_habit.end_date
 
         for field, val in new_data.items():
             if hasattr(habit, field) and field not in ('user', 'is_deleted', 'deleted_at'):
@@ -370,6 +402,7 @@ class HabitService:
                 custom_pattern=habit.schedule_config or {},
                 effective_from=applied_eff_date,
                 effective_to=None,
+                anchor_date=applied_eff_date,
             )
 
         changes = {}
@@ -402,6 +435,7 @@ class HabitService:
             }
         if applied_eff_date:
             changes['effective_date'] = applied_eff_date.isoformat()
+            changes['anchor_date'] = applied_eff_date.isoformat()
 
         ActivityLogger.log(
             user=user,
@@ -497,7 +531,15 @@ class HabitService:
             raise ValidationError(_("Cannot record completion for a deleted habit."))
 
         eff_date = target_date or get_user_today(user, reference_now=reference_now)
-        if not cls.is_scheduled_on_date(habit, eff_date):
+        existing = HabitLog.objects.filter(habit=habit, date=eff_date).first()
+        if existing and existing.status == 'RESCHEDULED':
+            raise ValidationError(
+                _("Occurrence on %(date)s was rescheduled to %(new_date)s.") % {
+                    'date': eff_date.isoformat(),
+                    'new_date': existing.rescheduled_to_date.isoformat() if existing.rescheduled_to_date else _('another date'),
+                }
+            )
+        if not cls.is_scheduled_on_date(habit, eff_date, log=existing):
             raise ValidationError(
                 _("Habit '%(title)s' is not scheduled on %(date)s.") % {
                     'title': habit.title,
@@ -505,7 +547,6 @@ class HabitService:
                 }
             )
 
-        existing = HabitLog.objects.filter(habit=habit, date=eff_date).first()
         if existing and existing.status == 'COMPLETED':
             raise ValidationError(
                 _("Habit '%(title)s' is already marked completed for %(date)s.") % {
@@ -608,7 +649,15 @@ class HabitService:
             raise ValidationError(_("Cannot skip a deleted habit."))
 
         eff_date = target_date or get_user_today(user, reference_now=reference_now)
-        if not cls.is_scheduled_on_date(habit, eff_date):
+        existing = HabitLog.objects.filter(habit=habit, date=eff_date).first()
+        if existing and existing.status == 'RESCHEDULED':
+            raise ValidationError(
+                _("Occurrence on %(date)s was rescheduled to %(new_date)s.") % {
+                    'date': eff_date.isoformat(),
+                    'new_date': existing.rescheduled_to_date.isoformat() if existing.rescheduled_to_date else _('another date'),
+                }
+            )
+        if not cls.is_scheduled_on_date(habit, eff_date, log=existing):
             raise ValidationError(
                 _("Habit '%(title)s' is not scheduled on %(date)s.") % {
                     'title': habit.title,
@@ -616,7 +665,6 @@ class HabitService:
                 }
             )
 
-        existing = HabitLog.objects.filter(habit=habit, date=eff_date).first()
         old_status = existing.status if existing else 'PENDING'
         snap = cls.get_schedule_snapshot_for_date(habit, eff_date)
         now_ts = reference_now or timezone.now()
@@ -697,6 +745,150 @@ class HabitService:
             }
         )
         return log
+
+    @classmethod
+    @transaction.atomic
+    def reschedule_occurrence(cls, user, habit, original_date, new_date, reason="", reference_now=None):
+        """
+        Reschedules an individual scheduled habit occurrence from original_date to new_date
+        without altering the underlying HabitScheduleRule or future recurring occurrences.
+        Vacates original_date (status='RESCHEDULED') and activates new_date ('PENDING') so
+        analytics and streaks treat both dates strictly as ONE obligation total.
+        """
+        if habit.user_id != user.pk:
+            raise PermissionError(_("Cannot modify habits belonging to another account."))
+        if habit.is_deleted:
+            raise ValidationError(_("Cannot reschedule occurrences of a deleted habit."))
+        if new_date == original_date:
+            raise ValidationError({'new_date': _("New rescheduled date must differ from the original scheduled date.")})
+        if new_date < habit.start_date:
+            raise ValidationError({'new_date': _("Cannot reschedule an occurrence before the habit's start date.")})
+        if habit.end_date and new_date > habit.end_date:
+            raise ValidationError({'new_date': _("Cannot reschedule an occurrence after the habit's end date.")})
+
+        orig_log = HabitLog.objects.filter(habit=habit, date=original_date).first()
+        if orig_log and orig_log.status == 'COMPLETED':
+            raise ValidationError(_("Cannot reschedule a completed occurrence. Undo completion first."))
+        if orig_log and orig_log.status == 'SKIPPED':
+            raise ValidationError(_("Cannot reschedule a skipped occurrence. Restore from skip first."))
+        if orig_log and orig_log.status == 'RESCHEDULED':
+            raise ValidationError(
+                _("Occurrence on %(date)s has already been rescheduled to %(dest)s.") % {
+                    'date': original_date.isoformat(),
+                    'dest': orig_log.rescheduled_to_date.isoformat() if orig_log.rescheduled_to_date else _('another date'),
+                }
+            )
+        if not cls.is_scheduled_on_date(habit, original_date, log=orig_log):
+            raise ValidationError(
+                _("Habit '%(title)s' is not scheduled on %(date)s.") % {
+                    'title': habit.title,
+                    'date': original_date.isoformat(),
+                }
+            )
+
+        dest_log = HabitLog.objects.filter(habit=habit, date=new_date).first()
+        if cls.is_scheduled_on_date(habit, new_date, log=dest_log) or (dest_log and dest_log.status != 'PENDING'):
+            raise ValidationError({
+                'new_date': _("%(date)s already has an active scheduled or recorded occurrence for this habit.") % {
+                    'date': new_date.isoformat()
+                }
+            })
+
+        old_status = orig_log.status if orig_log else 'PENDING'
+        prior_inbound = HabitRescheduleLog.objects.filter(
+            habit=habit,
+            rescheduled_to_date=original_date,
+            is_active=True
+        ).first()
+        if prior_inbound:
+            snap = prior_inbound.original_schedule_snapshot or cls.get_schedule_snapshot_for_date(habit, original_date)
+            prior_inbound.is_active = False
+            prior_inbound.save(update_fields=['is_active', 'updated_at'])
+        else:
+            snap = cls.get_schedule_snapshot_for_date(habit, original_date)
+
+        now_ts = reference_now or timezone.now()
+        clean_reason = reason.strip()
+
+        vacated_log, _c1 = HabitLog.objects.update_or_create(
+            habit=habit,
+            date=original_date,
+            defaults={
+                'user': user,
+                'original_habit_id': habit.pk,
+                'status': 'RESCHEDULED',
+                'rescheduled_to_date': new_date,
+                'rescheduled_at': now_ts,
+                'reschedule_reason': clean_reason,
+                'completed_at': None,
+                'completion_notes': '',
+                'skipped_at': None,
+                'skip_reason': '',
+                'missed_marked_at': None,
+                'habit_title_snapshot': habit.title,
+                'category_name_snapshot': habit.effective_category_name or "",
+                'frequency_snapshot': snap.get('frequency', habit.frequency),
+                'weekdays_snapshot': list(snap.get('weekdays') or []),
+                'schedule_snapshot': snap,
+            }
+        )
+
+        target_log, _c2 = HabitLog.objects.update_or_create(
+            habit=habit,
+            date=new_date,
+            defaults={
+                'user': user,
+                'original_habit_id': habit.pk,
+                'status': 'PENDING',
+                'rescheduled_from_date': original_date,
+                'rescheduled_to_date': None,
+                'rescheduled_at': now_ts,
+                'reschedule_reason': clean_reason,
+                'completed_at': None,
+                'completion_notes': '',
+                'skipped_at': None,
+                'skip_reason': '',
+                'missed_marked_at': None,
+                'habit_title_snapshot': habit.title,
+                'category_name_snapshot': habit.effective_category_name or "",
+                'frequency_snapshot': snap.get('frequency', habit.frequency),
+                'weekdays_snapshot': list(snap.get('weekdays') or []),
+                'schedule_snapshot': snap,
+            }
+        )
+
+        reschedule_log = HabitRescheduleLog.objects.create(
+            user=user,
+            habit=habit,
+            habit_log=vacated_log,
+            original_habit_id=habit.pk,
+            habit_title_snapshot=habit.title,
+            original_date=original_date,
+            rescheduled_to_date=new_date,
+            reason=clean_reason,
+            rescheduled_at=now_ts,
+            original_frequency=snap.get('frequency', habit.frequency),
+            original_weekdays=list(snap.get('weekdays') or []),
+            original_schedule_snapshot=snap,
+            is_active=True,
+        )
+
+        ActivityLogger.log(
+            user=user,
+            action='STATUS_CHANGE',
+            module_name='habits',
+            record_id=habit.id,
+            record_title=habit.title,
+            changes={
+                'reschedule_log_id': str(reschedule_log.id),
+                'original_date': original_date.isoformat(),
+                'new_date': new_date.isoformat(),
+                'status': {'old': old_status, 'new': 'RESCHEDULED'},
+                'rescheduled_at': now_ts.isoformat(),
+                'has_reason': bool(clean_reason),
+            }
+        )
+        return target_log, reschedule_log
 
     @classmethod
     @transaction.atomic
@@ -785,18 +977,17 @@ class HabitService:
                     date__lte=win_end
                 )
             }
+            rescheduled_in_dates = cls._active_reschedule_dates_in_window(h, win_start, win_end)
 
             curr = win_start
             while curr <= win_end:
-                if cls.is_scheduled_on_date(h, curr, rules_list=rules):
-                    existing = existing_logs.get(curr)
+                existing = existing_logs.get(curr)
+                if existing and existing.status == 'RESCHEDULED':
+                    curr += timedelta(days=1)
+                    continue
+                if cls.is_scheduled_on_date(h, curr, rules_list=rules, log=existing, rescheduled_in_dates=rescheduled_in_dates):
                     if existing is None or existing.status == 'PENDING':
-                        snap = cls._rule_for_date_from_list(h, curr, rules)
-                        snap_dict = {
-                            'frequency': snap.frequency if snap else h.frequency,
-                            'weekdays': list(snap.weekdays if snap else (h.weekdays or [])),
-                            'schedule_config': snap.custom_pattern if snap else (h.schedule_config or {}),
-                        }
+                        snap = cls.get_schedule_snapshot_for_date(h, curr)
                         if existing is None:
                             log = HabitLog.objects.create(
                                 user=user,
@@ -807,9 +998,9 @@ class HabitService:
                                 missed_marked_at=now_ts,
                                 habit_title_snapshot=h.title,
                                 category_name_snapshot=h.effective_category_name or "",
-                                frequency_snapshot=snap_dict['frequency'],
-                                weekdays_snapshot=snap_dict['weekdays'],
-                                schedule_snapshot=snap_dict,
+                                frequency_snapshot=snap['frequency'],
+                                weekdays_snapshot=snap['weekdays'],
+                                schedule_snapshot=snap,
                             )
                         else:
                             existing.status = 'MISSED'
@@ -825,13 +1016,28 @@ class HabitService:
     # 5. STREAKS & ANALYTICS ENGINE
     # =========================================================================
 
+    @staticmethod
+    def _active_reschedule_dates_in_window(habit, win_start, win_end):
+        if win_start > win_end:
+            return set()
+        return set(
+            HabitRescheduleLog.objects.filter(
+                habit=habit,
+                is_active=True,
+                rescheduled_to_date__gte=win_start,
+                rescheduled_to_date__lte=win_end,
+            ).values_list('rescheduled_to_date', flat=True)
+        )
+
     @classmethod
-    def get_occurrence_status_for_date(cls, habit, target_date, log=None, user_today=None, rules_list=None):
+    def get_occurrence_status_for_date(cls, habit, target_date, log=None, user_today=None, rules_list=None, rescheduled_in_dates=None):
         """
         Returns the effective status for a habit on target_date:
-        None (if unscheduled), 'COMPLETED', 'SKIPPED', 'MISSED', or 'PENDING'.
+        'RESCHEDULED' (vacated), None (if unscheduled), 'COMPLETED', 'SKIPPED', 'MISSED', or 'PENDING'.
         """
-        if not cls.is_scheduled_on_date(habit, target_date, rules_list=rules_list):
+        if log is not None and log.status == 'RESCHEDULED':
+            return 'RESCHEDULED'
+        if not cls.is_scheduled_on_date(habit, target_date, rules_list=rules_list, log=log, rescheduled_in_dates=rescheduled_in_dates):
             return None
         today = user_today or get_user_today(habit.user)
         if log is not None:
@@ -850,6 +1056,8 @@ class HabitService:
         Streak Policy:
         - Scheduled & COMPLETED: +1 to running streak.
         - Scheduled & SKIPPED: Streak preserved/frozen (neither increments +1 nor breaks to 0).
+        - Rescheduled away (status='RESCHEDULED'): Vacated obligation ignored cleanly.
+        - Rescheduled target date: Evaluated identically to a normal scheduled obligation.
         - Scheduled & MISSED (past date < user_today without completion or skip): resets to 0.
         - Scheduled & PENDING on today (or future): preserves current streak (day still active).
         - Unscheduled days (e.g. Tue/Thu for a Mon/Wed/Fri habit): ignored completely.
@@ -867,16 +1075,20 @@ class HabitService:
                 date__lte=end_bound
             )
         }
+        rescheduled_in_dates = cls._active_reschedule_dates_in_window(habit, habit.start_date, end_bound)
 
         running_streak = 0
         longest_streak = 0
 
         curr = habit.start_date
         while curr <= end_bound:
-            if cls.is_scheduled_on_date(habit, curr, rules_list=rules):
-                log = logs_by_date.get(curr)
+            log = logs_by_date.get(curr)
+            if log and log.status == 'RESCHEDULED':
+                curr += timedelta(days=1)
+                continue
+            if cls.is_scheduled_on_date(habit, curr, rules_list=rules, log=log, rescheduled_in_dates=rescheduled_in_dates):
                 eff_status = cls.get_occurrence_status_for_date(
-                    habit, curr, log=log, user_today=user_today, rules_list=rules
+                    habit, curr, log=log, user_today=user_today, rules_list=rules, rescheduled_in_dates=rescheduled_in_dates
                 )
                 if eff_status == 'COMPLETED':
                     running_streak += 1
@@ -904,7 +1116,8 @@ class HabitService:
         Formulas:
         - evaluated_count = completed_count + skipped_count + missed_count
         - completion_percentage = round((completed_count / evaluated_count) * 100, 1) if evaluated_count > 0 else 0.0
-          (Skipped occurrences stay in denominator as non-completed scheduled occurrences; never counted as completed).
+          (Skipped occurrences stay in denominator as non-completed scheduled occurrences; never counted as completed.
+           Vacated rescheduled occurrences are excluded so original + rescheduled date count strictly once).
         """
         user_today = get_user_today(user, reference_now=reference_now)
         win_start = max(start_date or habit.start_date, habit.start_date)
@@ -919,22 +1132,31 @@ class HabitService:
                 date__lte=win_end
             )
         } if win_start <= win_end else {}
+        rescheduled_in_dates = cls._active_reschedule_dates_in_window(habit, win_start, win_end)
 
         completed = 0
         skipped = 0
         missed = 0
         pending = 0
+        rescheduled_count = 0
         scheduled_total = 0
         daily_timeline = []
 
         if win_start <= win_end:
             curr = win_start
             while curr <= win_end:
-                if cls.is_scheduled_on_date(habit, curr, rules_list=rules):
+                log = logs_by_date.get(curr)
+                if log and log.status == 'RESCHEDULED':
+                    rescheduled_count += 1
+                    daily_timeline.append({
+                        'date': curr,
+                        'status': 'RESCHEDULED',
+                        'log': log,
+                    })
+                elif cls.is_scheduled_on_date(habit, curr, rules_list=rules, log=log, rescheduled_in_dates=rescheduled_in_dates):
                     scheduled_total += 1
-                    log = logs_by_date.get(curr)
                     eff_status = cls.get_occurrence_status_for_date(
-                        habit, curr, log=log, user_today=user_today, rules_list=rules
+                        habit, curr, log=log, user_today=user_today, rules_list=rules, rescheduled_in_dates=rescheduled_in_dates
                     )
                     if eff_status == 'COMPLETED':
                         completed += 1
@@ -967,6 +1189,7 @@ class HabitService:
             'skipped_count': skipped,
             'missed_count': missed,
             'pending_count': pending,
+            'rescheduled_count': rescheduled_count,
             'completion_percentage': completion_pct,
             'habit_consistency': completion_pct,
             'skip_rate': skip_rate,
@@ -1078,8 +1301,8 @@ class HabitService:
                 'longest_streak': streak_info['longest_streak'],
             })
 
-            if cls.is_scheduled_on_date(h, user_today, rules_list=rules):
-                log = today_logs.get(h.pk)
+            log = today_logs.get(h.pk)
+            if cls.is_scheduled_on_date(h, user_today, rules_list=rules, log=log):
                 status = cls.get_occurrence_status_for_date(h, user_today, log=log, user_today=user_today, rules_list=rules)
                 entry = {
                     'habit': h,

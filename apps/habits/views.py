@@ -32,6 +32,8 @@ def habit_list_view(request):
     Never marks active today as missed prematurely.
     """
     user = request.user
+    # Synchronize elapsed past scheduled days strictly before user_today idempotently on view load
+    HabitService.sync_missed_occurrences(user)
     user_today = get_user_today(user)
     target_date = _parse_date(request.GET.get('date'), user_today)
 
@@ -80,10 +82,10 @@ def habit_list_view(request):
     habit_cards = []
     for h in habits:
         rules = list(h.schedule_rules.all())
-        is_scheduled = HabitService.is_scheduled_on_date(h, target_date, rules_list=rules)
+        log = logs_on_date.get(h.pk)
+        is_scheduled = HabitService.is_scheduled_on_date(h, target_date, rules_list=rules, log=log)
         if state_filter == 'scheduled_date' and not is_scheduled:
             continue
-        log = logs_on_date.get(h.pk)
         day_status = HabitService.get_occurrence_status_for_date(
             h, target_date, log=log, user_today=user_today, rules_list=rules
         )
@@ -133,6 +135,8 @@ def habit_detail_view(request, pk):
     historical execution logs, and related goals.
     """
     habit = get_object_or_404(Habit, pk=pk, user=request.user, is_deleted=False)
+    # Synchronize elapsed past misses for this habit on view load (never marks active today missed)
+    HabitService.sync_missed_occurrences(request.user, habit=habit)
     user_today = get_user_today(request.user)
     target_date = _parse_date(request.GET.get('date'), user_today)
 
@@ -141,9 +145,10 @@ def habit_detail_view(request, pk):
     monthly = HabitService.get_monthly_summary(habit, request.user)
     schedule_rules = list(habit.schedule_rules.all().order_by('-effective_from', '-created_at'))
     logs = list(habit.logs.all().order_by('-date')[:60])
+    reschedule_logs = list(habit.reschedule_logs.all().order_by('-rescheduled_at')[:30])
 
     day_log = HabitLog.objects.filter(habit=habit, date=target_date, user=request.user).first()
-    is_scheduled_target = HabitService.is_scheduled_on_date(habit, target_date)
+    is_scheduled_target = HabitService.is_scheduled_on_date(habit, target_date, log=day_log)
     day_status = HabitService.get_occurrence_status_for_date(
         habit, target_date, log=day_log, user_today=user_today
     )
@@ -169,6 +174,7 @@ def habit_detail_view(request, pk):
         'monthly': monthly,
         'schedule_rules': schedule_rules,
         'logs': logs,
+        'reschedule_logs': reschedule_logs,
         'related_goals': related_goals,
     }
     return render(request, 'modules/habits/habit_detail.html', context)
@@ -401,6 +407,44 @@ def habit_restore_skip_view(request, pk):
     except ValidationError as exc:
         for msg in exc.messages:
             messages.error(request, msg)
+
+    next_url = request.POST.get('next')
+    if next_url:
+        return redirect(next_url)
+    return redirect('habits:detail', pk=habit.pk)
+
+
+@login_required
+@require_POST
+def habit_reschedule_view(request, pk):
+    habit = get_object_or_404(Habit, pk=pk, user=request.user, is_deleted=False)
+    user_today = get_user_today(request.user)
+    original_date = _parse_date(request.POST.get('date'), user_today)
+    new_date = _parse_date(request.POST.get('new_date'), None)
+    reason = request.POST.get('reason', '')
+
+    if new_date is None:
+        messages.error(request, _("Please select a valid target date for rescheduling."))
+    else:
+        try:
+            HabitService.reschedule_occurrence(
+                request.user,
+                habit,
+                original_date=original_date,
+                new_date=new_date,
+                reason=reason
+            )
+            messages.success(
+                request,
+                _("Rescheduled '%(title)s' from %(orig)s to %(dest)s.") % {
+                    'title': habit.title,
+                    'orig': original_date.isoformat(),
+                    'dest': new_date.isoformat(),
+                }
+            )
+        except ValidationError as exc:
+            for msg in exc.messages:
+                messages.error(request, msg)
 
     next_url = request.POST.get('next')
     if next_url:

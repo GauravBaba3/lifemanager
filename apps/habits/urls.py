@@ -24,4 +24,5 @@ urlpatterns = [
     path('<uuid:pk>/undo-complete/', views.habit_undo_complete_view, name='undo_complete'),
     path('<uuid:pk>/skip/', views.habit_skip_view, name='skip'),
     path('<uuid:pk>/restore-skip/', views.habit_restore_skip_view, name='restore_skip'),
+    path('<uuid:pk>/reschedule/', views.habit_reschedule_view, name='reschedule'),
 ]

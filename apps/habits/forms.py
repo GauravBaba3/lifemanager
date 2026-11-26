@@ -117,18 +117,18 @@ class HabitForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        freq = cleaned.get('frequency')
         interval = cleaned.get('interval_days')
         schedule_config = dict(self.instance.schedule_config or {}) if self.instance else {}
-        if interval:
+        if freq == 'CUSTOM' and interval:
             schedule_config['interval_days'] = interval
         else:
             schedule_config.pop('interval_days', None)
         cleaned['schedule_config'] = schedule_config
         self.instance.schedule_config = schedule_config
 
-        freq = cleaned.get('frequency')
         weekdays = cleaned.get('weekdays') or []
-        if freq in ('WEEKLY', 'CUSTOM') and not weekdays and not interval:
+        if freq in ('WEEKLY', 'CUSTOM') and not weekdays and not (freq == 'CUSTOM' and interval):
             self.add_error(
                 'weekdays',
                 _("Select at least one weekday (or provide custom interval days) for this schedule.")
