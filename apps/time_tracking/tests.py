@@ -177,6 +177,41 @@ class TimerLifecycleAndConcurrencyTests(TestCase, TimeTrackingBaseMixin):
         self.assertEqual(entry2.paused_duration_seconds, 600)   # 5m + 5m paused
         self.assertEqual(entry2.duration_seconds, 1200)
 
+    def test_stop_while_paused_includes_final_open_pause_interval(self):
+        """
+        Regression check: stopping a PAUSED timer closes the final open PAUSED interval,
+        includes it in paused_duration_seconds, and leaves active duration completely unchanged.
+        """
+        t0 = datetime(2026, 11, 26, 7, 0, tzinfo=UTC)
+        t_pause1 = t0 + timedelta(minutes=15)   # +15m (900s) active
+        t_resume = t0 + timedelta(minutes=25)   # +10m (600s) paused
+        t_pause2 = t0 + timedelta(minutes=45)   # +20m (1200s) active -> total 2100s active
+        t_stop = t0 + timedelta(minutes=65)     # +20m (1200s) final open pause -> total 1800s paused
+
+        s = TimeTrackingService.start_timer(self.user, task=self.task, reference_now=t0)
+        s = TimeTrackingService.pause_timer(self.user, s, reference_now=t_pause1)
+        s = TimeTrackingService.resume_timer(self.user, s, reference_now=t_resume)
+        s = TimeTrackingService.pause_timer(self.user, s, reference_now=t_pause2)
+
+        # Mid-pause check: active elapsed duration must stay frozen at 2100s
+        self.assertEqual(
+            TimeTrackingService.calculate_elapsed_seconds(s, reference_now=t_pause2 + timedelta(minutes=12)),
+            2100,
+        )
+
+        s, entry = TimeTrackingService.stop_timer(self.user, s, reference_now=t_stop)
+        self.assertEqual(s.status, 'STOPPED')
+        self.assertEqual(s.accumulated_seconds, 2100)
+        self.assertEqual(s.total_paused_seconds, 1800)
+        self.assertEqual(entry.active_duration_seconds, 2100)
+        self.assertEqual(entry.paused_duration_seconds, 1800)
+        self.assertEqual(entry.duration_seconds, 2100)
+
+        paused_intervals = list(s.intervals.filter(interval_type='PAUSED').order_by('started_at'))
+        self.assertEqual(len(paused_intervals), 2)
+        self.assertEqual(paused_intervals[1].ended_at, t_stop)
+        self.assertEqual(paused_intervals[1].duration_seconds, 1200)
+
     def test_reset_running_and_paused_timer_discards_without_creating_entry(self):
         t0 = datetime(2026, 11, 26, 5, 0, tzinfo=UTC)
         s1 = TimeTrackingService.start_timer(self.user, task=self.task, reference_now=t0)
