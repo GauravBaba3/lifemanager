@@ -1,0 +1,260 @@
+{% extends 'base.html' %}
+
+{% block title %}Activity Timer Workspace - LifeManager{% endblock %}
+{% block breadcrumb %}Time Tracking / Activity Timer{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1080px;">
+  <!-- Header -->
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Activity & Task Timer</h1>
+      <p class="text-sm text-muted">Server-persisted stopwatch synchronized via UTC timestamps across reloads, tabs, and sleep.</p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'time_tracking:manual_create' %}" class="btn btn-secondary btn-sm">+ Log Manual Time</a>
+      <a href="{% url 'time_tracking:history' %}" class="btn btn-secondary btn-sm">Time History</a>
+      <a href="{% url 'time_tracking:analytics' %}" class="btn btn-secondary btn-sm">Analytics</a>
+    </div>
+  </div>
+
+  <!-- Hero Active / Paused Timer Card -->
+  {% if primary_timer %}
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem; border-left: 4px solid {% if primary_timer.status == 'RUNNING' %}var(--success, #16a34a){% else %}var(--warning, #d97706){% endif %};">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1.25rem; flex-wrap: wrap;">
+      <div style="flex: 1; min-width: 240px;">
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+          {% if primary_timer.status == 'RUNNING' %}
+            <span class="badge badge-success">RUNNING</span>
+          {% else %}
+            <span class="badge badge-warning">PAUSED</span>
+          {% endif %}
+          <span class="badge badge-primary">{{ primary_timer.get_target_type_display }}</span>
+          {% if primary_timer.category_name_snapshot %}
+            <span class="badge" style="background: {{ primary_timer.category_color_snapshot|default:'#64748b' }}20; color: {{ primary_timer.category_color_snapshot|default:'#64748b' }};">
+              {{ primary_timer.category_name_snapshot }}
+            </span>
+          {% endif %}
+          {% if primary_timer.threshold_minutes %}
+            <span class="text-xs text-muted">Alert @ {{ primary_timer.threshold_minutes }}m</span>
+          {% endif %}
+        </div>
+
+        <h2 style="font-size: 1.375rem; margin-bottom: 0.25rem; word-break: break-word;">
+          {{ primary_timer.target_title_snapshot }}
+        </h2>
+        <div class="text-xs text-muted" style="margin-bottom: 0.75rem;">
+          Started {{ primary_timer.started_at|date:"M j, Y H:i" }}
+          {% if primary_timer.total_paused_seconds > 0 %}
+            · Paused total: {{ primary_timer.total_paused_seconds }}s
+          {% endif %}
+          {% if primary_timer.planned_duration_minutes_snapshot %}
+            · Planned: {{ primary_timer.planned_duration_minutes_snapshot }}m
+          {% endif %}
+        </div>
+
+        <div data-timer-clock="workspace" style="font-size: clamp(2.1rem, 6vw, 3rem); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; line-height: 1.1; margin: 0.5rem 0 1rem;">
+          --:--:--
+        </div>
+
+        <!-- Controls -->
+        <div style="display: flex; gap: 0.625rem; flex-wrap: wrap; align-items: center;">
+          {% if primary_timer.status == 'RUNNING' %}
+          <form method="post" action="{% url 'time_tracking:timer_pause' primary_timer.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary">Pause</button>
+          </form>
+          {% else %}
+          <form method="post" action="{% url 'time_tracking:timer_resume' primary_timer.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary">Resume</button>
+          </form>
+          {% endif %}
+
+          <form method="post" action="{% url 'time_tracking:timer_stop' primary_timer.pk %}" style="margin: 0; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            {% csrf_token %}
+            <input type="text" name="notes" value="{{ primary_timer.notes }}" placeholder="Optional completion note..." class="form-input" style="max-width: 240px; height: 38px;">
+            <button type="submit" class="btn btn-primary" style="background: var(--success, #16a34a); border-color: var(--success, #16a34a);">Stop & Save Entry</button>
+          </form>
+
+          <form method="post" action="{% url 'time_tracking:timer_reset' primary_timer.pk %}" onsubmit="return confirm('Reset and discard uncommitted timer elapsed time without saving a time entry?');" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">Reset / Discard</button>
+          </form>
+        </div>
+
+        {% if user_browser_notifications_enabled and primary_timer.threshold_minutes %}
+        <div id="notification-permission-bar" style="margin-top: 0.875rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+          <button type="button" id="request-notif-btn" class="btn btn-secondary btn-sm" style="display: none;" onclick="requestTimerNotificationPermission()">
+            Allow Browser Threshold Alerts
+          </button>
+          <span class="text-xs text-muted">Active-tab browser alert fires once when elapsed time hits {{ primary_timer.threshold_minutes }}m.</span>
+        </div>
+        {% elif primary_timer.threshold_minutes and not user_browser_notifications_enabled %}
+        <div class="text-xs text-muted" style="margin-top: 0.75rem;">
+          Browser alerts disabled in <a href="{% url 'accounts:settings' %}">Settings</a> (active-tab only when enabled).
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Paused Secondary Sessions (if user paused A to work on B, or wants overview) -->
+  {% if paused_timers|length > 0 %}
+    {% if running_timer or paused_timers|length > 1 %}
+    <div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem;">
+      <h3 style="font-size: 1rem; margin-bottom: 0.75rem;">Paused Sessions</h3>
+      <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+        {% for sess in paused_timers %}
+          {% if not primary_timer or sess.pk != primary_timer.pk %}
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+            <div>
+              <div class="font-semibold text-sm">{{ sess.target_title_snapshot }}</div>
+              <div class="text-xs text-muted">{{ sess.get_target_type_display }} · Elapsed: {{ sess.formatted_elapsed }}</div>
+            </div>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <form method="post" action="{% url 'time_tracking:timer_resume' sess.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary btn-sm">Resume</button>
+              </form>
+              <form method="post" action="{% url 'time_tracking:timer_stop' sess.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary btn-sm">Stop & Save</button>
+              </form>
+              <form method="post" action="{% url 'time_tracking:timer_reset' sess.pk %}" onsubmit="return confirm('Discard paused timer session?');" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-sm">Discard</button>
+              </form>
+            </div>
+          </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  {% endif %}
+
+  <!-- Two-Column Responsive Workspace Grid -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem;">
+    <!-- Start New Timer Form -->
+    <div class="card" style="padding: 1.25rem;">
+      <h3 style="font-size: 1.0625rem; margin-bottom: 0.375rem;">Start New Timer</h3>
+      <p class="text-xs text-muted" style="margin-bottom: 1rem;">
+        Link either a Task or an Activity Occurrence. Only one timer can run at a time.
+      </p>
+
+      <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+        <button type="button" id="start-mode-task" class="btn btn-sm {% if prefill_mode != 'ACTIVITY' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchStartTargetMode('TASK')">Task</button>
+        <button type="button" id="start-mode-activity" class="btn btn-sm {% if prefill_mode == 'ACTIVITY' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchStartTargetMode('ACTIVITY')">Activity</button>
+      </div>
+
+      <form method="post" action="{% url 'time_tracking:timer_start' %}">
+        {% csrf_token %}
+        <div id="start-task-group" class="form-group" style="{% if prefill_mode == 'ACTIVITY' %}display: none;{% endif %}">
+          <label class="form-label" for="id_task">Task</label>
+          {{ start_form.task }}
+        </div>
+
+        <div id="start-activity-group" class="form-group" style="{% if prefill_mode != 'ACTIVITY' %}display: none;{% endif %}">
+          <label class="form-label" for="id_activity">Activity Occurrence</label>
+          {{ start_form.activity }}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_threshold_minutes">{{ start_form.threshold_minutes.label }}</label>
+          {{ start_form.threshold_minutes }}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_notes">Session Notes (Optional)</label>
+          {{ start_form.notes }}
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Start Timer</button>
+      </form>
+    </div>
+
+    <!-- Today Summary + Quick Info -->
+    <div style="display: flex; flex-direction: column; gap: 1rem;">
+      <div class="card" style="padding: 1.25rem;">
+        <div class="text-xs text-muted font-semibold" style="text-transform: uppercase; letter-spacing: 0.04em;">Today ({{ today_date|date:"D, M j" }})</div>
+        <div style="font-size: 2rem; font-weight: 800; margin: 0.375rem 0;">{{ today_analytics.formatted_net_total }}</div>
+        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;" class="text-xs text-muted">
+          <span>{{ today_analytics.entry_count }} entries logged</span>
+          <span>· Timer: {{ today_analytics.source_totals.TIMER_formatted }}</span>
+          <span>· Manual: {{ today_analytics.source_totals.MANUAL_formatted }}</span>
+        </div>
+        {% if today_analytics.has_overlaps %}
+        <div class="text-xs" style="color: var(--warning, #d97706); margin-top: 0.5rem;">
+          Overlap policy active: {{ today_analytics.formatted_overlap }} overlapping interval excluded from net daily total.
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="card" style="padding: 1.25rem;">
+        <h3 style="font-size: 1rem; margin-bottom: 0.5rem;">Recent Time Entries</h3>
+        {% if recent_entries %}
+          <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+            {% for entry in recent_entries|slice:":6" %}
+            <a href="{% url 'time_tracking:entry_detail' entry.pk %}" style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.625rem 0.75rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); text-decoration: none; color: inherit;">
+              <div style="min-width: 0; flex: 1;">
+                <div class="font-semibold text-sm" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ entry.effective_target_title }}</div>
+                <div class="text-xs text-muted">{{ entry.date|date:"M j" }} · {{ entry.get_source_display }} · {{ entry.effective_category_name }}</div>
+              </div>
+              <span class="badge {% if entry.source == 'TIMER' %}badge-success{% else %}badge-secondary{% endif %}" style="flex-shrink: 0;">{{ entry.formatted_duration }}</span>
+            </a>
+            {% endfor %}
+          </div>
+          <div style="margin-top: 0.75rem;">
+            <a href="{% url 'time_tracking:history' %}" class="text-xs font-semibold">View full history →</a>
+          </div>
+        {% else %}
+          <p class="text-sm text-muted" style="margin-bottom: 0;">No time entries recorded yet. Start a timer or log manual time to begin.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function switchStartTargetMode(mode) {
+    const taskGroup = document.getElementById('start-task-group');
+    const actGroup = document.getElementById('start-activity-group');
+    const taskSelect = document.getElementById('id_task');
+    const actSelect = document.getElementById('id_activity');
+    const btnTask = document.getElementById('start-mode-task');
+    const btnAct = document.getElementById('start-mode-activity');
+
+    if (mode === 'ACTIVITY') {
+      taskGroup.style.display = 'none';
+      actGroup.style.display = 'block';
+      if (taskSelect) taskSelect.value = '';
+      btnTask.className = 'btn btn-sm btn-secondary';
+      btnAct.className = 'btn btn-sm btn-primary';
+    } else {
+      actGroup.style.display = 'none';
+      taskGroup.style.display = 'block';
+      if (actSelect) actSelect.value = '';
+      btnAct.className = 'btn btn-sm btn-secondary';
+      btnTask.className = 'btn btn-sm btn-primary';
+    }
+  }
+
+  function requestTimerNotificationPermission() {
+    if ('Notification' in window) {
+      Notification.requestPermission().then(() => {
+        const btn = document.getElementById('request-notif-btn');
+        if (btn) btn.style.display = Notification.permission === 'default' ? 'inline-flex' : 'none';
+      });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('request-notif-btn');
+    if (btn && 'Notification' in window && Notification.permission === 'default') {
+      btn.style.display = 'inline-flex';
+    }
+  });
+</script>
+{% endblock %}

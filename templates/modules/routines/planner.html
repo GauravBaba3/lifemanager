@@ -136,6 +136,9 @@
           <div style="text-align: center; min-width: 80px; padding: 0.375rem 0.5rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
             <div style="font-size: 0.875rem; font-weight: 700;">{{ occ.start_time|time:"H:i" }}</div>
             <div class="text-xs text-muted">{{ occ.end_time|time:"H:i" }}</div>
+            {% if occ.tracked_seconds > 0 %}
+            <div class="text-xs font-semibold" style="margin-top: 0.25rem; color: var(--primary, #2563eb);" title="Actual Tracked vs Planned">{{ occ.tracked_formatted }}{% if occ.planned_minutes %}/{{ occ.planned_minutes }}m{% endif %}</div>
+            {% endif %}
           </div>
 
           <div style="flex: 1;">
@@ -253,6 +256,34 @@
             </svg>
             Reschedule
           </button>
+
+          {% if occ.active_timer_session %}
+            {% if occ.active_timer_session.status == 'RUNNING' %}
+            <form method="POST" action="{% url 'time_tracking:timer_pause' occ.active_timer_session.pk %}" style="display: inline; margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-secondary btn-sm" title="Pause Running Timer">Pause (<span data-timer-clock="inline">{{ occ.active_timer_session.formatted_elapsed }}</span>)</button>
+            </form>
+            {% else %}
+            <form method="POST" action="{% url 'time_tracking:timer_resume' occ.active_timer_session.pk %}" style="display: inline; margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-primary btn-sm" title="Resume Paused Timer">Resume</button>
+            </form>
+            {% endif %}
+            <form method="POST" action="{% url 'time_tracking:timer_stop' occ.active_timer_session.pk %}" style="display: inline; margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-primary btn-sm" title="Stop & Save Time Entry">Stop</button>
+            </form>
+          {% else %}
+          <form method="POST" action="{% url 'time_tracking:timer_start' %}" style="display: inline; margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="activity" value="{{ occ.id }}">
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="btn btn-secondary btn-sm" title="Start Timer for Activity">▶ Timer</button>
+          </form>
+          {% endif %}
 
           <a href="{% url 'routines:occurrence_edit' occ.id %}" class="btn btn-secondary btn-sm" title="Edit Activity">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

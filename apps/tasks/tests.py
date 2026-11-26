@@ -830,3 +830,21 @@ class TaskViewsAndSecurityTests(TasksBaseTestCase):
         t2.refresh_from_db()
         self.assertFalse(t1.is_deleted)
         self.assertFalse(t2.is_deleted)
+
+    def test_task_estimated_duration_minutes_optional_and_validation(self):
+        t_none = TaskService.create_task(self.user1, 'Unestimated Task')
+        self.assertIsNone(t_none.estimated_duration_minutes)
+
+        t_est = TaskService.create_task(
+            self.user1, 'Estimated Task', estimated_duration_minutes=75
+        )
+        self.assertEqual(t_est.estimated_duration_minutes, 75)
+
+        TaskService.update_task(self.user1, t_est, {'estimated_duration_minutes': 120})
+        t_est.refresh_from_db()
+        self.assertEqual(t_est.estimated_duration_minutes, 120)
+
+        with self.assertRaises(ValidationError):
+            TaskService.create_task(
+                self.user1, 'Zero Duration Task', estimated_duration_minutes=0
+            )

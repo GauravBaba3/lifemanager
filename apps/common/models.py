@@ -125,6 +125,7 @@ class ModuleRetentionPolicy(TimeStampedModel, UserScopedModel):
         ('tasks', _('Tasks & Subtasks')),
         ('habits', _('Habits')),
         ('goals', _('Goals')),
+        ('time_tracking', _('Time Tracking & Entries')),
         ('notes', _('Notes')),
         ('journal', _('Daily Journal')),
         ('finance', _('Personal Finance')),

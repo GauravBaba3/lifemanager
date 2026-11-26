@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_create %}Log Manual Time Entry{% else %}Edit Manual Time Entry{% endif %} - LifeManager{% endblock %}
+{% block breadcrumb %}Time Tracking / {% if is_create %}New Manual Entry{% else %}Edit Manual Entry{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 680px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'time_tracking:history' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Time History</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 0.25rem;">{% if is_create %}Log Manual Time Entry{% else %}Edit Manual Time Entry{% endif %}</h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
+      Manual entries remain separate from automatic timer audit sessions.
+    </p>
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+      <button type="button" id="manual-mode-task" class="btn btn-sm {% if prefill_mode != 'ACTIVITY' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchManualTargetMode('TASK')">Link Task</button>
+      <button type="button" id="manual-mode-activity" class="btn btn-sm {% if prefill_mode == 'ACTIVITY' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchManualTargetMode('ACTIVITY')">Link Activity</button>
+    </div>
+
+    <form method="post">
+      {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+      <div id="manual-task-group" class="form-group" style="{% if prefill_mode == 'ACTIVITY' %}display: none;{% endif %}">
+        <label class="form-label" for="id_task">Task</label>
+        {{ form.task }}
+        {% if form.task.errors %}<div class="form-error">{{ form.task.errors }}</div>{% endif %}
+      </div>
+
+      <div id="manual-activity-group" class="form-group" style="{% if prefill_mode != 'ACTIVITY' %}display: none;{% endif %}">
+        <label class="form-label" for="id_activity">Activity Occurrence</label>
+        {{ form.activity }}
+        {% if form.activity.errors %}<div class="form-error">{{ form.activity.errors }}</div>{% endif %}
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_date">{{ form.date.label }}</label>
+          {{ form.date }}
+          {% if form.date.errors %}<div class="form-error">{{ form.date.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="id_duration_minutes">{{ form.duration_minutes.label }}</label>
+          {{ form.duration_minutes }}
+          {% if form.duration_minutes.errors %}<div class="form-error">{{ form.duration_minutes.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem;">
+        <div class="form-group">
+          <label class="form-label" for="id_start_time">{{ form.start_time.label }}</label>
+          {{ form.start_time }}
+          {% if form.start_time.errors %}<div class="form-error">{{ form.start_time.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="id_end_time">{{ form.end_time.label }}</label>
+          {{ form.end_time }}
+          {% if form.end_time.errors %}<div class="form-error">{{ form.end_time.errors }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem;">
+        {{ form.crosses_midnight }}
+        <label for="id_crosses_midnight" class="text-sm">{{ form.crosses_midnight.label }}</label>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="id_notes">{{ form.notes.label }}</label>
+        {{ form.notes }}
+      </div>
+
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap;">
+        <a href="{% url 'time_tracking:history' %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">{% if is_create %}Save Entry{% else %}Update Entry{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function switchManualTargetMode(mode) {
+    const taskGroup = document.getElementById('manual-task-group');
+    const actGroup = document.getElementById('manual-activity-group');
+    const taskSelect = document.getElementById('id_task');
+    const actSelect = document.getElementById('id_activity');
+    const btnTask = document.getElementById('manual-mode-task');
+    const btnAct = document.getElementById('manual-mode-activity');
+
+    if (mode === 'ACTIVITY') {
+      taskGroup.style.display = 'none';
+      actGroup.style.display = 'block';
+      if (taskSelect) taskSelect.value = '';
+      btnTask.className = 'btn btn-sm btn-secondary';
+      btnAct.className = 'btn btn-sm btn-primary';
+    } else {
+      actGroup.style.display = 'none';
+      taskGroup.style.display = 'block';
+      if (actSelect) actSelect.value = '';
+      btnAct.className = 'btn btn-sm btn-secondary';
+      btnTask.className = 'btn btn-sm btn-primary';
+    }
+  }
+</script>
+{% endblock %}

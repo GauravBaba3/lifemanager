@@ -11,7 +11,10 @@ class TaskForm(forms.ModelForm):
     """
     class Meta:
         model = Task
-        fields = ['title', 'description', 'priority', 'status', 'due_date', 'category', 'parent']
+        fields = [
+            'title', 'description', 'priority', 'status',
+            'due_date', 'estimated_duration_minutes', 'category', 'parent',
+        ]
         widgets = {
             'title': forms.TextInput(attrs={
                 'class': 'form-input',
@@ -28,6 +31,11 @@ class TaskForm(forms.ModelForm):
             'due_date': forms.DateInput(attrs={
                 'class': 'form-input',
                 'type': 'date'
+            }),
+            'estimated_duration_minutes': forms.NumberInput(attrs={
+                'class': 'form-input',
+                'min': '1',
+                'placeholder': _('e.g. 45 (optional minutes)')
             }),
             'category': forms.Select(attrs={'class': 'form-input'}),
             'parent': forms.Select(attrs={'class': 'form-input'}),
@@ -63,7 +71,7 @@ class SubtaskForm(forms.ModelForm):
     """
     class Meta:
         model = Task
-        fields = ['title', 'description', 'priority', 'status', 'due_date', 'category']
+        fields = ['title', 'description', 'priority', 'status', 'due_date', 'estimated_duration_minutes', 'category']
         widgets = {
             'title': forms.TextInput(attrs={
                 'class': 'form-input',
@@ -80,6 +88,11 @@ class SubtaskForm(forms.ModelForm):
             'due_date': forms.DateInput(attrs={
                 'class': 'form-input',
                 'type': 'date'
+            }),
+            'estimated_duration_minutes': forms.NumberInput(attrs={
+                'class': 'form-input',
+                'min': '1',
+                'placeholder': _('e.g. 45 (optional minutes)')
             }),
             'category': forms.Select(attrs={'class': 'form-input'}),
         }

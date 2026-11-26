@@ -80,6 +80,27 @@ def planner_view(request):
 
     prev_date = target_date - datetime.timedelta(days=1)
     next_date = target_date + datetime.timedelta(days=1)
+
+    # Annotate occurrences with tracked time & active timer state without N+1 queries
+    from apps.time_tracking.models import TimeEntry, TimerSession, format_duration_seconds
+    from apps.time_tracking.services import TimeTrackingService
+    occ_ids = [o.pk for o in occurrences]
+    entry_totals_by_occ = {}
+    if occ_ids:
+        for entry in TimeEntry.objects.filter(user=request.user, is_deleted=False, activity_id__in=occ_ids):
+            entry_totals_by_occ[entry.activity_id] = entry_totals_by_occ.get(entry.activity_id, 0) + entry.duration_seconds
+        active_timer_by_occ = {
+            ts.activity_id: ts
+            for ts in TimerSession.objects.filter(user=request.user, activity_id__in=occ_ids, status__in=('RUNNING', 'PAUSED'))
+        }
+    else:
+        active_timer_by_occ = {}
+    for occ in occurrences:
+        tracked_secs = entry_totals_by_occ.get(occ.pk, 0)
+        occ.tracked_seconds = tracked_secs
+        occ.tracked_formatted = format_duration_seconds(tracked_secs, include_seconds=False)
+        occ.planned_minutes = TimeTrackingService.get_activity_planned_minutes(occ)
+        occ.active_timer_session = active_timer_by_occ.get(occ.pk)
     today_date = timezone.localdate()
 
     context = {

@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+
+{% block title %}Time History - LifeManager{% endblock %}
+{% block breadcrumb %}Time Tracking / Time History{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1080px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Time Entry History</h1>
+      <p class="text-sm text-muted">
+        {{ total_entries }} matching record{{ total_entries|pluralize }} · Total raw duration: <strong>{{ total_filtered_formatted }}</strong>
+      </p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'time_tracking:manual_create' %}" class="btn btn-primary btn-sm">+ Log Manual Time</a>
+      <a href="{% url 'time_tracking:workspace' %}" class="btn btn-secondary btn-sm">Timer Workspace</a>
+      <a href="{% url 'time_tracking:analytics' %}" class="btn btn-secondary btn-sm">Analytics</a>
+    </div>
+  </div>
+
+  <!-- Search & Filters -->
+  <form method="get" class="card" style="padding: 1.25rem; margin-bottom: 1.25rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem;">
+      <div>
+        <label class="form-label text-xs" for="filter-q">Search</label>
+        <input id="filter-q" type="text" name="q" value="{{ q }}" placeholder="Title, category, notes..." class="form-input">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="filter-source">Source</label>
+        <select id="filter-source" name="source" class="form-input">
+          <option value="">All Sources</option>
+          <option value="TIMER" {% if source_filter == 'TIMER' %}selected{% endif %}>Automatic Timer</option>
+          <option value="MANUAL" {% if source_filter == 'MANUAL' %}selected{% endif %}>Manual Entry</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="filter-target">Target Type</label>
+        <select id="filter-target" name="target_type" class="form-input">
+          <option value="">Tasks &amp; Activities</option>
+          <option value="TASK" {% if target_type == 'TASK' %}selected{% endif %}>Tasks Only</option>
+          <option value="ACTIVITY" {% if target_type == 'ACTIVITY' %}selected{% endif %}>Activities Only</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="filter-category">Category</label>
+        <select id="filter-category" name="category" class="form-input">
+          <option value="" {% if not category_filter %}selected{% endif %}>All Categories</option>
+          {% for opt in category_options %}
+            <option value="{{ opt.value }}" {% if category_filter == opt.value %}selected{% endif %}>{{ opt.label }}</option>
+          {% endfor %}
+          <option value="uncategorized" {% if category_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="filter-from">From Date</label>
+        <input id="filter-from" type="date" name="date_from" value="{{ date_from }}" class="form-input">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="filter-to">To Date</label>
+        <input id="filter-to" type="date" name="date_to" value="{{ date_to }}" class="form-input">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="filter-sort">Sort</label>
+        <select id="filter-sort" name="sort" class="form-input">
+          <option value="-date" {% if sort_by == '-date' %}selected{% endif %}>Newest First</option>
+          <option value="date" {% if sort_by == 'date' %}selected{% endif %}>Oldest First</option>
+          <option value="-duration" {% if sort_by == '-duration' %}selected{% endif %}>Longest Duration</option>
+          <option value="duration" {% if sort_by == 'duration' %}selected{% endif %}>Shortest Duration</option>
+        </select>
+      </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem; margin-top: 0.875rem; flex-wrap: wrap;">
+      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+      <a href="{% url 'time_tracking:history' %}" class="btn btn-secondary btn-sm">Clear</a>
+    </div>
+  </form>
+
+  <!-- Entries List -->
+  {% if page_obj.object_list %}
+    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+      {% for entry in page_obj.object_list %}
+      <div class="card" style="padding: 1rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 240px;">
+          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+            <span class="badge {% if entry.source == 'TIMER' %}badge-success{% else %}badge-secondary{% endif %}">
+              {% if entry.source == 'TIMER' %}Timer{% else %}Manual{% endif %}
+            </span>
+            <span class="badge badge-primary">{{ entry.get_target_type_display }}</span>
+            <span class="badge" style="background: {{ entry.effective_category_color }}20; color: {{ entry.effective_category_color }};">
+              {{ entry.effective_category_name }}
+            </span>
+            {% if not entry.is_target_available %}
+              <span class="text-xs text-muted">(Archived target snapshot)</span>
+            {% endif %}
+            {% if entry.crosses_midnight %}
+              <span class="badge badge-warning">Crosses Midnight</span>
+            {% endif %}
+          </div>
+
+          <a href="{% url 'time_tracking:entry_detail' entry.pk %}" style="font-weight: 700; font-size: 1rem; text-decoration: none; color: inherit;">
+            {{ entry.effective_target_title }}
+          </a>
+
+          <div class="text-xs text-muted" style="margin-top: 0.25rem;">
+            {{ entry.date|date:"D, M j, Y" }}
+            {% if entry.start_time and entry.end_time %}
+              · {{ entry.start_time|time:"H:i" }}–{{ entry.end_time|time:"H:i" }}
+            {% endif %}
+            {% if entry.source == 'TIMER' and entry.paused_duration_seconds > 0 %}
+              · Paused: {{ entry.formatted_paused_duration }}
+            {% endif %}
+            {% if entry.planned_duration_minutes_snapshot %}
+              · Planned: {{ entry.planned_duration_minutes_snapshot }}m
+            {% endif %}
+          </div>
+
+          {% if entry.notes %}
+          <div class="text-xs text-muted" style="margin-top: 0.35rem;">{{ entry.notes|truncatechars:140 }}</div>
+          {% endif %}
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 0.625rem; flex-wrap: wrap;">
+          <div style="text-align: right;">
+            <div style="font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums;">{{ entry.formatted_duration }}</div>
+            {% if entry.source == 'TIMER' %}
+              <div class="text-xs text-muted">Audit-locked</div>
+            {% endif %}
+          </div>
+
+          <a href="{% url 'time_tracking:entry_detail' entry.pk %}" class="btn btn-secondary btn-sm">Details</a>
+          {% if entry.source == 'MANUAL' %}
+            <a href="{% url 'time_tracking:manual_edit' entry.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1.5rem; flex-wrap: wrap;">
+      {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}&source={{ source_filter }}&target_type={{ target_type }}&category={{ category_filter }}&date_from={{ date_from }}&date_to={{ date_to }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Previous</a>
+      {% endif %}
+      <span class="btn btn-secondary btn-sm" style="pointer-events: none;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}&q={{ q|urlencode }}&source={{ source_filter }}&target_type={{ target_type }}&category={{ category_filter }}&date_from={{ date_from }}&date_to={{ date_to }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Next</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% else %}
+    <div class="card" style="padding: 2.5rem 1.5rem; text-align: center;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0.5rem;">No Matching Time Entries</h3>
+      <p class="text-sm text-muted" style="margin-bottom: 1rem;">Start tracking live sessions or log a manual entry to see records here.</p>
+      <a href="{% url 'time_tracking:manual_create' %}" class="btn btn-primary btn-sm">+ Log Manual Time Entry</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

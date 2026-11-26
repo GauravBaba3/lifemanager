@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+
+{% block title %}Timer Already Running - LifeManager{% endblock %}
+{% block breadcrumb %}Time Tracking / Running Timer Conflict{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 640px;">
+  <div class="card" style="padding: 1.5rem; border-left: 4px solid var(--warning, #d97706);">
+    <span class="badge badge-warning" style="margin-bottom: 0.75rem;">Active Timer Conflict</span>
+    <h1 style="font-size: 1.375rem; margin-bottom: 0.5rem;">Another Timer Is Already Running</h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
+      Only one timer can run concurrently per account so active working time is never double-counted. Choose how to handle your currently running session before {% if action_type == 'RESUME' %}resuming{% else %}starting{% endif %} <strong>{{ requested_title }}</strong>.
+    </p>
+
+    <div style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle); margin-bottom: 1.25rem;">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Currently Running Session</div>
+      <div class="font-semibold" style="font-size: 1.0625rem; margin: 0.25rem 0;">{{ conflicting_session.target_title_snapshot }}</div>
+      <div class="text-sm text-muted">{{ conflicting_session.get_target_type_display }} · Elapsed: <strong data-timer-clock="workspace">{{ conflicting_session.formatted_elapsed }}</strong></div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+      {% if action_type == 'RESUME' %}
+      <form method="post" action="{% url 'time_tracking:timer_resume' resume_session.pk %}" style="margin: 0;">
+        {% csrf_token %}
+        <input type="hidden" name="switch_action" value="PAUSE_EXISTING">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Pause Current Timer &amp; Resume Selected</button>
+      </form>
+      <form method="post" action="{% url 'time_tracking:timer_resume' resume_session.pk %}" style="margin: 0;">
+        {% csrf_token %}
+        <input type="hidden" name="switch_action" value="STOP_EXISTING">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button type="submit" class="btn btn-secondary" style="width: 100%;">Stop &amp; Save Current Timer, Then Resume Selected</button>
+      </form>
+      {% else %}
+      <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+        {% csrf_token %}
+        {% if requested_task %}<input type="hidden" name="task" value="{{ requested_task.pk }}">{% endif %}
+        {% if requested_activity %}<input type="hidden" name="activity" value="{{ requested_activity.pk }}">{% endif %}
+        <input type="hidden" name="notes" value="{{ requested_notes }}">
+        {% if threshold_minutes %}<input type="hidden" name="threshold_minutes" value="{{ threshold_minutes }}">{% endif %}
+        <input type="hidden" name="switch_action" value="PAUSE_EXISTING">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Pause Current Timer &amp; Start New</button>
+      </form>
+      <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+        {% csrf_token %}
+        {% if requested_task %}<input type="hidden" name="task" value="{{ requested_task.pk }}">{% endif %}
+        {% if requested_activity %}<input type="hidden" name="activity" value="{{ requested_activity.pk }}">{% endif %}
+        <input type="hidden" name="notes" value="{{ requested_notes }}">
+        {% if threshold_minutes %}<input type="hidden" name="threshold_minutes" value="{{ threshold_minutes }}">{% endif %}
+        <input type="hidden" name="switch_action" value="STOP_EXISTING">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <button type="submit" class="btn btn-secondary" style="width: 100%;">Stop &amp; Save Current Timer, Then Start New</button>
+      </form>
+      {% endif %}
+
+      <a href="{{ next_url|default:'/time/' }}" class="btn btn-secondary" style="width: 100%; justify-content: center;">Cancel &amp; Keep Current Timer</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

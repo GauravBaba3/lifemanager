@@ -51,6 +51,12 @@
   {% endif %}
 
   <!-- Core JavaScript -->
+  {% if request.user.is_authenticated %}
+    {{ global_timer_state|json_script:"global-timer-state" }}
+    <script>
+      window.TIMER_BROWSER_NOTIFICATIONS = {{ user_browser_notifications_enabled|yesno:"true,false" }};
+    </script>
+  {% endif %}
   <script src="{% static 'js/app.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>

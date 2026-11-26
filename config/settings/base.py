@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     # Phase 5: Habit Tracking & Goal Management
     'apps.habits',
     'apps.goals',
+    # Phase 6: Time Tracking & Activity Timer
+    'apps.time_tracking',
 ]
 
 MIDDLEWARE = [
@@ -63,6 +65,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'apps.accounts.context_processors.user_preferences',
+                'apps.time_tracking.context_processors.active_timer_context',
             ],
         },
     },

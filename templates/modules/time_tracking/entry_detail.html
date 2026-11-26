@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ entry.effective_target_title }} - Time Entry Details{% endblock %}
+{% block breadcrumb %}Time Tracking / Time Entry{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 820px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'time_tracking:history' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Time History</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+      <div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+          <span class="badge {% if entry.source == 'TIMER' %}badge-success{% else %}badge-secondary{% endif %}">
+            {{ entry.get_source_display }}
+          </span>
+          <span class="badge badge-primary">{{ entry.get_target_type_display }}</span>
+          <span class="badge" style="background: {{ entry.effective_category_color }}20; color: {{ entry.effective_category_color }};">
+            {{ entry.effective_category_name }}
+          </span>
+          {% if entry.crosses_midnight %}
+            <span class="badge badge-warning">Crosses Midnight</span>
+          {% endif %}
+        </div>
+        <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">{{ entry.effective_target_title }}</h1>
+        <div class="text-sm text-muted">
+          {{ entry.date|date:"l, M j, Y" }}
+          {% if entry.start_time and entry.end_time %}
+            · {{ entry.start_time|time:"H:i:s" }} – {{ entry.end_time|time:"H:i:s" }}
+          {% endif %}
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        {% if entry.task_id and entry.task and not entry.task.is_deleted %}
+          <a href="{% url 'tasks:detail' entry.task_id %}" class="btn btn-secondary btn-sm">Open Linked Task</a>
+        {% elif entry.activity_id and entry.activity and not entry.activity.is_deleted %}
+          <a href="{% url 'routines:planner' %}?date={{ entry.activity.date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Open in Planner</a>
+        {% endif %}
+
+        {% if entry.source == 'MANUAL' %}
+          <a href="{% url 'time_tracking:manual_edit' entry.pk %}" class="btn btn-primary btn-sm">Edit Manual Entry</a>
+          <form method="post" action="{% url 'time_tracking:manual_delete' entry.pk %}" onsubmit="return confirm('Move this manual time entry to Recycle Bin?');" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-top: 1.5rem;">
+      <div style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover);">
+        <div class="text-xs text-muted font-semibold">Active Duration</div>
+        <div style="font-size: 1.375rem; font-weight: 800; font-variant-numeric: tabular-nums;">{{ entry.formatted_duration }}</div>
+      </div>
+      <div style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover);">
+        <div class="text-xs text-muted font-semibold">Paused Duration</div>
+        <div style="font-size: 1.375rem; font-weight: 800; font-variant-numeric: tabular-nums;">{{ entry.formatted_paused_duration }}</div>
+      </div>
+      {% if entry.planned_duration_minutes_snapshot %}
+      <div style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover);">
+        <div class="text-xs text-muted font-semibold">Planned Duration</div>
+        <div style="font-size: 1.375rem; font-weight: 800;">{{ entry.planned_duration_minutes_snapshot }}m</div>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if entry.notes %}
+    <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+      <div class="text-xs text-muted font-semibold" style="margin-bottom: 0.375rem;">Session Notes</div>
+      <p class="text-sm" style="white-space: pre-wrap; margin-bottom: 0;">{{ entry.notes }}</p>
+    </div>
+    {% endif %}
+
+    {% if entry.source == 'TIMER' %}
+    <div style="margin-top: 1.25rem; padding: 0.75rem 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle);" class="text-xs text-muted">
+      Audit Integrity: Automatic timer entries preserve immutable server-timestamp intervals and cannot be altered via manual edits.
+    </div>
+    {% endif %}
+  </div>
+
+  {% if intervals %}
+  <div class="card" style="padding: 1.25rem;">
+    <h2 style="font-size: 1.0625rem; margin-bottom: 0.75rem;">Recorded Timer Intervals</h2>
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
+        <thead>
+          <tr style="border-bottom: 1px solid var(--border-subtle); text-align: left;">
+            <th style="padding: 0.5rem;">Type</th>
+            <th style="padding: 0.5rem;">Started</th>
+            <th style="padding: 0.5rem;">Ended</th>
+            <th style="padding: 0.5rem; text-align: right;">Duration</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for iv in intervals %}
+          <tr style="border-bottom: 1px solid var(--border-subtle);">
+            <td style="padding: 0.5rem;">
+              <span class="badge {% if iv.interval_type == 'ACTIVE' %}badge-success{% else %}badge-warning{% endif %}">{{ iv.get_interval_type_display }}</span>
+            </td>
+            <td style="padding: 0.5rem;">{{ iv.started_at|date:"M j, H:i:s" }}</td>
+            <td style="padding: 0.5rem;">{{ iv.ended_at|date:"M j, H:i:s" }}</td>
+            <td style="padding: 0.5rem; text-align: right; font-variant-numeric: tabular-nums;">{{ iv.duration_seconds }}s</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -83,6 +83,11 @@ class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
     completed_at = models.DateTimeField(null=True, blank=True)
     progress = models.PositiveSmallIntegerField(default=0)
     order = models.PositiveIntegerField(default=0)
+    estimated_duration_minutes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text='Optional planned/estimated duration in minutes.',
+    )
 
     # Many-to-many relationship with explicit through model for dependency tracking
     prerequisites = models.ManyToManyField(
@@ -166,6 +171,11 @@ class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         super().clean()
         if self.title:
             self.title = self.title.strip()
+
+        if self.estimated_duration_minutes is not None and self.estimated_duration_minutes < 1:
+            raise ValidationError({
+                'estimated_duration_minutes': _("Estimated duration must be at least 1 minute.")
+            })
 
         # Validate parent hierarchy
         if self.parent:

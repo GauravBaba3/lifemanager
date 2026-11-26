@@ -109,7 +109,8 @@ class TaskService:
     @classmethod
     @transaction.atomic
     def create_task(cls, user, title, description="", priority='MEDIUM',
-                    due_date=None, category=None, parent=None, status='PENDING'):
+                    due_date=None, category=None, parent=None, status='PENDING',
+                    estimated_duration_minutes=None):
         """
         Creates a new task or subtask and synchronizes hierarchy progress.
         """
@@ -119,6 +120,9 @@ class TaskService:
         if category and category.user_id != user.pk:
             raise ValidationError({'category': _("Category belongs to a different account.")})
 
+        if estimated_duration_minutes is not None and estimated_duration_minutes < 1:
+            raise ValidationError({'estimated_duration_minutes': _("Estimated duration must be at least 1 minute.")})
+
         task = Task(
             user=user,
             title=title.strip(),
@@ -127,7 +131,8 @@ class TaskService:
             due_date=due_date,
             category=category,
             parent=parent,
-            status=status
+            status=status,
+            estimated_duration_minutes=estimated_duration_minutes,
         )
         task.save()
 
@@ -144,6 +149,7 @@ class TaskService:
                 'priority': priority,
                 'status': status,
                 'due_date': due_date.isoformat() if due_date else None,
+                'estimated_duration_minutes': estimated_duration_minutes,
                 'description': description or "",
                 'category': category.name if category else None,
                 'category_id': str(category.id) if category else None,
@@ -170,6 +176,7 @@ class TaskService:
         old_status = task.status
         old_priority = task.priority
         old_due = task.due_date
+        old_est = task.estimated_duration_minutes
         old_title = task.title
         old_description = task.description or ""
         old_category_id = task.category_id
@@ -206,6 +213,11 @@ class TaskService:
             changes['due_date'] = {
                 'old': old_due.isoformat() if old_due else None,
                 'new': task.due_date.isoformat() if task.due_date else None
+            }
+        if task.estimated_duration_minutes != old_est:
+            changes['estimated_duration_minutes'] = {
+                'old': old_est,
+                'new': task.estimated_duration_minutes
             }
         if task.category_id != old_category_id:
             new_cat_name = task.category.name if task.category else None

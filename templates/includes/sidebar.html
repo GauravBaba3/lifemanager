@@ -157,7 +157,38 @@
       <span>Goal Categories</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 6-9)</div>
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Time Tracking (Phase 6)</div>
+
+    <a href="{% url 'time_tracking:workspace' %}" class="nav-item {% if request.resolver_match.app_name == 'time_tracking' and request.resolver_match.url_name == 'workspace' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="13" r="8"></circle>
+        <path d="M12 9v4l2 2"></path>
+        <path d="M9 2h6"></path>
+        <path d="M12 2v3"></path>
+      </svg>
+      <span>Activity Timer</span>
+    </a>
+
+    <a href="{% url 'time_tracking:history' %}" class="nav-item {% if request.resolver_match.app_name == 'time_tracking' and request.resolver_match.url_name in 'history,manual_create,manual_edit,entry_detail' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+        <path d="M3 3v5h5"></path>
+        <path d="M12 7v5l4 2"></path>
+      </svg>
+      <span>Time History</span>
+    </a>
+
+    <a href="{% url 'time_tracking:analytics' %}" class="nav-item {% if request.resolver_match.app_name == 'time_tracking' and request.resolver_match.url_name == 'analytics' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+        <path d="M8 17V11"></path>
+        <path d="M12 17V7"></path>
+        <path d="M16 17v-4"></path>
+      </svg>
+      <span>Time Analytics</span>
+    </a>
+
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phases 7-9)</div>
 
     <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 6: Finance & Budgets">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -198,6 +198,81 @@
     </div>
   </div>
 
+  <!-- Time Tracking & Timer Integration Card -->
+  <div class="card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+      <div>
+        <h3 class="card-title" style="margin-bottom: 0.125rem;">Time Tracking &amp; Focus Effort</h3>
+        <span class="text-xs text-muted">Direct task effort tracked separately from subtask rollup to prevent double-counting.</span>
+      </div>
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        {% if time_summary.active_timer %}
+          {% if time_summary.active_timer.status == 'RUNNING' %}
+          <form method="post" action="{% url 'time_tracking:timer_pause' time_summary.active_timer.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <button type="submit" class="btn btn-secondary btn-sm">Pause (<span data-timer-clock="inline">{{ time_summary.active_timer.formatted_elapsed }}</span>)</button>
+          </form>
+          {% else %}
+          <form method="post" action="{% url 'time_tracking:timer_resume' time_summary.active_timer.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <button type="submit" class="btn btn-primary btn-sm">Resume Timer</button>
+          </form>
+          {% endif %}
+          <form method="post" action="{% url 'time_tracking:timer_stop' time_summary.active_timer.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <button type="submit" class="btn btn-primary btn-sm">Stop &amp; Save</button>
+          </form>
+        {% else %}
+          <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="task" value="{{ task.pk }}">
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <button type="submit" class="btn btn-primary btn-sm">▶ Start Timer</button>
+          </form>
+        {% endif %}
+        <a href="{% url 'time_tracking:manual_create' %}?task={{ task.pk }}&next={{ request.path|urlencode }}" class="btn btn-secondary btn-sm">+ Log Time</a>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem;">
+      <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Direct Task Time</div>
+        <div class="font-bold" style="font-size: 1.125rem;">{{ time_summary.direct_formatted }}</div>
+        <div class="text-xs text-muted">{{ time_summary.direct_entry_count }} entr{{ time_summary.direct_entry_count|pluralize:"y,ies" }}</div>
+      </div>
+      {% if direct_subtasks or time_summary.subtasks_seconds > 0 %}
+      <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Subtasks Time</div>
+        <div class="font-bold" style="font-size: 1.125rem;">{{ time_summary.subtasks_formatted }}</div>
+        <div class="text-xs text-muted">Combined subtree: {{ time_summary.subtree_formatted }}</div>
+      </div>
+      {% endif %}
+      <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
+        <div class="text-xs text-muted font-semibold">Estimated Duration</div>
+        <div class="font-bold" style="font-size: 1.125rem;">{% if time_summary.planned_formatted %}{{ time_summary.planned_formatted }}{% else %}Not set{% endif %}</div>
+        {% if time_summary.variance_seconds is not None %}
+          <div class="text-xs {% if time_summary.variance_over %}text-danger{% else %}text-muted{% endif %}">
+            {% if time_summary.variance_over %}+{{ time_summary.variance_formatted }} over estimate{% else %}{{ time_summary.variance_formatted }} remaining/under{% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if time_summary.recent_entries %}
+    <div style="margin-top: 0.875rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 0.375rem;">
+      {% for entry in time_summary.recent_entries|slice:":4" %}
+      <a href="{% url 'time_tracking:entry_detail' entry.pk %}" style="display: flex; justify-content: space-between; font-size: 0.8125rem; text-decoration: none; color: inherit;">
+        <span>{{ entry.date|date:"M j" }} · {{ entry.get_source_display }} · {{ entry.effective_target_title }}</span>
+        <strong>{{ entry.formatted_duration }}</strong>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
   <!-- Interactive Nested Subtasks Hierarchy -->
   <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 2rem;">
     <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center;">

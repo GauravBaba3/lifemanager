@@ -151,6 +151,9 @@ def task_detail_view(request, pk):
             ).select_related('goal', 'goal__category')
         ]
 
+    from apps.time_tracking.services import TimeTrackingService
+    time_summary = TimeTrackingService.get_task_time_summary(request.user, task)
+
     context = {
         'task': task,
         'ancestors': ancestors,
@@ -159,6 +162,7 @@ def task_detail_view(request, pk):
         'unfinished_prereqs': unfinished_prereqs,
         'dependent_tasks': dependent_tasks,
         'related_goals': related_goals,
+        'time_summary': time_summary,
         'subtask_form': subtask_form,
         'dependency_form': dependency_form,
         'today': timezone.localdate(),
@@ -192,7 +196,8 @@ def task_create_view(request):
                 due_date=cleaned.get('due_date'),
                 category=cleaned.get('category'),
                 parent=cleaned.get('parent'),
-                status=cleaned.get('status', 'PENDING')
+                status=cleaned.get('status', 'PENDING'),
+                estimated_duration_minutes=cleaned.get('estimated_duration_minutes'),
             )
 
             messages.success(request, _("Task '%(title)s' created successfully.") % {'title': task.title})
@@ -311,7 +316,8 @@ def subtask_create_view(request, pk):
             due_date=cleaned.get('due_date'),
             category=category,
             parent=parent_task,
-            status=cleaned.get('status', 'PENDING')
+            status=cleaned.get('status', 'PENDING'),
+            estimated_duration_minutes=cleaned.get('estimated_duration_minutes'),
         )
         messages.success(request, _("Subtask '%(title)s' added.") % {'title': subtask.title})
     else:
