@@ -381,17 +381,19 @@
       <span>Reminders &amp; Alerts</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phase 12+)</div>
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Steps &amp; Walking (Phase 12 Prototype)</div>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 7: Steps & GPS">
+    <a href="{% url 'steps:prototype' %}" class="nav-item {% if request.resolver_match.app_name == 'steps' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 16v-2.38C4 11.5 5.79 9.5 8 9.5s4 2 4 4.12V16"></path>
         <path d="M12 20v-2.38c0-2.12 1.79-4.12 4-4.12s4 2 4 4.12V20"></path>
       </svg>
-      <span>Steps & Walking</span>
-    </span>
+      <span>Steps Sensor Prototype</span>
+    </a>
 
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 8: Document Vault">
+    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phase 13+)</div>
+
+    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 13: Document Vault">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
       </svg>

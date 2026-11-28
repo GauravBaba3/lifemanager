@@ -49,6 +49,8 @@ INSTALLED_APPS = [
     'apps.ideas',
     # Phase 11: Events & Reminders
     'apps.events',
+    # Phase 12 (Milestone 1): Steps & Walking Prototype
+    'apps.steps',
 ]
 
 MIDDLEWARE = [

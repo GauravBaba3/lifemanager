@@ -23,4 +23,5 @@ urlpatterns = [
     path('study/', include('apps.study.urls', namespace='study')),
     path('ideas/', include('apps.ideas.urls', namespace='ideas')),
     path('events/', include('apps.events.urls', namespace='events')),
+    path('steps/', include('apps.steps.urls', namespace='steps')),
 ]
