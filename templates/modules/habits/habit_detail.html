@@ -5,45 +5,45 @@
 {% block breadcrumb %}Habits &amp; Goals / Habits / {{ habit.title }}{% endblock %}
 
 {% block content %}
-<div style="max-width: 1040px; margin: 0 auto;">
+<div class="flex flex-col gap-6">
 
-  <!-- Breadcrumb -->
-  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
-    <ol style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
-      <li><a href="{% url 'habits:list' %}" style="color: var(--text-muted); text-decoration: none;">Habits</a></li>
-      <li style="color: var(--border-strong);">&rsaquo;</li>
-      <li style="font-weight: 600; color: var(--text-main);">{{ habit.title }}</li>
+  <nav aria-label="Breadcrumb">
+    <ol class="flex flex-wrap items-center gap-2 text-sm" style="margin: 0; padding: 0;">
+      <li><a href="{% url 'habits:list' %}" class="text-muted">Habits</a></li>
+      <li class="text-muted" aria-hidden="true">&rsaquo;</li>
+      <li class="font-semibold" style="color: var(--text-main);">{{ habit.title }}</li>
     </ol>
   </nav>
 
-  <!-- Main Habit Overview Card -->
-  <div class="card" style="padding: 1.75rem; margin-bottom: 1.5rem;">
-    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem;">
-      <div>
-        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+  <div class="card flex flex-col gap-5">
+    <div class="page-header" style="padding-bottom: 1rem;">
+      <div class="page-header-copy">
+        <div class="flex flex-wrap items-center gap-2" style="margin-bottom: 0.5rem;">
           {% if habit.category %}
-          <span class="badge" style="background-color: {{ habit.category.color }}22; color: {{ habit.category.color }}; border: 1px solid {{ habit.category.color }}44;">
+          <span class="chip">
+            <span class="chip-dot" style="background-color: {{ habit.category.color }};"></span>
             {{ habit.category.name }}
           </span>
           {% elif habit.category_name_snapshot %}
-          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">{{ habit.category_name_snapshot }}</span>
+          <span class="badge badge-secondary">{{ habit.category_name_snapshot }}</span>
           {% endif %}
           <span class="badge badge-primary">{{ habit.get_frequency_display }}</span>
           {% if habit.is_archived %}
-          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Archived</span>
+          <span class="badge badge-secondary">Archived</span>
           {% else %}
           <span class="badge badge-success">Active</span>
           {% endif %}
         </div>
 
-        <h1 style="font-size: 1.75rem; margin-bottom: 0.35rem;">{{ habit.title }}</h1>
-        <div class="text-xs text-muted">
-          Scheduled: <strong>{{ habit.weekday_labels|join:", " }}</strong> &bull; Starts {{ habit.start_date|date:"M d, Y" }}
-          {% if habit.end_date %}&bull; Ends {{ habit.end_date|date:"M d, Y" }}{% endif %}
+        <h1 class="page-title">{{ habit.title }}</h1>
+        <div class="flex flex-wrap gap-3 text-xs text-muted">
+          <span>Scheduled: <strong>{{ habit.weekday_labels|join:", " }}</strong></span>
+          <span>Starts {{ habit.start_date|date:"M d, Y" }}</span>
+          {% if habit.end_date %}<span>Ends {{ habit.end_date|date:"M d, Y" }}</span>{% endif %}
         </div>
       </div>
 
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="page-actions">
         <a href="{% url 'habits:edit' habit.id %}" class="btn btn-secondary btn-sm">Edit</a>
         <form method="POST" action="{% url 'habits:archive' habit.id %}" style="margin: 0;">
           {% csrf_token %}
@@ -59,30 +59,29 @@
     </div>
 
     {% if habit.description %}
-    <div class="text-sm text-muted" style="margin-bottom: 1.25rem; line-height: 1.5; white-space: pre-wrap;">{{ habit.description }}</div>
+    <div class="prose-body text-secondary" style="white-space: pre-wrap;">{{ habit.description }}</div>
     {% endif %}
 
-    <!-- Selected Date Manual Action Panel -->
-    <div style="padding: 1rem 1.25rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle);">
-      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem;">
+    <div class="option-well flex flex-col gap-3">
+      <div class="flex flex-wrap justify-between items-center gap-3">
         <div>
-          <span class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Action for {{ target_date|date:"D, M j, Y" }}</span>
-          <div style="margin-top: 0.25rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <span class="kpi-label">Action for {{ target_date|date:"D, M j, Y" }}</span>
+          <div class="flex flex-wrap items-center gap-2" style="margin-top: 0.25rem;">
             {% if day_status == 'RESCHEDULED' %}
-              <span class="badge" style="background: var(--color-primary-subtle); color: var(--color-primary);">
-                Rescheduled &rarr; {{ day_log.rescheduled_to_date|date:"M d, Y" }}
+              <span class="badge badge-primary">
+                Rescheduled to {{ day_log.rescheduled_to_date|date:"M d, Y" }}
               </span>
               {% if day_log.reschedule_reason %}<span class="text-xs text-muted">Reason: {{ day_log.reschedule_reason }}</span>{% endif %}
             {% elif not is_scheduled_target %}
-              <span class="badge" style="background: var(--bg-surface); color: var(--text-muted);">Not Scheduled on this Date</span>
+              <span class="badge badge-secondary">Not Scheduled on this Date</span>
             {% elif day_status == 'COMPLETED' %}
               <span class="badge badge-success">Completed</span>
-              {% if day_log.completed_at %}<span class="text-xs text-muted">at {{ day_log.completed_at|date:"M d, H:i" }}</span>{% endif %}
+              {% if day_log.completed_at %}<span class="text-xs text-muted font-mono tabular-nums">at {{ day_log.completed_at|date:"M d, H:i" }}</span>{% endif %}
             {% elif day_status == 'SKIPPED' %}
-              <span class="badge" style="background: var(--color-warning-subtle); color: var(--color-warning);">Skipped</span>
+              <span class="badge badge-warning">Skipped</span>
               {% if day_log.skip_reason %}<span class="text-xs text-muted">Reason: {{ day_log.skip_reason }}</span>{% endif %}
             {% elif day_status == 'MISSED' %}
-              <span class="badge" style="background: var(--color-danger-subtle); color: var(--color-danger);">Missed</span>
+              <span class="badge badge-danger">Missed</span>
             {% else %}
               <span class="badge badge-primary">Pending</span>
             {% endif %}
@@ -92,16 +91,16 @@
           </div>
         </div>
 
-        <form method="GET" action="{% url 'habits:detail' habit.id %}" style="display: flex; align-items: center; gap: 0.4rem; margin: 0;">
-          <input type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-input" style="padding: 0.25rem 0.5rem; font-size: 0.8125rem; width: auto;" onchange="this.form.submit()">
+        <form method="GET" action="{% url 'habits:detail' habit.id %}" class="flex items-center gap-2" style="margin: 0;">
+          <input type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-input" style="padding: 0.3rem 0.6rem; font-size: 0.8125rem; width: auto;" onchange="this.form.submit()">
         </form>
       </div>
 
       {% if is_scheduled_target %}
-      <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
+      <div class="flex flex-wrap items-center gap-3">
         {% if day_status == 'COMPLETED' %}
           {% if day_log.completion_notes %}
-          <div class="text-xs text-muted" style="width: 100%;">Notes: {{ day_log.completion_notes }}</div>
+          <div class="text-xs text-muted w-full">Notes: {{ day_log.completion_notes }}</div>
           {% endif %}
           <form method="POST" action="{% url 'habits:undo_complete' habit.id %}" style="margin: 0;">
             {% csrf_token %}
@@ -115,26 +114,26 @@
             <button type="submit" class="btn btn-secondary btn-sm">Restore from Skip</button>
           </form>
         {% else %}
-          <form method="POST" action="{% url 'habits:complete' habit.id %}" style="display: flex; flex: 1; gap: 0.5rem; flex-wrap: wrap; margin: 0;">
+          <form method="POST" action="{% url 'habits:complete' habit.id %}" class="flex flex-wrap gap-2" style="flex: 1 1 260px; margin: 0;">
             {% csrf_token %}
             <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
             <input type="text" name="notes" class="form-input" placeholder="Optional completion notes..." style="flex: 1; min-width: 180px;">
-            <button type="submit" class="btn btn-primary btn-sm" style="background-color: var(--color-success); border-color: var(--color-success);">Mark Completed</button>
+            <button type="submit" class="btn btn-primary btn-sm">Mark Completed</button>
           </form>
 
-          <form method="POST" action="{% url 'habits:skip' habit.id %}" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0;">
+          <form method="POST" action="{% url 'habits:skip' habit.id %}" class="flex flex-wrap gap-2" style="margin: 0;">
             {% csrf_token %}
             <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
             <input type="text" name="reason" class="form-input" placeholder="Optional skip reason..." style="width: 180px;">
-            <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-warning); border-color: var(--color-warning);">Skip Day</button>
+            <button type="submit" class="btn btn-secondary btn-sm text-warning">Skip Day</button>
           </form>
 
-          <form method="POST" action="{% url 'habits:reschedule' habit.id %}" style="display: flex; gap: 0.5rem; flex-wrap: wrap; width: 100%; margin: 0; padding-top: 0.5rem; border-top: 1px solid var(--border-subtle);">
+          <form method="POST" action="{% url 'habits:reschedule' habit.id %}" class="flex flex-wrap gap-2 w-full" style="margin: 0; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
             {% csrf_token %}
             <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
             <input type="date" name="new_date" class="form-input" required style="width: auto;">
             <input type="text" name="reason" class="form-input" placeholder="Optional reschedule reason..." style="flex: 1; min-width: min(100%, 180px);">
-            <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-primary); border-color: var(--color-primary);">Reschedule Occurrence</button>
+            <button type="submit" class="btn btn-secondary btn-sm">Reschedule Occurrence</button>
           </form>
         {% endif %}
       </div>
@@ -142,105 +141,97 @@
     </div>
   </div>
 
-  <!-- Analytics Metrics Grid -->
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-    <div class="card" style="padding: 1rem; text-align: center;">
-      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Current Streak</div>
-      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-success); margin-top: 0.25rem;">{{ overall.current_streak }}</div>
+  <div class="kpi-strip">
+    <div class="kpi-cell">
+      <div class="kpi-label">Current Streak</div>
+      <div class="kpi-value text-success">{{ overall.current_streak }}</div>
     </div>
-    <div class="card" style="padding: 1rem; text-align: center;">
-      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Longest Streak</div>
-      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-primary); margin-top: 0.25rem;">{{ overall.longest_streak }}</div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Longest Streak</div>
+      <div class="kpi-value text-primary">{{ overall.longest_streak }}</div>
     </div>
-    <div class="card" style="padding: 1rem; text-align: center;">
-      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Month Completion</div>
-      <div style="font-size: 1.75rem; font-weight: 700; margin-top: 0.25rem;">{{ monthly.completion_percentage }}%</div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Month Completion</div>
+      <div class="kpi-value">{{ monthly.completion_percentage }}%</div>
     </div>
-    <div class="card" style="padding: 1rem; text-align: center;">
-      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Overall Rate</div>
-      <div style="font-size: 1.75rem; font-weight: 700; margin-top: 0.25rem;">{{ overall.completion_percentage }}%</div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Overall Rate</div>
+      <div class="kpi-value">{{ overall.completion_percentage }}%</div>
     </div>
-    <div class="card" style="padding: 1rem; text-align: center;">
-      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Skipped</div>
-      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-warning); margin-top: 0.25rem;">{{ overall.skipped_count }}</div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Skipped</div>
+      <div class="kpi-value text-warning">{{ overall.skipped_count }}</div>
     </div>
-    <div class="card" style="padding: 1rem; text-align: center;">
-      <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Missed</div>
-      <div style="font-size: 1.75rem; font-weight: 700; color: var(--color-danger); margin-top: 0.25rem;">{{ overall.missed_count }}</div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Missed</div>
+      <div class="kpi-value text-danger">{{ overall.missed_count }}</div>
     </div>
   </div>
 
-  <!-- Weekly & Monthly Summaries + Schedule Rules -->
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
-    <div class="card" style="padding: 1.5rem;">
-      <h3 class="card-title" style="margin-bottom: 0.75rem;">Weekly &amp; Monthly Summary</h3>
-      <div style="display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.875rem;">
-        <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
-          <div style="font-weight: 600; margin-bottom: 0.25rem;">Current Week ({{ weekly.start_date|date:"M d" }} - {{ weekly.end_date|date:"M d" }})</div>
-          <div class="text-xs text-muted">
-            Completed: <strong>{{ weekly.completed_count }}</strong> &bull;
-            Skipped: <strong>{{ weekly.skipped_count }}</strong> &bull;
-            Missed: <strong>{{ weekly.missed_count }}</strong> &bull;
-            Rate: <strong>{{ weekly.completion_percentage }}%</strong>
-          </div>
+  <div class="split-2col">
+    <div class="card flex flex-col gap-3">
+      <h2 class="card-title">Weekly &amp; Monthly Summary</h2>
+      <div class="mini-row" style="flex-direction: column; align-items: flex-start; gap: 0.35rem;">
+        <div class="font-semibold text-sm">Current Week ({{ weekly.start_date|date:"M d" }} – {{ weekly.end_date|date:"M d" }})</div>
+        <div class="flex flex-wrap gap-3 text-xs text-muted">
+          <span>Completed: <strong>{{ weekly.completed_count }}</strong></span>
+          <span>Skipped: <strong>{{ weekly.skipped_count }}</strong></span>
+          <span>Missed: <strong>{{ weekly.missed_count }}</strong></span>
+          <span>Rate: <strong>{{ weekly.completion_percentage }}%</strong></span>
         </div>
-        <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
-          <div style="font-weight: 600; margin-bottom: 0.25rem;">Current Month ({{ monthly.start_date|date:"F Y" }})</div>
-          <div class="text-xs text-muted">
-            Completed: <strong>{{ monthly.completed_count }}</strong> &bull;
-            Skipped: <strong>{{ monthly.skipped_count }}</strong> &bull;
-            Missed: <strong>{{ monthly.missed_count }}</strong> &bull;
-            Rate: <strong>{{ monthly.completion_percentage }}%</strong>
-          </div>
+      </div>
+      <div class="mini-row" style="flex-direction: column; align-items: flex-start; gap: 0.35rem;">
+        <div class="font-semibold text-sm">Current Month ({{ monthly.start_date|date:"F Y" }})</div>
+        <div class="flex flex-wrap gap-3 text-xs text-muted">
+          <span>Completed: <strong>{{ monthly.completed_count }}</strong></span>
+          <span>Skipped: <strong>{{ monthly.skipped_count }}</strong></span>
+          <span>Missed: <strong>{{ monthly.missed_count }}</strong></span>
+          <span>Rate: <strong>{{ monthly.completion_percentage }}%</strong></span>
         </div>
-        <div class="text-xs text-muted">
-          Note: Skipped occurrences preserve your streak but are never counted as completed in completion percentage.
-        </div>
+      </div>
+      <div class="text-xs text-muted">
+        Note: Skipped occurrences preserve your streak but are never counted as completed in completion percentage.
       </div>
     </div>
 
-    <div class="card" style="padding: 1.5rem;">
-      <h3 class="card-title" style="margin-bottom: 0.75rem;">Schedule History (Effective Dates)</h3>
+    <div class="card flex flex-col gap-3">
+      <h2 class="card-title">Schedule History (Effective Dates)</h2>
       {% if schedule_rules %}
-      <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+      <div class="flex flex-col gap-2">
         {% for rule in schedule_rules %}
-        <div style="padding: 0.625rem 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); font-size: 0.8125rem;">
-          <div style="font-weight: 600;">{{ rule.get_frequency_display }}
-            {% if rule.custom_pattern.interval_days %}
-            &mdash; Every {{ rule.custom_pattern.interval_days }} days
-            {% endif %}
-            {% if rule.weekdays %}
-            &mdash; Days: {{ rule.weekdays|join:", " }}
-            {% endif %}
+        <div class="mini-row" style="flex-direction: column; align-items: flex-start; gap: 0.2rem;">
+          <div class="font-semibold text-sm">
+            {{ rule.get_frequency_display }}
+            {% if rule.custom_pattern.interval_days %} — Every {{ rule.custom_pattern.interval_days }} days{% endif %}
+            {% if rule.weekdays %} — Days: {{ rule.weekdays|join:", " }}{% endif %}
           </div>
-          <div class="text-xs text-muted">
-            Effective: {{ rule.effective_from|date:"M d, Y" }} &rarr; {% if rule.effective_to %}{{ rule.effective_to|date:"M d, Y" }}{% else %}Ongoing{% endif %}
-            &bull; Anchor: {{ rule.anchor_date|date:"M d, Y" }}
+          <div class="flex flex-wrap gap-3 text-xs text-muted">
+            <span>Effective: {{ rule.effective_from|date:"M d, Y" }} to {% if rule.effective_to %}{{ rule.effective_to|date:"M d, Y" }}{% else %}Ongoing{% endif %}</span>
+            <span>Anchor: {{ rule.anchor_date|date:"M d, Y" }}</span>
           </div>
         </div>
         {% endfor %}
       </div>
       {% else %}
-      <p class="text-xs text-muted">Single default schedule active from start date.</p>
+      <p class="text-xs text-muted" style="margin-bottom: 0;">Single default schedule active from start date.</p>
       {% endif %}
     </div>
   </div>
 
-  <!-- Related Goals Card -->
-  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-      <h3 class="card-title" style="margin-bottom: 0;">Related Goals</h3>
+  <div class="card flex flex-col gap-3">
+    <div class="card-header" style="margin-bottom: 0;">
+      <h2 class="card-title">Related Goals</h2>
       <a href="{% url 'goals:list' %}" class="btn btn-secondary btn-sm">View Goals</a>
     </div>
     {% if related_goals %}
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.75rem;">
+    <div class="split-auto" style="gap: 0.75rem;">
       {% for g in related_goals %}
-      <a href="{% url 'goals:detail' g.id %}" style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); text-decoration: none; color: inherit;">
-        <div>
-          <div style="font-weight: 600; font-size: 0.9375rem;">{{ g.title }}</div>
+      <a href="{% url 'goals:detail' g.id %}" class="mini-row">
+        <div class="min-w-0">
+          <div class="font-semibold text-sm">{{ g.title }}</div>
           <div class="text-xs text-muted">{{ g.get_status_display }}</div>
         </div>
-        <span class="badge {% if g.progress == 100 %}badge-success{% else %}badge-primary{% endif %}">{{ g.progress }}%</span>
+        <span class="badge {% if g.progress == 100 %}badge-success{% else %}badge-primary{% endif %} font-mono tabular-nums">{{ g.progress }}%</span>
       </a>
       {% endfor %}
     </div>
@@ -249,32 +240,31 @@
     {% endif %}
   </div>
 
-  <!-- Rescheduling History -->
   {% if reschedule_logs %}
-  <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 1.5rem;">
-    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
-      <h3 class="card-title">Rescheduling History</h3>
+  <div class="ledger-sheet">
+    <div class="ledger-header">
+      <h2 class="ledger-title">Rescheduling History</h2>
       <span class="text-xs text-muted">Individual Occurrence Adjustments (Schedule Rule Preserved)</span>
     </div>
-    <div style="overflow-x: auto;">
-      <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
-        <thead style="background: var(--bg-surface-hover); border-bottom: 1px solid var(--border-subtle);">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
           <tr>
-            <th style="padding: 0.75rem 1rem;">Original Date</th>
-            <th style="padding: 0.75rem 1rem;">New Date</th>
-            <th style="padding: 0.75rem 1rem;">Original Schedule</th>
-            <th style="padding: 0.75rem 1rem;">Rescheduled At</th>
-            <th style="padding: 0.75rem 1rem;">Reason</th>
+            <th>Original Date</th>
+            <th>New Date</th>
+            <th>Original Schedule</th>
+            <th>Rescheduled At</th>
+            <th>Reason</th>
           </tr>
         </thead>
         <tbody>
           {% for rlog in reschedule_logs %}
-          <tr style="border-bottom: 1px solid var(--border-subtle);">
-            <td style="padding: 0.75rem 1rem; font-weight: 600;">{{ rlog.original_date|date:"D, M d, Y" }}</td>
-            <td style="padding: 0.75rem 1rem; font-weight: 600; color: var(--color-primary);">{{ rlog.rescheduled_to_date|date:"D, M d, Y" }}</td>
-            <td style="padding: 0.75rem 1rem; color: var(--text-muted);">{{ rlog.original_frequency }}</td>
-            <td style="padding: 0.75rem 1rem; color: var(--text-muted);">{{ rlog.rescheduled_at|date:"M d, Y H:i" }}</td>
-            <td style="padding: 0.75rem 1rem; color: var(--text-muted);">{{ rlog.reason|default:"-" }}</td>
+          <tr>
+            <td class="font-semibold font-mono tabular-nums">{{ rlog.original_date|date:"D, M d, Y" }}</td>
+            <td class="font-semibold font-mono tabular-nums text-primary">{{ rlog.rescheduled_to_date|date:"D, M d, Y" }}</td>
+            <td class="text-muted">{{ rlog.original_frequency }}</td>
+            <td class="text-muted font-mono tabular-nums">{{ rlog.rescheduled_at|date:"M d, Y H:i" }}</td>
+            <td class="text-muted">{{ rlog.reason|default:"-" }}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -283,52 +273,51 @@
   </div>
   {% endif %}
 
-  <!-- Historical Execution Logs -->
-  <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 2rem;">
-    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
-      <h3 class="card-title">Execution History</h3>
+  <div class="ledger-sheet">
+    <div class="ledger-header">
+      <h2 class="ledger-title">Execution History</h2>
       <span class="text-xs text-muted">Last {{ logs|length }} Recorded Occurrences</span>
     </div>
     {% if logs %}
-    <div style="overflow-x: auto;">
-      <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
-        <thead style="background: var(--bg-surface-hover); border-bottom: 1px solid var(--border-subtle);">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
           <tr>
-            <th style="padding: 0.75rem 1rem;">Date</th>
-            <th style="padding: 0.75rem 1rem;">Status</th>
-            <th style="padding: 0.75rem 1rem;">Timestamp</th>
-            <th style="padding: 0.75rem 1rem;">Notes / Reason</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Timestamp</th>
+            <th>Notes / Reason</th>
           </tr>
         </thead>
         <tbody>
           {% for log in logs %}
-          <tr style="border-bottom: 1px solid var(--border-subtle);">
-            <td style="padding: 0.75rem 1rem; font-weight: 600;">{{ log.date|date:"D, M d, Y" }}</td>
-            <td style="padding: 0.75rem 1rem;">
+          <tr>
+            <td class="font-semibold font-mono tabular-nums">{{ log.date|date:"D, M d, Y" }}</td>
+            <td>
               {% if log.status == 'COMPLETED' %}
               <span class="badge badge-success">Completed</span>
               {% elif log.status == 'SKIPPED' %}
-              <span class="badge" style="background: var(--color-warning-subtle); color: var(--color-warning);">Skipped</span>
+              <span class="badge badge-warning">Skipped</span>
               {% elif log.status == 'MISSED' %}
-              <span class="badge" style="background: var(--color-danger-subtle); color: var(--color-danger);">Missed</span>
+              <span class="badge badge-danger">Missed</span>
               {% elif log.status == 'RESCHEDULED' %}
-              <span class="badge" style="background: var(--color-primary-subtle); color: var(--color-primary);">Rescheduled &rarr; {{ log.rescheduled_to_date|date:"M d" }}</span>
+              <span class="badge badge-primary">Rescheduled to {{ log.rescheduled_to_date|date:"M d" }}</span>
               {% else %}
               <span class="badge badge-primary">Pending</span>
               {% endif %}
             </td>
-            <td style="padding: 0.75rem 1rem; color: var(--text-muted);">
+            <td class="text-muted font-mono tabular-nums">
               {% if log.completed_at %}{{ log.completed_at|date:"M d, Y H:i" }}
               {% elif log.skipped_at %}{{ log.skipped_at|date:"M d, Y H:i" }}
               {% elif log.rescheduled_at %}{{ log.rescheduled_at|date:"M d, Y H:i" }}
               {% elif log.missed_marked_at %}{{ log.missed_marked_at|date:"M d, Y H:i" }}
               {% else %}{{ log.updated_at|date:"M d, Y H:i" }}{% endif %}
             </td>
-            <td style="padding: 0.75rem 1rem; color: var(--text-muted);">
+            <td class="text-muted">
               {% if log.status == 'RESCHEDULED' %}
                 Moved to {{ log.rescheduled_to_date|date:"M d, Y" }}{% if log.reschedule_reason %} ({{ log.reschedule_reason }}){% endif %}
               {% elif log.rescheduled_from_date %}
-                From {{ log.rescheduled_from_date|date:"M d, Y" }}{% if log.completion_notes or log.skip_reason %} &bull; {{ log.completion_notes|default:log.skip_reason }}{% endif %}
+                From {{ log.rescheduled_from_date|date:"M d, Y" }}{% if log.completion_notes or log.skip_reason %} — {{ log.completion_notes|default:log.skip_reason }}{% endif %}
               {% else %}
                 {{ log.completion_notes|default:log.skip_reason|default:"-" }}
               {% endif %}
@@ -339,7 +328,9 @@
       </table>
     </div>
     {% else %}
-    <div style="padding: 2rem; text-align: center;" class="text-sm text-muted">No recorded history yet.</div>
+    <div class="empty-state">
+      <p class="text-sm text-muted" style="margin-bottom: 0;">No recorded history yet.</p>
+    </div>
     {% endif %}
   </div>
 

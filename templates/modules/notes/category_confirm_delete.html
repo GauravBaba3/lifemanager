@@ -4,19 +4,22 @@
 {% block breadcrumb %}Notes / Categories / Delete{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 600px;">
-  <div class="card" style="padding: 1.5rem; border-left: 4px solid var(--danger, #dc2626);">
-    <h1 style="font-size: 1.375rem; margin-bottom: 0.5rem;">Delete Note Category: {{ category.name }}</h1>
-    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
-      Deleting this category will <strong>not</strong> delete any of your {{ attached_count }} attached note{{ attached_count|pluralize }}. You can reassign them to another category or keep them safely uncategorized with preserved category history.
-    </p>
+<div class="form-sheet form-sheet-narrow" style="max-width: 600px; margin: 0 auto;">
+  <div class="flex flex-col gap-4">
+    <div>
+      <span class="badge badge-danger" style="margin-bottom: 0.625rem;">Confirm Deletion</span>
+      <h1 class="page-title" style="font-size: 1.5rem;">Delete Note Category: {{ category.name }}</h1>
+      <p class="text-sm text-secondary" style="margin-bottom: 0;">
+        Deleting this category will <strong>not</strong> delete any of your {{ attached_count }} attached note{{ attached_count|pluralize }}. You can reassign them to another category or keep them safely uncategorized with preserved category history.
+      </p>
+    </div>
 
-    <form method="post">
+    <form method="post" style="margin: 0;">
       {% csrf_token %}
       {% if other_categories %}
       <div class="form-group">
         <label class="form-label" for="reassign_to">Optional: Reassign Attached Notes To</label>
-        <select id="reassign_to" name="reassign_to" class="form-input">
+        <select id="reassign_to" name="reassign_to" class="form-select">
           <option value="">Keep Uncategorized (Preserve Snapshot "{{ category.name }}")</option>
           {% for cat in other_categories %}
             <option value="{{ cat.pk }}">{{ cat.name }}</option>
@@ -25,7 +28,7 @@
       </div>
       {% endif %}
 
-      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap;">
+      <div class="form-footer">
         <a href="{% url 'notes:categories' %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-danger">Confirm Delete Category</button>
       </div>

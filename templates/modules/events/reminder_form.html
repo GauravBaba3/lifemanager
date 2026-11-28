@@ -4,23 +4,32 @@
 {% block breadcrumb %}Events &amp; Reminders / {% if is_edit %}Edit Reminder{% else %}New Reminder{% endif %}{% endblock %}
 
 {% block content %}
-<div class="flex flex-col gap-6" style="max-width: 640px;">
+<div class="flex flex-col gap-5 form-sheet-narrow" style="max-width: 640px; margin: 0 auto;">
   <div>
-    <h1 style="margin-bottom: 0.25rem;">{% if is_edit %}Edit Reminder{% else %}Create Standalone Reminder{% endif %}</h1>
-    <p class="text-muted text-sm" style="margin: 0;">
+    <a href="{% if reminder and reminder.event_id %}{% url 'events:detail' reminder.event_id %}{% else %}{% url 'events:notifications' %}{% endif %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back
+    </a>
+  </div>
+
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.25rem;">
+      {% if is_edit %}Edit Reminder{% else %}Create Standalone Reminder{% endif %}
+    </h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
       {% if is_standalone %}
         Schedules directly in your local timezone without creating a duplicate Event.
       {% else %}
         Updating lead time recalculates the trigger timestamp against the parent event.
       {% endif %}
     </p>
-  </div>
 
-  <div class="card">
     <form method="post">
       {% csrf_token %}
       {% if form.non_field_errors %}
-        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+        <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
 
       {% if is_standalone %}
@@ -29,7 +38,7 @@
           {{ form.title }}
           {% if form.title.errors %}<div class="form-error">{{ form.title.errors.0 }}</div>{% endif %}
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+        <div class="split-2col">
           <div class="form-group">
             <label class="form-label" for="{{ form.scheduled_date.id_for_label }}">{{ form.scheduled_date.label }}</label>
             {{ form.scheduled_date }}
@@ -41,7 +50,7 @@
             {% if form.scheduled_time.errors %}<div class="form-error">{{ form.scheduled_time.errors.0 }}</div>{% endif %}
           </div>
         </div>
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="{{ form.notes.id_for_label }}">{{ form.notes.label }}</label>
           {{ form.notes }}
         </div>
@@ -56,13 +65,13 @@
           <label class="form-label" for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
           {{ form.title }}
         </div>
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="{{ form.notes.id_for_label }}">{{ form.notes.label }}</label>
           {{ form.notes }}
         </div>
       {% endif %}
 
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+      <div class="form-footer">
         <a href="{% if reminder and reminder.event_id %}{% url 'events:detail' reminder.event_id %}{% else %}{% url 'events:notifications' %}{% endif %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if is_edit %}Save Reminder{% else %}Schedule Reminder{% endif %}</button>
       </div>

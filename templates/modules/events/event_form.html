@@ -4,17 +4,22 @@
 {% block breadcrumb %}Events &amp; Reminders / {% if is_edit %}Edit{% else %}Create{% endif %}{% endblock %}
 
 {% block content %}
-<div class="flex flex-col gap-6" style="max-width: 760px;">
-  <div>
-    <h1 style="margin-bottom: 0.25rem;">{% if is_edit %}Edit Event{% else %}Create Event{% endif %}</h1>
-    <p class="text-muted text-sm" style="margin: 0;">Dates and times are stored and scheduled strictly using your configured timezone.</p>
+<div class="flex flex-col gap-6 form-sheet-wide" style="max-width: 760px; margin: 0 auto;">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">{% if is_edit %}Edit Event{% else %}Create Event{% endif %}</h1>
+      <p class="page-subtitle">Dates and times are stored and scheduled strictly using your configured timezone.</p>
+    </div>
+    <div class="page-actions">
+      <a href="{% if is_edit %}{% url 'events:detail' event.pk %}{% else %}{% url 'events:dashboard' %}{% endif %}" class="btn btn-secondary btn-sm">Back</a>
+    </div>
   </div>
 
-  <div class="card">
+  <div class="form-sheet">
     <form method="post">
       {% csrf_token %}
       {% if form.non_field_errors %}
-        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+        <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
 
       <div class="form-group">
@@ -23,7 +28,7 @@
         {% if form.title.errors %}<div class="form-error">{{ form.title.errors.0 }}</div>{% endif %}
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>
           {{ form.category }}
@@ -36,7 +41,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.date.id_for_label }}">{{ form.date.label }}</label>
           {{ form.date }}
@@ -50,7 +55,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.end_date.id_for_label }}">{{ form.end_date.label }}</label>
           {{ form.end_date }}
@@ -69,7 +74,7 @@
         {% if form.location.errors %}<div class="form-error">{{ form.location.errors.0 }}</div>{% endif %}
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.recurrence_type.id_for_label }}">{{ form.recurrence_type.label }}</label>
           {{ form.recurrence_type }}
@@ -82,18 +87,18 @@
         </div>
       </div>
 
-      <div class="form-group">
+      <div class="form-group"{% if is_edit %} style="margin-bottom: 0;"{% endif %}>
         <label class="form-label" for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
         {{ form.description }}
         {% if form.description.errors %}<div class="form-error">{{ form.description.errors.0 }}</div>{% endif %}
       </div>
 
       {% if not is_edit %}
-      <div class="form-group" style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle);">
-        <label class="form-label" style="margin-bottom: 0.5rem;">{{ form.reminder_offsets.label }}</label>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem;">
+      <div class="option-well" style="margin-bottom: 0;">
+        <div class="form-label" style="margin-bottom: 0.5rem;">{{ form.reminder_offsets.label }}</div>
+        <div class="weekday-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
           {% for checkbox in form.reminder_offsets %}
-          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; cursor: pointer;">
+          <label class="weekday-chip">
             {{ checkbox.tag }}
             <span>{{ checkbox.choice_label }}</span>
           </label>
@@ -102,7 +107,7 @@
       </div>
       {% endif %}
 
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+      <div class="form-footer">
         <a href="{% if is_edit %}{% url 'events:detail' event.pk %}{% else %}{% url 'events:dashboard' %}{% endif %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Event{% endif %}</button>
       </div>

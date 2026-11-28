@@ -5,39 +5,44 @@
 {% block breadcrumb %}Habits &amp; Goals / Goal Categories / {{ category.name }}{% endblock %}
 
 {% block content %}
-<div style="max-width: 900px; margin: 0 auto;">
-  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
-    <div style="display: flex; align-items: center; gap: 0.75rem;">
-      <div style="width: 24px; height: 24px; border-radius: 50%; background-color: {{ category.color }};"></div>
-      <div>
-        <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">{{ category.name }}</h1>
-        {% if category.description %}<div class="text-sm text-muted">{{ category.description }}</div>{% endif %}
+<div class="flex flex-col gap-6" style="max-width: 920px; margin: 0 auto;">
+  <div class="page-header">
+    <div class="page-header-copy flex items-center gap-3">
+      <span class="swatch-dot" style="width: 22px; height: 22px; background-color: {{ category.color }};"></span>
+      <div class="min-w-0">
+        <h1 class="page-title">{{ category.name }}</h1>
+        {% if category.description %}<p class="page-subtitle">{{ category.description }}</p>{% endif %}
       </div>
     </div>
-    <div style="display: flex; gap: 0.5rem;">
+    <div class="page-actions">
       <a href="{% url 'goals:create' %}?category={{ category.id }}" class="btn btn-primary btn-sm">+ New Goal</a>
       <a href="{% url 'goals:categories' %}" class="btn btn-secondary btn-sm">All Categories</a>
     </div>
   </div>
 
-  <div class="card" style="padding: 0; overflow: hidden;">
-    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
-      <h3 class="card-title">Goals in {{ category.name }} ({{ goals|length }})</h3>
+  <div class="ledger-sheet">
+    <div class="ledger-header">
+      <h2 class="ledger-title">Goals in {{ category.name }} ({{ goals|length }})</h2>
     </div>
     {% if goals %}
-    <div style="display: flex; flex-direction: column;">
+    <div>
       {% for g in goals %}
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border-subtle);">
-        <div>
-          <a href="{% url 'goals:detail' g.id %}" style="font-weight: 600; color: var(--text-main); text-decoration: none;">{{ g.title }}</a>
-          <div class="text-xs text-muted">{{ g.get_status_display }} &bull; {{ g.progress }}%</div>
+      <div class="ledger-row" style="align-items: center;">
+        <div class="min-w-0">
+          <a href="{% url 'goals:detail' g.id %}" class="ledger-item-title">{{ g.title }}</a>
+          <div class="flex flex-wrap gap-3 text-xs text-muted" style="margin-top: 0.25rem;">
+            <span>{{ g.get_status_display }}</span>
+            <span class="font-mono tabular-nums">{{ g.progress }}%</span>
+          </div>
         </div>
         <a href="{% url 'goals:detail' g.id %}" class="btn btn-secondary btn-sm">Open</a>
       </div>
       {% endfor %}
     </div>
     {% else %}
-    <div style="padding: 2.5rem; text-align: center;" class="text-sm text-muted">No goals assigned to this category yet.</div>
+    <div class="empty-state">
+      <p class="text-sm text-muted" style="margin-bottom: 0;">No goals assigned to this category yet.</p>
+    </div>
     {% endif %}
   </div>
 </div>

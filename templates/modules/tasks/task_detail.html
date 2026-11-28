@@ -2,32 +2,31 @@
 {% load i18n %}
 
 {% block title %}{{ task.title }} | Tasks | LifeManager{% endblock %}
+{% block breadcrumb %}Execution &amp; Goals / Tasks / {{ task.title }}{% endblock %}
 
 {% block content %}
-<div style="max-width: 1040px; margin: 0 auto;">
+<div class="flex flex-col gap-6">
 
-  <!-- Breadcrumbs for Nested Hierarchy -->
-  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
-    <ol style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
+  <nav aria-label="Breadcrumb">
+    <ol class="flex flex-wrap items-center gap-2 text-sm" style="margin: 0; padding: 0;">
       <li>
-        <a href="{% url 'tasks:list' %}" style="color: var(--text-muted); text-decoration: none;">Tasks</a>
+        <a href="{% url 'tasks:list' %}" class="text-muted">Tasks</a>
       </li>
       {% for ancestor in ancestors %}
-      <li style="color: var(--border-strong);">&rsaquo;</li>
+      <li class="text-muted" aria-hidden="true">&rsaquo;</li>
       <li>
-        <a href="{% url 'tasks:detail' ancestor.id %}" style="color: var(--text-muted); text-decoration: none;">{{ ancestor.title }}</a>
+        <a href="{% url 'tasks:detail' ancestor.id %}" class="text-muted">{{ ancestor.title }}</a>
       </li>
       {% endfor %}
-      <li style="color: var(--border-strong);">&rsaquo;</li>
-      <li style="font-weight: 600; color: var(--text-primary);">{{ task.title }}</li>
+      <li class="text-muted" aria-hidden="true">&rsaquo;</li>
+      <li class="font-semibold" style="color: var(--text-main);">{{ task.title }}</li>
     </ol>
   </nav>
 
-  <!-- Unfinished Prerequisites Alert (if attempting completion) -->
   {% if unfinished_prereqs %}
-  <div class="alert alert-warning" style="margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
-    <div style="display: flex; align-items: center; gap: 0.5rem; font-weight: 600;">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <div class="callout callout-warning flex-col gap-2" style="margin-bottom: 0;">
+    <div class="flex items-center gap-2 font-semibold">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
         <line x1="12" y1="9" x2="12" y2="13"></line>
         <line x1="12" y1="17" x2="12.01" y2="17"></line>
@@ -38,69 +37,61 @@
       This task has <strong>{{ unfinished_prereqs|length }} unfinished prerequisite{{ unfinished_prereqs|length|pluralize }}</strong>.
       You can still complete it, but reviewing your prerequisites first is recommended:
     </div>
-    <ul style="margin: 0; padding-left: 1.25rem; font-size: 0.875rem;">
+    <ul class="flex flex-col gap-1 text-sm" style="margin: 0; padding-left: 1rem;">
       {% for prereq in unfinished_prereqs %}
       <li>
-        <a href="{% url 'tasks:detail' prereq.id %}" style="font-weight: 600; text-decoration: underline;">{{ prereq.title }}</a>
-        <span class="badge" style="font-size: 0.75rem; margin-left: 0.25rem;">{{ prereq.get_status_display }}</span>
+        <a href="{% url 'tasks:detail' prereq.id %}" class="font-semibold" style="text-decoration: underline;">{{ prereq.title }}</a>
+        <span class="badge badge-warning" style="margin-left: 0.25rem;">{{ prereq.get_status_display }}</span>
       </li>
       {% endfor %}
     </ul>
   </div>
   {% endif %}
 
-  <!-- Task Detail Main Card -->
-  <div class="card" style="padding: 1.75rem; margin-bottom: 1.5rem;">
-    <!-- Top Metadata & Actions Row -->
-    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem;">
-      <div>
-        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
-          <!-- Category Badge -->
+  <div class="card flex flex-col gap-5">
+    <div class="page-header" style="padding-bottom: 1rem;">
+      <div class="page-header-copy">
+        <div class="flex flex-wrap items-center gap-2" style="margin-bottom: 0.5rem;">
           {% if task.category %}
-          <span class="badge" style="background-color: {{ task.category.color }}22; color: {{ task.category.color }}; border: 1px solid {{ task.category.color }}44;">
+          <span class="chip">
+            <span class="chip-dot" style="background-color: {{ task.category.color }};"></span>
             {{ task.category.name }}
           </span>
           {% endif %}
 
-          <!-- Priority Pill -->
           {% if task.priority == 'HIGH' %}
           <span class="badge badge-danger">High Priority</span>
           {% elif task.priority == 'LOW' %}
-          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Low</span>
+          <span class="badge badge-secondary">Low</span>
           {% else %}
           <span class="badge badge-secondary">Medium Priority</span>
           {% endif %}
 
-          <!-- Status Badge -->
           {% if task.status == 'COMPLETED' %}
           <span class="badge badge-success">Completed</span>
           {% elif task.status == 'IN_PROGRESS' %}
           <span class="badge badge-primary">In Progress</span>
           {% else %}
-          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted);">Pending</span>
+          <span class="badge badge-secondary">Pending</span>
           {% endif %}
 
           {% if task.parent %}
-          <span class="badge" style="background: var(--bg-surface-hover); color: var(--text-muted); border: 1px dashed var(--border-strong);">
-            Hierarchy Level {{ task.get_hierarchy_depth }}
-          </span>
+          <span class="badge badge-secondary">Hierarchy Level {{ task.get_hierarchy_depth }}</span>
           {% endif %}
         </div>
 
-        <h1 style="font-size: 1.75rem; font-weight: 700; margin-bottom: 0.5rem; {% if task.status == 'COMPLETED' %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
+        <h1 class="page-title" {% if task.status == 'COMPLETED' %}style="text-decoration: line-through; color: var(--text-muted);"{% endif %}>
           {{ task.title }}
         </h1>
       </div>
 
-      <!-- Action Buttons -->
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-        <!-- Complete Action Button -->
+      <div class="page-actions">
         {% if task.status != 'COMPLETED' %}
         <form method="POST" action="{% url 'tasks:complete' task.id %}" style="margin: 0;" onsubmit="{% if unfinished_prereqs %}return confirm('Warning: This task has {{ unfinished_prereqs|length }} unfinished prerequisite(s). Mark completed anyway?');{% endif %}">
           {% csrf_token %}
           <input type="hidden" name="acknowledged" value="1">
-          <button type="submit" class="btn btn-primary btn-sm" style="background-color: var(--color-success); border-color: var(--color-success);">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <button type="submit" class="btn btn-primary btn-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
             Mark Done
@@ -110,14 +101,12 @@
         <form method="POST" action="{% url 'tasks:status_change' task.id %}" style="margin: 0;">
           {% csrf_token %}
           <input type="hidden" name="status" value="IN_PROGRESS">
-          <button type="submit" class="btn btn-secondary btn-sm" title="Reopen Task">
-            Reopen Task
-          </button>
+          <button type="submit" class="btn btn-secondary btn-sm" title="Reopen Task">Reopen Task</button>
         </form>
         {% endif %}
 
         <a href="{% url 'tasks:create' %}?parent={{ task.id }}" class="btn btn-secondary btn-sm">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
@@ -125,7 +114,7 @@
         </a>
 
         <a href="{% url 'tasks:edit' task.id %}" class="btn btn-secondary btn-sm">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 20h9"></path>
             <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
           </svg>
@@ -134,8 +123,8 @@
 
         <form method="POST" action="{% url 'tasks:delete' task.id %}" style="display: inline; margin: 0;" onsubmit="return confirm('Move this task and all its subtasks to the Recycle Bin?');">
           {% csrf_token %}
-          <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--color-danger);" title="Delete Task">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="submit" class="btn btn-secondary btn-sm btn-icon text-danger" title="Delete Task" aria-label="Delete Task">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
             </svg>
@@ -144,68 +133,59 @@
       </div>
     </div>
 
-    <!-- Description -->
     {% if task.description %}
-    <div class="text-sm" style="margin-bottom: 1.5rem; line-height: 1.6; white-space: pre-wrap; color: var(--text-secondary);">
-      {{ task.description }}
-    </div>
+    <div class="prose-body text-secondary" style="white-space: pre-wrap;">{{ task.description }}</div>
     {% endif %}
 
-    <!-- Progress Indicator Bar -->
-    <div style="background: var(--bg-surface-hover); border-radius: var(--radius-md); padding: 1rem 1.25rem; border: 1px solid var(--border-subtle); margin-bottom: 1.5rem;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-        <span class="text-xs font-semibold text-muted" style="text-transform: uppercase;">Overall Progress</span>
-        <span style="font-size: 1.125rem; font-weight: 700; color: {% if task.progress == 100 %}var(--color-success){% else %}var(--color-primary){% endif %};">{{ task.progress }}%</span>
+    <div class="option-well">
+      <div class="flex justify-between items-center" style="margin-bottom: 0.5rem;">
+        <span class="kpi-label">Overall Progress</span>
+        <span class="font-mono tabular-nums font-bold {% if task.progress == 100 %}text-success{% else %}text-primary{% endif %}" style="font-size: 1.0625rem;">{{ task.progress }}%</span>
       </div>
-      <div style="height: 10px; background: var(--bg-surface); border-radius: 5px; overflow: hidden; border: 1px solid var(--border-subtle);">
-        <div style="height: 100%; width: {{ task.progress }}%; background: {% if task.progress == 100 %}var(--color-success){% else %}var(--color-primary){% endif %}; transition: width var(--transition-fast);"></div>
+      <div class="progress-track" style="height: 9px;">
+        <div class="progress-fill" style="width: {{ task.progress }}%;{% if task.progress == 100 %} background-color: var(--color-success);{% endif %}"></div>
       </div>
-      <div class="text-xs text-muted" style="margin-top: 0.375rem;">
+      <div class="text-xs text-muted" style="margin-top: 0.45rem;">
         {% if direct_subtasks %}
         Progress reflects aggregate completion across {{ direct_subtasks|length }} direct subtask{{ direct_subtasks|length|pluralize }} and nested descendants.
         {% else %}
-        Leaf task progress (0% Pending &bull; 50% In Progress &bull; 100% Completed).
+        Leaf task progress (0% Pending / 50% In Progress / 100% Completed).
         {% endif %}
       </div>
     </div>
 
-    <!-- Metadata Details Bar -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; border-top: 1px solid var(--border-subtle); padding-top: 1.25rem;">
-      <div>
-        <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Due Date</div>
-        <div style="font-weight: 600; margin-top: 0.25rem; {% if task.is_overdue %}color: var(--color-danger);{% endif %}">
+    <div class="kpi-strip">
+      <div class="kpi-cell">
+        <div class="kpi-label">Due Date</div>
+        <div class="text-sm font-semibold {% if task.is_overdue %}text-danger{% endif %}">
           {{ task.due_date|date:"F j, Y"|default:"None scheduled" }}
-          {% if task.is_overdue %}<span class="text-xs" style="color: var(--color-danger);">(Overdue)</span>{% endif %}
+          {% if task.is_overdue %}<span class="text-xs text-danger">(Overdue)</span>{% endif %}
         </div>
       </div>
-
-      <div>
-        <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Created</div>
-        <div class="text-sm" style="margin-top: 0.25rem;">{{ task.created_at|date:"M d, Y H:i" }}</div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Created</div>
+        <div class="text-sm font-mono tabular-nums">{{ task.created_at|date:"M d, Y H:i" }}</div>
       </div>
-
-      <div>
-        <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Last Modified</div>
-        <div class="text-sm" style="margin-top: 0.25rem;">{{ task.updated_at|date:"M d, Y H:i" }}</div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Last Modified</div>
+        <div class="text-sm font-mono tabular-nums">{{ task.updated_at|date:"M d, Y H:i" }}</div>
       </div>
-
       {% if task.completed_at %}
-      <div>
-        <div class="text-xs text-muted" style="text-transform: uppercase; font-weight: 600;">Completed At</div>
-        <div class="text-sm" style="margin-top: 0.25rem; color: var(--color-success);">{{ task.completed_at|date:"M d, Y H:i" }}</div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Completed At</div>
+        <div class="text-sm font-mono tabular-nums text-success">{{ task.completed_at|date:"M d, Y H:i" }}</div>
       </div>
       {% endif %}
     </div>
   </div>
 
-  <!-- Time Tracking & Timer Integration Card -->
-  <div class="card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;">
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+  <div class="card flex flex-col gap-4">
+    <div class="card-header" style="margin-bottom: 0;">
       <div>
-        <h3 class="card-title" style="margin-bottom: 0.125rem;">Time Tracking &amp; Focus Effort</h3>
+        <h2 class="card-title">Time Tracking &amp; Focus Effort</h2>
         <span class="text-xs text-muted">Direct task effort tracked separately from subtask rollup to prevent double-counting.</span>
       </div>
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="flex flex-wrap gap-2">
         {% if time_summary.active_timer %}
           {% if time_summary.active_timer.status == 'RUNNING' %}
           <form method="post" action="{% url 'time_tracking:timer_pause' time_summary.active_timer.pk %}" style="margin: 0;">
@@ -237,22 +217,22 @@
       </div>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem;">
-      <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
-        <div class="text-xs text-muted font-semibold">Direct Task Time</div>
-        <div class="font-bold" style="font-size: 1.125rem;">{{ time_summary.direct_formatted }}</div>
+    <div class="kpi-strip">
+      <div class="kpi-cell">
+        <div class="kpi-label">Direct Task Time</div>
+        <div class="kpi-value" style="font-size: 1.25rem;">{{ time_summary.direct_formatted }}</div>
         <div class="text-xs text-muted">{{ time_summary.direct_entry_count }} entr{{ time_summary.direct_entry_count|pluralize:"y,ies" }}</div>
       </div>
       {% if direct_subtasks or time_summary.subtasks_seconds > 0 %}
-      <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
-        <div class="text-xs text-muted font-semibold">Subtasks Time</div>
-        <div class="font-bold" style="font-size: 1.125rem;">{{ time_summary.subtasks_formatted }}</div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Subtasks Time</div>
+        <div class="kpi-value" style="font-size: 1.25rem;">{{ time_summary.subtasks_formatted }}</div>
         <div class="text-xs text-muted">Combined subtree: {{ time_summary.subtree_formatted }}</div>
       </div>
       {% endif %}
-      <div style="padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm);">
-        <div class="text-xs text-muted font-semibold">Estimated Duration</div>
-        <div class="font-bold" style="font-size: 1.125rem;">{% if time_summary.planned_formatted %}{{ time_summary.planned_formatted }}{% else %}Not set{% endif %}</div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Estimated Duration</div>
+        <div class="kpi-value" style="font-size: 1.25rem;">{% if time_summary.planned_formatted %}{{ time_summary.planned_formatted }}{% else %}Not set{% endif %}</div>
         {% if time_summary.variance_seconds is not None %}
           <div class="text-xs {% if time_summary.variance_over %}text-danger{% else %}text-muted{% endif %}">
             {% if time_summary.variance_over %}+{{ time_summary.variance_formatted }} over estimate{% else %}{{ time_summary.variance_formatted }} remaining/under{% endif %}
@@ -262,26 +242,29 @@
     </div>
 
     {% if time_summary.recent_entries %}
-    <div style="margin-top: 0.875rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 0.375rem;">
+    <div class="flex flex-col gap-2" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
       {% for entry in time_summary.recent_entries|slice:":4" %}
-      <a href="{% url 'time_tracking:entry_detail' entry.pk %}" style="display: flex; justify-content: space-between; font-size: 0.8125rem; text-decoration: none; color: inherit;">
-        <span>{{ entry.date|date:"M j" }} · {{ entry.get_source_display }} · {{ entry.effective_target_title }}</span>
-        <strong>{{ entry.formatted_duration }}</strong>
+      <a href="{% url 'time_tracking:entry_detail' entry.pk %}" class="mini-row">
+        <div class="flex flex-wrap gap-3 text-sm">
+          <span>{{ entry.date|date:"M j" }}</span>
+          <span class="text-muted">{{ entry.get_source_display }}</span>
+          <span class="font-semibold">{{ entry.effective_target_title }}</span>
+        </div>
+        <strong class="font-mono tabular-nums text-sm">{{ entry.formatted_duration }}</strong>
       </a>
       {% endfor %}
     </div>
     {% endif %}
   </div>
 
-  <!-- Interactive Nested Subtasks Hierarchy -->
-  <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 2rem;">
-    <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center;">
+  <div class="ledger-sheet">
+    <div class="ledger-header">
       <div>
-        <h3 class="card-title">Nested Subtasks</h3>
+        <h2 class="ledger-title">Nested Subtasks</h2>
         <span class="text-xs text-muted">{{ direct_subtasks|length }} Direct Subtask{{ direct_subtasks|length|pluralize }}</span>
       </div>
       <button type="button" class="btn btn-secondary btn-sm" onclick="toggleSubtaskForm()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="12" y1="5" x2="12" y2="19"></line>
           <line x1="5" y1="12" x2="19" y2="12"></line>
         </svg>
@@ -289,222 +272,210 @@
       </button>
     </div>
 
-    <!-- Quick Add Subtask Inline Form (Collapsible) -->
-    <div id="quick-subtask-form" style="display: none; padding: 1.25rem 1.5rem; background: var(--bg-surface-hover); border-bottom: 1px solid var(--border-subtle);">
-      <h4 style="font-size: 0.9375rem; font-weight: 600; margin-bottom: 0.75rem;">Add New Subtask to {{ task.title }}</h4>
-      <form method="POST" action="{% url 'tasks:subtask_create' task.id %}" style="display: flex; flex-direction: column; gap: 0.75rem;">
+    <div id="quick-subtask-form" class="option-well" style="display: none; border-radius: 0; border-left: none; border-right: none; border-top: none;">
+      <div class="text-sm font-semibold" style="margin-bottom: 0.625rem;">Add New Subtask to {{ task.title }}</div>
+      <form method="POST" action="{% url 'tasks:subtask_create' task.id %}" style="margin: 0;">
         {% csrf_token %}
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <input type="text" name="title" class="form-input" placeholder="Subtask title..." required style="flex: 2; min-width: 220px;">
-          <select name="priority" class="form-input" style="flex: 1; min-width: 120px;">
+        <div class="flex flex-wrap gap-2">
+          <input type="text" name="title" class="form-input" placeholder="Subtask title..." required style="flex: 2; min-width: 200px;">
+          <select name="priority" class="form-select" style="flex: 1; min-width: 120px;">
             <option value="MEDIUM">Medium Priority</option>
             <option value="HIGH">High Priority</option>
             <option value="LOW">Low Priority</option>
           </select>
           <input type="date" name="due_date" class="form-input" style="flex: 1; min-width: 140px;">
-          <button type="submit" class="btn btn-primary btn-sm" style="padding: 0.5rem 1rem;">Add Subtask</button>
+          <button type="submit" class="btn btn-primary btn-sm">Add Subtask</button>
         </div>
       </form>
     </div>
 
     {% if direct_subtasks %}
-    <div style="display: flex; flex-direction: column; divide-y: 1px solid var(--border-subtle);">
+    <div>
       {% for sub in direct_subtasks %}
-      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border-subtle); gap: 1rem; {% if sub.status == 'COMPLETED' %}background-color: rgba(16, 185, 129, 0.03);{% endif %}">
-        
-        <!-- Subtask Info -->
-        <div style="display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 240px;">
-          <!-- Quick Status Check -->
+      <div class="ledger-row{% if sub.status == 'COMPLETED' %} ledger-row-completed{% endif %}" style="align-items: center;">
+        <div class="flex items-center gap-3 min-w-0" style="flex: 1 1 260px;">
           <form method="POST" action="{% url 'tasks:status_change' sub.id %}" style="margin: 0;">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             {% if sub.status == 'COMPLETED' %}
             <input type="hidden" name="status" value="IN_PROGRESS">
-            <button type="submit" class="btn btn-icon btn-sm" style="color: var(--color-success); border-color: var(--color-success); width: 24px; height: 24px;" title="Completed! Reopen">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <button type="submit" class="btn btn-icon btn-sm" style="color: var(--color-success); border-color: var(--color-success); width: 24px; height: 24px; min-width: 24px; min-height: 24px;" title="Completed! Reopen">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </button>
             {% else %}
             <input type="hidden" name="status" value="COMPLETED">
-            <button type="submit" class="btn btn-icon btn-sm" style="color: var(--text-muted); border-color: var(--border-strong); width: 24px; height: 24px;" title="Mark Completed">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="submit" class="btn btn-icon btn-sm" style="color: var(--text-muted); border-color: var(--border-strong); width: 24px; height: 24px; min-width: 24px; min-height: 24px;" title="Mark Completed">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="20 6 9 17 4 12"></polyline>
               </svg>
             </button>
             {% endif %}
           </form>
 
-          <div>
-            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-              <a href="{% url 'tasks:detail' sub.id %}" style="font-weight: 600; text-decoration: none; color: var(--text-primary); {% if sub.status == 'COMPLETED' %}text-decoration: line-through; color: var(--text-muted);{% endif %}">
+          <div class="min-w-0" style="flex: 1;">
+            <div class="ledger-title-line">
+              <a href="{% url 'tasks:detail' sub.id %}" class="ledger-item-title{% if sub.status == 'COMPLETED' %} is-done{% endif %}" style="font-size: 0.9375rem;">
                 {{ sub.title }}
               </a>
 
               {% if sub.category %}
-              <span class="badge" style="background-color: {{ sub.category.color }}22; color: {{ sub.category.color }}; border: 1px solid {{ sub.category.color }}44; font-size: 0.75rem;">
+              <span class="chip">
+                <span class="chip-dot" style="background-color: {{ sub.category.color }};"></span>
                 {{ sub.category.name }}
               </span>
               {% endif %}
 
-              <!-- Status Badge -->
               {% if sub.status == 'COMPLETED' %}
-              <span class="badge badge-success" style="font-size: 0.7rem;">Done</span>
+              <span class="badge badge-success">Done</span>
               {% elif sub.status == 'IN_PROGRESS' %}
-              <span class="badge badge-primary" style="font-size: 0.7rem;">In Progress</span>
+              <span class="badge badge-primary">In Progress</span>
               {% else %}
-              <span class="badge" style="font-size: 0.7rem; background: var(--bg-surface-hover); color: var(--text-muted);">Pending</span>
+              <span class="badge badge-secondary">Pending</span>
               {% endif %}
             </div>
 
-            <!-- Subtask progress bar -->
-            <div style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem;">
-              <div style="width: 120px; height: 4px; background: var(--bg-surface-hover); border-radius: 2px; overflow: hidden; border: 1px solid var(--border-subtle);">
-                <div style="height: 100%; width: {{ sub.progress }}%; background: {% if sub.progress == 100 %}var(--color-success){% else %}var(--color-primary){% endif %};"></div>
+            <div class="flex flex-wrap items-center gap-2" style="margin-top: 0.3rem;">
+              <div class="progress-track" style="width: 110px; height: 5px;">
+                <div class="progress-fill" style="width: {{ sub.progress }}%;{% if sub.progress == 100 %} background-color: var(--color-success);{% endif %}"></div>
               </div>
-              <span class="text-xs text-muted">{{ sub.progress }}%</span>
+              <span class="text-xs text-muted font-mono tabular-nums">{{ sub.progress }}%</span>
               {% if sub.subtasks.count %}
-              <span class="text-xs text-muted">&bull; {{ sub.subtasks.count }} child subtask{{ sub.subtasks.count|pluralize }}</span>
+              <span class="text-xs text-muted">{{ sub.subtasks.count }} child subtask{{ sub.subtasks.count|pluralize }}</span>
               {% endif %}
             </div>
           </div>
         </div>
 
-        <!-- Subtask Due Date -->
-        <div style="min-width: 120px; text-align: right;">
-          {% if sub.due_date %}
-          <span class="text-xs {% if sub.is_overdue %}color: var(--color-danger); font-weight: 600;{% else %}text-muted{% endif %}">
-            {{ sub.due_date|date:"M d, Y" }}
-          </span>
-          {% else %}
-          <span class="text-xs text-muted">&mdash;</span>
-          {% endif %}
-        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <div style="min-width: 100px; text-align: right;">
+            {% if sub.due_date %}
+            <span class="text-xs {% if sub.is_overdue %}text-danger font-semibold{% else %}text-muted{% endif %}">
+              {{ sub.due_date|date:"M d, Y" }}
+            </span>
+            {% else %}
+            <span class="text-xs text-muted">&mdash;</span>
+            {% endif %}
+          </div>
 
-        <!-- Actions -->
-        <div style="display: flex; gap: 0.25rem;">
-          <a href="{% url 'tasks:create' %}?parent={{ sub.id }}" class="btn btn-secondary btn-sm" title="Add Child Subtask">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-          </a>
-          <a href="{% url 'tasks:detail' sub.id %}" class="btn btn-secondary btn-sm" title="View Subtask">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-          </a>
+          <div class="ledger-actions">
+            <a href="{% url 'tasks:create' %}?parent={{ sub.id }}" class="btn btn-secondary btn-sm btn-icon" title="Add Child Subtask" aria-label="Add Child Subtask">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </a>
+            <a href="{% url 'tasks:detail' sub.id %}" class="btn btn-secondary btn-sm btn-icon" title="View Subtask" aria-label="View {{ sub.title }}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </a>
+          </div>
         </div>
       </div>
       {% endfor %}
     </div>
     {% else %}
-    <div style="padding: 2.5rem 1.5rem; text-align: center;">
+    <div class="empty-state">
       <p class="text-sm text-muted" style="margin-bottom: 1rem;">No subtasks created for this task yet.</p>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleSubtaskForm()">
-        Add First Subtask
-      </button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleSubtaskForm()">Add First Subtask</button>
     </div>
     {% endif %}
   </div>
 
-  <!-- Task Dependencies Grid (Prerequisites & Dependents) -->
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
-    <!-- Prerequisites Box -->
-    <div class="card" style="padding: 1.5rem;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-        <div>
-          <h3 class="card-title" style="margin-bottom: 0.125rem;">Prerequisites</h3>
-          <span class="text-xs text-muted">Tasks required before this task can start</span>
-        </div>
+  <div class="split-2col">
+    <div class="card flex flex-col gap-4">
+      <div>
+        <h2 class="card-title">Prerequisites</h2>
+        <span class="text-xs text-muted">Tasks required before this task can start</span>
       </div>
 
-      <!-- Add Prerequisite Form -->
-      <form method="POST" action="{% url 'tasks:dependency_add' task.id %}" style="display: flex; gap: 0.5rem; margin-bottom: 1.25rem;">
+      <form method="POST" action="{% url 'tasks:dependency_add' task.id %}" class="flex gap-2" style="margin: 0;">
         {% csrf_token %}
-        <div style="flex: 1;">
+        <div style="flex: 1; min-width: 0;">
           {{ dependency_form.prerequisite }}
         </div>
         <button type="submit" class="btn btn-primary btn-sm">Add</button>
       </form>
 
-      <!-- Prerequisites List -->
       {% if prerequisites %}
-      <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+      <div class="flex flex-col gap-2">
         {% for prereq in prerequisites %}
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.625rem 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-          <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <a href="{% url 'tasks:detail' prereq.id %}" style="font-size: 0.875rem; font-weight: 600; text-decoration: none; color: var(--text-primary);">
+        <div class="mini-row">
+          <div class="flex items-center gap-2 min-w-0">
+            <a href="{% url 'tasks:detail' prereq.id %}" class="text-sm font-semibold" style="color: var(--text-main);">
               {{ prereq.title }}
             </a>
             {% if prereq.status == 'COMPLETED' %}
-            <span class="badge badge-success" style="font-size: 0.7rem;">Done</span>
+            <span class="badge badge-success">Done</span>
             {% else %}
-            <span class="badge badge-warning" style="font-size: 0.7rem;">Incomplete</span>
+            <span class="badge badge-warning">Incomplete</span>
             {% endif %}
           </div>
 
           <form method="POST" action="{% url 'tasks:dependency_remove' task.id prereq.id %}" style="margin: 0;" onsubmit="return confirm('Remove prerequisite?');">
             {% csrf_token %}
-            <button type="submit" class="btn btn-icon btn-sm" style="color: var(--color-danger); width: 22px; height: 22px;" title="Remove dependency">&times;</button>
+            <button type="submit" class="btn btn-ghost btn-sm btn-icon text-danger" title="Remove dependency" aria-label="Remove prerequisite" style="width: 26px; height: 26px; min-width: 26px; min-height: 26px;">&times;</button>
           </form>
         </div>
         {% endfor %}
       </div>
       {% else %}
-      <p class="text-xs text-muted" style="font-style: italic; margin: 0;">No prerequisites defined. This task can be started immediately.</p>
+      <p class="text-xs text-muted" style="margin: 0;">No prerequisites defined. This task can be started immediately.</p>
       {% endif %}
     </div>
 
-    <!-- Dependent Tasks Box -->
-    <div class="card" style="padding: 1.5rem;">
-      <div style="margin-bottom: 1rem;">
-        <h3 class="card-title" style="margin-bottom: 0.125rem;">Dependent Tasks</h3>
+    <div class="card flex flex-col gap-4">
+      <div>
+        <h2 class="card-title">Dependent Tasks</h2>
         <span class="text-xs text-muted">Tasks waiting for this task to finish</span>
       </div>
 
       {% if dependent_tasks %}
-      <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+      <div class="flex flex-col gap-2">
         {% for dep in dependent_tasks %}
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.625rem 0.875rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-          <a href="{% url 'tasks:detail' dep.id %}" style="font-size: 0.875rem; font-weight: 600; text-decoration: none; color: var(--text-primary);">
+        <div class="mini-row">
+          <a href="{% url 'tasks:detail' dep.id %}" class="text-sm font-semibold" style="color: var(--text-main);">
             {{ dep.title }}
           </a>
-          <span class="badge" style="font-size: 0.7rem;">{{ dep.get_status_display }}</span>
+          <span class="badge badge-secondary">{{ dep.get_status_display }}</span>
         </div>
         {% endfor %}
       </div>
       {% else %}
-      <p class="text-xs text-muted" style="font-style: italic; margin: 0;">No other tasks currently depend on this task.</p>
+      <p class="text-xs text-muted" style="margin: 0;">No other tasks currently depend on this task.</p>
       {% endif %}
     </div>
   </div>
 
-  <!-- Related Goals Card (Phase 5) -->
-  <div class="card" style="padding: 1.5rem; margin-bottom: 2rem;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+  <div class="card flex flex-col gap-4">
+    <div class="card-header" style="margin-bottom: 0;">
       <div>
-        <h3 class="card-title" style="margin-bottom: 0.125rem;">Related Goals</h3>
+        <h2 class="card-title">Related Goals</h2>
         <span class="text-xs text-muted">Long-term goals linked to this task</span>
       </div>
       <a href="{% url 'goals:list' %}" class="btn btn-secondary btn-sm">View Goals</a>
     </div>
 
     {% if related_goals %}
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem;">
+    <div class="split-auto" style="gap: 0.75rem;">
       {% for g in related_goals %}
-      <a href="{% url 'goals:detail' g.id %}" style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); text-decoration: none; color: inherit;">
-        <div>
-          <div style="font-weight: 600; font-size: 0.9375rem;">{{ g.title }}</div>
-          <div class="text-xs text-muted">{{ g.get_status_display }} &bull; {{ g.get_priority_display }}</div>
+      <a href="{% url 'goals:detail' g.id %}" class="mini-row">
+        <div class="min-w-0">
+          <div class="font-semibold text-sm">{{ g.title }}</div>
+          <div class="flex gap-2 text-xs text-muted">
+            <span>{{ g.get_status_display }}</span>
+            <span>{{ g.get_priority_display }}</span>
+          </div>
         </div>
-        <span class="badge {% if g.progress == 100 %}badge-success{% else %}badge-primary{% endif %}">{{ g.progress }}%</span>
+        <span class="badge {% if g.progress == 100 %}badge-success{% else %}badge-primary{% endif %} font-mono tabular-nums">{{ g.progress }}%</span>
       </a>
       {% endfor %}
     </div>
     {% else %}
-    <p class="text-xs text-muted" style="font-style: italic; margin: 0;">No goals linked to this task yet. Link tasks from any Goal detail page.</p>
+    <p class="text-xs text-muted" style="margin: 0;">No goals linked to this task yet. Link tasks from any Goal detail page.</p>
     {% endif %}
   </div>
 

@@ -2,21 +2,21 @@
 {% load i18n %}
 
 {% block title %}{% if is_create %}Create Task{% else %}Edit Task: {{ task.title }}{% endif %} | LifeManager{% endblock %}
+{% block breadcrumb %}Execution &amp; Goals / Tasks / {% if is_create %}New Task{% else %}Edit Task{% endif %}{% endblock %}
 
 {% block content %}
-<div style="max-width: 680px; margin: 0 auto;">
+<div class="flex flex-col gap-5 form-sheet-wide" style="max-width: 720px; margin: 0 auto;">
 
-  <!-- Breadcrumb -->
-  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
-    <ol style="display: flex; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
-      <li><a href="{% url 'tasks:list' %}" style="color: var(--text-muted); text-decoration: none;">Tasks</a></li>
-      <li style="color: var(--border-strong);">&rsaquo;</li>
-      <li style="font-weight: 600; color: var(--text-primary);">{% if is_create %}New Task{% else %}Edit Task{% endif %}</li>
+  <nav aria-label="Breadcrumb">
+    <ol class="flex items-center gap-2 text-sm" style="margin: 0; padding: 0;">
+      <li><a href="{% url 'tasks:list' %}" class="text-muted">Tasks</a></li>
+      <li class="text-muted" aria-hidden="true">&rsaquo;</li>
+      <li class="font-semibold" style="color: var(--text-main);">{% if is_create %}New Task{% else %}Edit Task{% endif %}</li>
     </ol>
   </nav>
 
-  <div class="card" style="padding: 2rem;">
-    <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.25rem;">
       {% if is_create %}Create Task or Subtask{% else %}Edit Task Details{% endif %}
     </h1>
     <p class="text-sm text-muted" style="margin-bottom: 1.5rem;">
@@ -27,27 +27,22 @@
       {% csrf_token %}
 
       {% if form.non_field_errors %}
-      <div class="alert alert-danger" style="margin-bottom: 1.25rem;">
-        {{ form.non_field_errors }}
-      </div>
+      <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
 
-      <!-- Title -->
       <div class="form-group">
         <label class="form-label" for="id_title">Task Title *</label>
         {{ form.title }}
         {% if form.title.errors %}<div class="form-error">{{ form.title.errors }}</div>{% endif %}
       </div>
 
-      <!-- Description -->
       <div class="form-group">
         <label class="form-label" for="id_description">Description (Optional)</label>
         {{ form.description }}
         {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
       </div>
 
-      <!-- Priority & Status Grid -->
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="id_priority">Priority</label>
           {{ form.priority }}
@@ -61,8 +56,7 @@
         </div>
       </div>
 
-      <!-- Due Date & Category Grid -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+      <div class="split-auto" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
         <div class="form-group">
           <label class="form-label" for="id_due_date">Due Date (Optional)</label>
           {{ form.due_date }}
@@ -82,24 +76,22 @@
         </div>
       </div>
 
-      <!-- Parent Task Hierarchy Selector -->
-      <div class="form-group" style="margin-top: 0.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+      <div class="form-group" style="margin-top: 0.5rem; margin-bottom: 0; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
         <label class="form-label" for="id_parent">Parent Task (For Subtasks)</label>
         {{ form.parent }}
-        <div class="text-xs text-muted" style="margin-top: 0.25rem;">
+        <div class="form-help">
           Leave empty for a root project task. Select an existing task to make this a nested subtask. Self-parenting and cycles are automatically prevented.
         </div>
         {% if form.parent.errors %}<div class="form-error">{{ form.parent.errors }}</div>{% endif %}
       </div>
 
-      <!-- Form Actions -->
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+      <div class="form-footer">
         {% if is_create %}
         <a href="{% url 'tasks:list' %}" class="btn btn-secondary">Cancel</a>
         {% else %}
         <a href="{% url 'tasks:detail' task.id %}" class="btn btn-secondary">Cancel</a>
         {% endif %}
-        <button type="submit" class="btn btn-primary" style="padding: 0.5rem 1.5rem;">
+        <button type="submit" class="btn btn-primary">
           {% if is_create %}Create Task{% else %}Save Changes{% endif %}
         </button>
       </div>

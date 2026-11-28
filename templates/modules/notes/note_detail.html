@@ -4,32 +4,39 @@
 {% block breadcrumb %}Notes / {{ note.title|truncatechars:40 }}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 860px;">
-  <div style="margin-bottom: 1.25rem;">
-    <a href="{% url 'notes:list' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to All Notes</a>
+<div class="flex flex-col gap-6" style="max-width: 72ch; margin: 0 auto;">
+  <div>
+    <a href="{% url 'notes:list' %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to All Notes
+    </a>
   </div>
 
-  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem; border-top: 4px solid {{ note.effective_category_color }};">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
-      <div style="flex: 1; min-width: 240px;">
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+  <article class="prose-sheet flex flex-col gap-5" style="max-width: none; width: 100%; margin: 0;">
+    <div class="page-header" style="padding-bottom: 1rem;">
+      <div class="page-header-copy">
+        <div class="flex flex-wrap items-center gap-2" style="margin-bottom: 0.5rem;">
           {% if note.is_pinned %}
             <span class="badge badge-warning">Pinned</span>
           {% endif %}
-          <span class="badge" style="background: {{ note.effective_category_color }}20; color: {{ note.effective_category_color }};">
+          <span class="chip">
+            <span class="chip-dot" style="background-color: {{ note.effective_category_color }};"></span>
             {{ note.effective_category_name }}
           </span>
           {% if not note.category %}
             <span class="text-xs text-muted">(Snapshot category)</span>
           {% endif %}
         </div>
-        <h1 style="font-size: 1.625rem; margin-bottom: 0.375rem; word-break: break-word;">{{ note.title }}</h1>
-        <div class="text-xs text-muted">
-          Created: {{ note.created_at|date:"M j, Y H:i" }} · Last Modified: {{ note.updated_at|date:"M j, Y H:i" }}
+        <h1 class="page-title" style="word-break: break-word;">{{ note.title }}</h1>
+        <div class="flex flex-wrap gap-3 text-xs text-muted">
+          <span>Created: <span class="font-mono tabular-nums">{{ note.created_at|date:"M j, Y H:i" }}</span></span>
+          <span>Last Modified: <span class="font-mono tabular-nums">{{ note.updated_at|date:"M j, Y H:i" }}</span></span>
         </div>
       </div>
 
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="page-actions">
         <form method="post" action="{% url 'notes:toggle_pin' note.pk %}" style="margin: 0;">
           {% csrf_token %}
           <button type="submit" class="btn btn-secondary btn-sm">{% if note.is_pinned %}Unpin{% else %}Pin Note{% endif %}</button>
@@ -43,30 +50,35 @@
     </div>
 
     {% if active_tags %}
-    <div style="display: flex; gap: 0.375rem; flex-wrap: wrap; margin-bottom: 1rem;">
+    <div class="flex flex-wrap gap-2">
       {% for tag in active_tags %}
-        <a href="{% url 'notes:list' %}?tag={{ tag.pk }}" class="badge" style="background: {{ tag.color }}20; color: {{ tag.color }}; text-decoration: none;">#{{ tag.name }}</a>
+        <a href="{% url 'notes:list' %}?tag={{ tag.pk }}" class="chip" style="text-decoration: none;">
+          <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+          #{{ tag.name }}
+        </a>
       {% endfor %}
     </div>
     {% endif %}
 
-    <div style="padding: 1.125rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle); white-space: pre-wrap; line-height: 1.65; word-break: break-word;">{{ note.content }}</div>
-  </div>
+    <div class="prose-body" style="word-break: break-word;">{{ note.content }}</div>
+  </article>
 
-  <!-- Revision History -->
-  <div class="card" style="padding: 1.25rem 1.5rem;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.875rem; flex-wrap: wrap; gap: 0.5rem;">
-      <h2 style="font-size: 1.0625rem; margin-bottom: 0;">Revision History ({{ revisions|length }})</h2>
+  <section class="ledger-sheet">
+    <div class="ledger-header">
+      <h2 class="ledger-title">Revision History ({{ revisions|length }})</h2>
       <span class="text-xs text-muted">Snapshots recorded automatically whenever title or content changes.</span>
     </div>
 
     {% if revisions %}
-      <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+      <div class="flex flex-col gap-2" style="padding: 1rem 1.375rem;">
         {% for rev in revisions %}
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.75rem; background: var(--bg-surface-hover); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-          <div style="min-width: 0; flex: 1;">
+        <div class="mini-row">
+          <div class="min-w-0" style="flex: 1;">
             <div class="text-sm font-semibold">v{{ rev.revision_number }} — {{ rev.title_snapshot }}</div>
-            <div class="text-xs text-muted">{{ rev.created_at|date:"M j, Y H:i" }}{% if rev.change_summary %} · {{ rev.change_summary }}{% endif %}</div>
+            <div class="flex flex-wrap gap-3 text-xs text-muted">
+              <span class="font-mono tabular-nums">{{ rev.created_at|date:"M j, Y H:i" }}</span>
+              {% if rev.change_summary %}<span>{{ rev.change_summary }}</span>{% endif %}
+            </div>
           </div>
           {% if not forloop.first %}
           <form method="post" action="{% url 'notes:restore_revision' note.pk rev.pk %}" onsubmit="return confirm('Restore note content to version v{{ rev.revision_number }}?');" style="margin: 0;">
@@ -79,7 +91,11 @@
         </div>
         {% endfor %}
       </div>
+    {% else %}
+      <div class="empty-state" style="padding: 1.75rem 1.25rem;">
+        <p class="text-sm text-muted" style="margin-bottom: 0;">Initial version recorded.</p>
+      </div>
     {% endif %}
-  </div>
+  </section>
 </div>
 {% endblock %}

@@ -449,6 +449,21 @@
   }
 }
 
+/* Narrow Tablet Header Compression (<= 860px) */
+@media (max-width: 860px) {
+  .header-breadcrumb {
+    max-width: 140px;
+  }
+
+  .header-timer-title {
+    display: none;
+  }
+
+  .header-timer-pill {
+    max-width: none;
+  }
+}
+
 /* Mobile Compact Breakpoint (<= 640px, including 390px) */
 @media (max-width: 640px) {
   .top-header {

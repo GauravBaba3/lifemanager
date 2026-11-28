@@ -5,18 +5,18 @@
 {% block breadcrumb %}Habits &amp; Goals / {% if is_create %}New Habit{% else %}Edit Habit{% endif %}{% endblock %}
 
 {% block content %}
-<div style="max-width: 720px; margin: 0 auto;">
+<div class="flex flex-col gap-5 form-sheet-wide" style="max-width: 720px; margin: 0 auto;">
 
-  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
-    <ol style="display: flex; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
-      <li><a href="{% url 'habits:list' %}" style="color: var(--text-muted); text-decoration: none;">Habits</a></li>
-      <li style="color: var(--border-strong);">&rsaquo;</li>
-      <li style="font-weight: 600; color: var(--text-main);">{% if is_create %}Create Habit{% else %}Edit {{ habit.title }}{% endif %}</li>
+  <nav aria-label="Breadcrumb">
+    <ol class="flex items-center gap-2 text-sm" style="margin: 0; padding: 0;">
+      <li><a href="{% url 'habits:list' %}" class="text-muted">Habits</a></li>
+      <li class="text-muted" aria-hidden="true">&rsaquo;</li>
+      <li class="font-semibold" style="color: var(--text-main);">{% if is_create %}Create Habit{% else %}Edit {{ habit.title }}{% endif %}</li>
     </ol>
   </nav>
 
-  <div class="card" style="padding: 2rem;">
-    <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.25rem;">
       {% if is_create %}Create New Habit{% else %}Edit Habit &amp; Schedule{% endif %}
     </h1>
     <p class="text-sm text-muted" style="margin-bottom: 1.5rem;">
@@ -27,7 +27,7 @@
       {% csrf_token %}
 
       {% if form.non_field_errors %}
-      <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+      <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
 
       <div class="form-group">
@@ -42,7 +42,7 @@
         {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="id_category">Category</label>
           {{ form.category }}
@@ -56,13 +56,12 @@
         </div>
       </div>
 
-      <!-- Weekdays & Custom Pattern Section -->
-      <div id="schedule-options-box" style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle); margin-bottom: 1.25rem;">
-        <div class="form-group" style="margin-bottom: 0.75rem;">
-          <label class="form-label">Select Expected Weekdays</label>
-          <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem;">
+      <div id="schedule-options-box" class="option-well" style="margin-bottom: 1.25rem;">
+        <div class="form-group" style="margin-bottom: 0.875rem;">
+          <div class="form-label">Select Expected Weekdays</div>
+          <div class="weekday-grid">
             {% for checkbox in form.weekdays %}
-            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.875rem; cursor: pointer;">
+            <label class="weekday-chip">
               {{ checkbox.tag }}
               <span>{{ checkbox.choice_label }}</span>
             </label>
@@ -79,7 +78,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="id_start_date">Start Date *</label>
           {{ form.start_date }}
@@ -94,7 +93,7 @@
       </div>
 
       {% if not is_create %}
-      <div class="form-group" style="padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+      <div class="form-group" style="margin-bottom: 0; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
         <label class="form-label" for="id_effective_date">{{ form.effective_date.label }}</label>
         {{ form.effective_date }}
         <div class="form-help">{{ form.effective_date.help_text }}</div>
@@ -102,7 +101,7 @@
       </div>
       {% endif %}
 
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+      <div class="form-footer">
         {% if is_create %}
         <a href="{% url 'habits:list' %}" class="btn btn-secondary">Cancel</a>
         {% else %}

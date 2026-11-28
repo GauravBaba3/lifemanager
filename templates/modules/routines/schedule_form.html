@@ -1,88 +1,87 @@
 {% extends "base.html" %}
 
 {% block title %}{% if is_new %}New Recurring Schedule{% else %}Edit Schedule: {{ form.instance.title }}{% endif %} | LifeManager{% endblock %}
+{% block breadcrumb %}Daily Flow / Recurring Schedules / {% if is_new %}New Schedule{% else %}Edit Schedule{% endif %}{% endblock %}
 
 {% block content %}
-<div style="max-width: 680px; margin: 0 auto;">
+<div class="flex flex-col gap-6 form-sheet-wide" style="max-width: 700px; margin: 0 auto;">
 
-  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-    <div>
-      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">
-        {% if is_new %}New Recurring Schedule{% else %}Edit Recurring Schedule{% endif %}
-      </h1>
-      <div class="text-sm text-muted">
-        Configure recurrence rules, time intervals, and effective date boundaries.
-      </div>
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">{% if is_new %}New Recurring Schedule{% else %}Edit Recurring Schedule{% endif %}</h1>
+      <p class="page-subtitle">Configure recurrence rules, time intervals, and effective date boundaries.</p>
     </div>
-    <a href="{% url 'routines:schedule_list' %}" class="btn btn-secondary btn-sm">Back to Schedules</a>
+    <div class="page-actions">
+      <a href="{% url 'routines:schedule_list' %}" class="btn btn-secondary btn-sm">Back to Schedules</a>
+    </div>
   </div>
 
-  <div class="card" style="padding: 1.5rem;">
+  <div class="form-sheet">
     <form method="POST">
       {% csrf_token %}
 
       {% if form.non_field_errors %}
-      <div class="alert alert-danger">
+      <div class="callout callout-danger">
         {{ form.non_field_errors }}
       </div>
       {% endif %}
 
       <div class="form-group">
-        <label class="form-label">Schedule Title</label>
+        <label class="form-label" for="{{ form.title.id_for_label }}">Schedule Title</label>
         {{ form.title }}
         {% if form.title.errors %}<div class="form-error">{{ form.title.errors }}</div>{% endif %}
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
-          <label class="form-label">Category</label>
+          <label class="form-label" for="{{ form.category.id_for_label }}">Category</label>
           {{ form.category }}
           {% if form.category.errors %}<div class="form-error">{{ form.category.errors }}</div>{% endif %}
         </div>
         <div class="form-group">
-          <label class="form-label">Priority</label>
+          <label class="form-label" for="{{ form.priority.id_for_label }}">Priority</label>
           {{ form.priority }}
           {% if form.priority.errors %}<div class="form-error">{{ form.priority.errors }}</div>{% endif %}
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
-          <label class="form-label">Start Time</label>
+          <label class="form-label" for="{{ form.start_time.id_for_label }}">Start Time</label>
           {{ form.start_time }}
           {% if form.start_time.errors %}<div class="form-error">{{ form.start_time.errors }}</div>{% endif %}
         </div>
         <div class="form-group">
-          <label class="form-label">End Time</label>
+          <label class="form-label" for="{{ form.end_time.id_for_label }}">End Time</label>
           {{ form.end_time }}
           {% if form.end_time.errors %}<div class="form-error">{{ form.end_time.errors }}</div>{% endif %}
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
-          <label class="form-label">Start Date (Effective From)</label>
+          <label class="form-label" for="{{ form.start_date.id_for_label }}">Start Date (Effective From)</label>
           {{ form.start_date }}
           {% if form.start_date.errors %}<div class="form-error">{{ form.start_date.errors }}</div>{% endif %}
         </div>
         <div class="form-group">
-          <label class="form-label">End Date (Optional)</label>
+          <label class="form-label" for="{{ form.end_date.id_for_label }}">End Date (Optional)</label>
           {{ form.end_date }}
           {% if form.end_date.errors %}<div class="form-error">{{ form.end_date.errors }}</div>{% endif %}
         </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Frequency</label>
+        <label class="form-label" for="id_frequency">Frequency</label>
         {{ form.frequency }}
         {% if form.frequency.errors %}<div class="form-error">{{ form.frequency.errors }}</div>{% endif %}
       </div>
 
-      <div class="form-group" id="weekdays-group" style="display: none; background: var(--bg-surface-hover); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-        <label class="form-label" style="margin-bottom: 0.5rem;">Select Active Weekdays</label>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 0.5rem;">
+      <div class="form-group option-well" id="weekdays-group" style="display: none;">
+        <div class="form-label" style="margin-bottom: 0.5rem;">Select Active Weekdays</div>
+        <div class="weekday-grid">
           {% for checkbox in form.weekdays_list %}
-          <label style="display: flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; cursor: pointer;">
+          <label class="weekday-chip">
             {{ checkbox.tag }}
             <span>{{ checkbox.choice_label }}</span>
           </label>
@@ -92,22 +91,22 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Description / Routine Notes</label>
+        <label class="form-label" for="{{ form.description.id_for_label }}">Description / Routine Notes</label>
         {{ form.description }}
         {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
       </div>
 
-      <div class="form-group" style="margin-top: 1rem;">
-        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="check-row">
           {{ form.is_active }}
-          <span class="text-sm font-semibold">Active Schedule</span>
+          <div>
+            <div class="text-sm font-semibold">Active Schedule</div>
+            <div class="text-xs text-muted">When active, occurrences are automatically generated on your daily planner.</div>
+          </div>
         </label>
-        <div class="text-xs text-muted" style="margin-left: 1.625rem;">
-          When active, occurrences are automatically generated on your daily planner.
-        </div>
       </div>
 
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+      <div class="form-footer">
         <a href="{% url 'routines:schedule_list' %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">
           {% if is_new %}Create Schedule{% else %}Save Changes{% endif %}

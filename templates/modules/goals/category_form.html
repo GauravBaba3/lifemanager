@@ -5,9 +5,18 @@
 {% block breadcrumb %}Habits &amp; Goals / Edit Category{% endblock %}
 
 {% block content %}
-<div style="max-width: 560px; margin: 0 auto;">
-  <div class="card" style="padding: 2rem;">
-    <h1 style="font-size: 1.5rem; margin-bottom: 1.25rem;">Edit Goal Category</h1>
+<div class="flex flex-col gap-5 form-sheet-narrow" style="margin: 0 auto;">
+  <div>
+    <a href="{% url 'goals:categories' %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to Goal Categories
+    </a>
+  </div>
+
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 1.25rem;">Edit Goal Category</h1>
     <form method="POST">
       {% csrf_token %}
       <div class="form-group">
@@ -18,17 +27,17 @@
         <label class="form-label" for="id_description">Description</label>
         {{ form.description }}
       </div>
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-        <div class="form-group">
+      <div class="split-2col">
+        <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="id_color">Color</label>
           {{ form.color }}
         </div>
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="id_icon">Icon</label>
           {{ form.icon }}
         </div>
       </div>
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+      <div class="form-footer">
         <a href="{% url 'goals:categories' %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">Save Changes</button>
       </div>

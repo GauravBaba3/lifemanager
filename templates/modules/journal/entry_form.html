@@ -4,25 +4,30 @@
 {% block breadcrumb %}Daily Journal / {% if is_create %}Write Entry{% else %}Edit Entry{% endif %}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 820px;">
-  <div style="margin-bottom: 1.25rem;">
-    <a href="{% if entry %}{% url 'journal:detail' entry.pk %}{% else %}{% url 'journal:list' %}{% endif %}" class="text-sm text-muted" style="text-decoration: none;">← Back</a>
+<div class="flex flex-col gap-4 form-sheet-wide" style="max-width: 820px; margin: 0 auto;">
+  <div>
+    <a href="{% if entry %}{% url 'journal:detail' entry.pk %}{% else %}{% url 'journal:list' %}{% endif %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back
+    </a>
   </div>
 
-  <div class="card" style="padding: 1.5rem;">
-    <h1 style="font-size: 1.375rem; margin-bottom: 0.25rem;">{% if is_create %}Write Daily Journal Entry{% else %}Edit Journal Entry{% endif %}</h1>
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.25rem;">{% if is_create %}Write Daily Journal Entry{% else %}Edit Journal Entry{% endif %}</h1>
     <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
       Fill in one or more sections below. Original creation timestamps remain preserved.
     </p>
 
     {% if form.non_field_errors %}
-    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
+    <div class="callout callout-danger">{{ form.non_field_errors }}</div>
     {% endif %}
 
     <form method="post">
       {% csrf_token %}
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.date.id_for_label }}">Journal Date</label>
           {{ form.date }}
@@ -54,12 +59,12 @@
         {{ form.mistakes }}
       </div>
 
-      <div class="form-group">
+      <div class="form-group" style="margin-bottom: 0;">
         <label class="form-label" for="{{ form.reflections.id_for_label }}">Personal Reflections</label>
         {{ form.reflections }}
       </div>
 
-      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap;">
+      <div class="form-footer">
         <a href="{% if entry %}{% url 'journal:detail' entry.pk %}{% else %}{% url 'journal:list' %}{% endif %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if is_create %}Save Journal Entry{% else %}Save Changes{% endif %}</button>
       </div>

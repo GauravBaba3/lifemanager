@@ -550,6 +550,13 @@ textarea.form-input:focus,
   box-shadow: 0 0 0 3px var(--color-primary-subtle);
 }
 
+input[type="color"].form-input,
+.form-sheet input[type="color"] {
+  height: 42px;
+  padding: 0.25rem 0.375rem;
+  cursor: pointer;
+}
+
 .form-checkbox {
   width: 1.1rem;
   height: 1.1rem;
@@ -891,4 +898,231 @@ textarea.form-input:focus,
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background-color: var(--bg-app);
+}
+
+/* Balanced Split & Auto Grids */
+.split-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.split-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 768px) {
+  .split-2col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Weekday & Option Selector Box */
+.option-well {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+}
+
+.weekday-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 0.5rem;
+}
+
+.weekday-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.6rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 0.84375rem;
+  cursor: pointer;
+}
+
+.weekday-chip:hover {
+  border-color: var(--border-strong);
+}
+
+/* Category Swatch Dot */
+.swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+/* Subtle Back Link & Compact Row */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.84375rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--color-primary);
+}
+
+.mini-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-app);
+  text-decoration: none;
+  color: inherit;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+a.mini-row:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+/* Timer Console */
+.timer-console {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 1.5rem;
+}
+
+.timer-readout {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2.25rem, 6vw, 3.25rem);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  color: var(--text-main);
+  margin: 0.625rem 0 1.125rem;
+}
+
+/* Progress Tracks & Weekly Bar Charts */
+.progress-track {
+  height: 7px;
+  width: 100%;
+  background-color: var(--bg-subtle);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.progress-fill {
+  height: 100%;
+  background-color: var(--color-primary);
+  border-radius: var(--radius-full);
+  transition: width var(--transition-normal);
+}
+
+.bar-col-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-items: end;
+  min-height: 170px;
+}
+
+.bar-col-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+}
+
+.bar-well {
+  width: 100%;
+  max-width: 44px;
+  height: 112px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.bar-well.is-selected {
+  border: 2px solid var(--color-primary);
+}
+
+.bar-fill {
+  width: 100%;
+  background-color: var(--color-primary);
+}
+
+.bar-col-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .bar-col-grid {
+    gap: 0.25rem;
+  }
+  .bar-col-value {
+    font-size: 0.65rem;
+    white-space: normal;
+    line-height: 1.15;
+  }
+}
+
+/* Editorial Reading Sheet (Notes & Journal Detail) */
+.prose-sheet {
+  max-width: 72ch;
+  margin-left: auto;
+  margin-right: auto;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 2rem;
+}
+
+@media (max-width: 640px) {
+  .prose-sheet {
+    padding: 1.25rem;
+  }
+}
+
+.prose-body {
+  font-size: 0.96875rem;
+  line-height: 1.72;
+  color: var(--text-main);
+  white-space: pre-wrap;
+}
+
+.prose-section {
+  padding-top: 1.25rem;
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.prose-section-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  margin-bottom: 0.45rem;
 }

@@ -4,24 +4,32 @@
 {% block breadcrumb %}Daily Journal / {{ entry.date|date:"Y-m-d" }}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 860px;">
-  <div style="margin-bottom: 1.25rem;">
-    <a href="{% url 'journal:list' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Daily Journal</a>
+<div class="flex flex-col gap-6" style="max-width: 72ch; margin: 0 auto;">
+  <div>
+    <a href="{% url 'journal:list' %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to Daily Journal
+    </a>
   </div>
 
-  <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
-      <div>
-        <a href="{% url 'journal:by_date' %}?date={{ entry.date|date:'Y-m-d' }}" class="badge badge-primary" style="text-decoration: none; margin-bottom: 0.5rem; display: inline-block;">
-          {{ entry.date|date:"l, M j, Y" }}
-        </a>
-        <h1 style="font-size: 1.5rem; margin-bottom: 0.375rem;">{{ entry.display_label }}</h1>
-        <div class="text-xs text-muted">
-          Created: {{ entry.created_at|date:"M j, Y H:i:s" }} · Last Modified: {{ entry.updated_at|date:"M j, Y H:i:s" }}
+  <article class="prose-sheet flex flex-col gap-4" style="max-width: none; width: 100%; margin: 0;">
+    <div class="page-header" style="padding-bottom: 1rem;">
+      <div class="page-header-copy">
+        <div style="margin-bottom: 0.5rem;">
+          <a href="{% url 'journal:by_date' %}?date={{ entry.date|date:'Y-m-d' }}" class="badge badge-primary" style="text-decoration: none;">
+            {{ entry.date|date:"l, M j, Y" }}
+          </a>
+        </div>
+        <h1 class="page-title">{{ entry.display_label }}</h1>
+        <div class="flex flex-wrap gap-3 text-xs text-muted">
+          <span>Created: <span class="font-mono tabular-nums">{{ entry.created_at|date:"M j, Y H:i:s" }}</span></span>
+          <span>Last Modified: <span class="font-mono tabular-nums">{{ entry.updated_at|date:"M j, Y H:i:s" }}</span></span>
         </div>
       </div>
 
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="page-actions">
         <a href="{% url 'journal:create' %}?date={{ entry.date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">+ Another on This Date</a>
         <a href="{% url 'journal:edit' entry.pk %}" class="btn btn-primary btn-sm">Edit</a>
         <form method="post" action="{% url 'journal:delete' entry.pk %}" onsubmit="return confirm('Move this journal entry to Recycle Bin?');" style="margin: 0;">
@@ -31,28 +39,30 @@
       </div>
     </div>
 
-    <div style="display: flex; flex-direction: column; gap: 1rem;">
+    <div class="flex flex-col">
       {% for sec in entry.filled_sections %}
-      <div style="padding: 1rem 1.25rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border-left: 3px solid var(--primary, #2563eb);">
-        <div class="text-xs text-muted font-semibold" style="text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.4rem;">{{ sec.label }}</div>
-        <div style="white-space: pre-wrap; line-height: 1.65; word-break: break-word;">{{ sec.text }}</div>
-      </div>
+      <section class="prose-section"{% if forloop.first %} style="margin-top: 0; border-top: none; padding-top: 0.25rem;"{% endif %}>
+        <div class="prose-section-title">{{ sec.label }}</div>
+        <div class="prose-body" style="word-break: break-word;">{{ sec.text }}</div>
+      </section>
       {% endfor %}
     </div>
-  </div>
+  </article>
 
   {% if same_day_entries %}
-  <div class="card" style="padding: 1.25rem 1.5rem;">
-    <h2 style="font-size: 1rem; margin-bottom: 0.75rem;">Other Entries on {{ entry.date|date:"M j, Y" }}</h2>
-    <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+  <section class="ledger-sheet">
+    <div class="ledger-header">
+      <h2 class="ledger-title">Other Entries on {{ entry.date|date:"M j, Y" }}</h2>
+    </div>
+    <div class="flex flex-col gap-2" style="padding: 1rem 1.375rem;">
       {% for other in same_day_entries %}
-      <a href="{% url 'journal:detail' other.pk %}" style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.625rem 0.75rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); text-decoration: none; color: inherit;">
+      <a href="{% url 'journal:detail' other.pk %}" class="mini-row">
         <span class="font-semibold text-sm">{{ other.display_label }}</span>
-        <span class="text-xs text-muted">{{ other.created_at|date:"H:i" }}</span>
+        <span class="text-xs text-muted font-mono tabular-nums">{{ other.created_at|date:"H:i" }}</span>
       </a>
       {% endfor %}
     </div>
-  </div>
+  </section>
   {% endif %}
 </div>
 {% endblock %}

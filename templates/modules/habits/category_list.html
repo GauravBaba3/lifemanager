@@ -5,27 +5,33 @@
 {% block breadcrumb %}Habits &amp; Goals / Habit Categories{% endblock %}
 
 {% block content %}
-<div style="max-width: 960px; margin: 0 auto;">
-  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
-    <div>
-      <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">Habit Categories</h1>
-      <div class="text-sm text-muted">Organize habits with color-coded categories. Deleting a category preserves all habit history.</div>
+<div class="flex flex-col gap-6" style="max-width: 960px; margin: 0 auto;">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Habit Categories</h1>
+      <p class="page-subtitle">Organize habits with color-coded categories. Deleting a category preserves all habit history.</p>
     </div>
-    <a href="{% url 'habits:list' %}" class="btn btn-secondary btn-sm">&larr; Back to Habits</a>
+    <div class="page-actions">
+      <a href="{% url 'habits:list' %}" class="btn btn-secondary btn-sm">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        Back to Habits
+      </a>
+    </div>
   </div>
 
-  <!-- Search Categories -->
-  <div class="card" style="padding: 1rem; margin-bottom: 1.5rem;">
-    <form method="GET" action="{% url 'habits:categories' %}" style="display: flex; gap: 0.5rem; margin: 0;">
-      <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search habit categories..." style="flex: 1;">
+  <div class="filter-bar">
+    <form method="GET" action="{% url 'habits:categories' %}" class="flex flex-wrap gap-2" style="margin: 0;">
+      <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search habit categories..." style="flex: 1; min-width: 200px;">
       <button type="submit" class="btn btn-primary btn-sm">Search</button>
       {% if query %}<a href="{% url 'habits:categories' %}" class="btn btn-secondary btn-sm">Reset</a>{% endif %}
     </form>
   </div>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1.5rem;">
-    <div class="card" style="padding: 1.5rem;">
-      <h3 class="card-title" style="margin-bottom: 0.5rem;">Create Habit Category</h3>
+  <div class="detail-split">
+    <div class="form-sheet">
+      <h2 class="form-section-title">Create Habit Category</h2>
       <form method="POST" action="{% url 'habits:category_create' %}">
         {% csrf_token %}
         <div class="form-group">
@@ -36,7 +42,7 @@
           <label class="form-label" for="id_description">Description (Optional)</label>
           {{ form.description }}
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+        <div class="split-2col">
           <div class="form-group">
             <label class="form-label" for="id_color">Color</label>
             {{ form.color }}
@@ -46,29 +52,31 @@
             {{ form.icon }}
           </div>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm" style="width: 100%;">Create Category</button>
+        <button type="submit" class="btn btn-primary btn-sm w-full">Create Category</button>
       </form>
     </div>
 
-    <div class="card" style="padding: 0; overflow: hidden;">
-      <div class="card-header" style="padding: 1.25rem 1.5rem; margin-bottom: 0;">
-        <h3 class="card-title">Existing Categories</h3>
-        <span class="text-xs text-muted">{{ categories|length }} Total</span>
+    <div class="ledger-sheet">
+      <div class="ledger-header">
+        <h2 class="ledger-title">Existing Categories</h2>
+        <span class="text-xs text-muted font-mono tabular-nums">{{ categories|length }} Total</span>
       </div>
       {% if categories %}
-      <div style="display: flex; flex-direction: column;">
+      <div>
         {% for cat in categories %}
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border-subtle); gap: 1rem;">
-          <div style="display: flex; align-items: center; gap: 0.75rem;">
-            <div style="width: 18px; height: 18px; border-radius: 50%; background-color: {{ cat.color }}; border: 2px solid var(--border-strong);"></div>
-            <div>
-              <a href="{% url 'habits:category_detail' cat.id %}" style="font-weight: 600; font-size: 0.9375rem; color: var(--text-main); text-decoration: none;">{{ cat.name }}</a>
-              {% if cat.icon %}<span class="text-xs text-muted" style="margin-left: 0.35rem;">[{{ cat.icon }}]</span>{% endif %}
+        <div class="ledger-row" style="align-items: center;">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="swatch-dot" style="background-color: {{ cat.color }};"></span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <a href="{% url 'habits:category_detail' cat.id %}" class="font-semibold text-sm" style="color: var(--text-main);">{{ cat.name }}</a>
+                {% if cat.icon %}<span class="text-xs text-muted">[{{ cat.icon }}]</span>{% endif %}
+              </div>
               {% if cat.description %}<div class="text-xs text-muted">{{ cat.description }}</div>{% endif %}
               <div class="text-xs text-muted">{{ cat.habit_count }} habit{{ cat.habit_count|pluralize }}</div>
             </div>
           </div>
-          <div style="display: flex; gap: 0.35rem;">
+          <div class="ledger-actions">
             <a href="{% url 'habits:category_edit' cat.id %}" class="btn btn-secondary btn-sm">Edit</a>
             <form method="POST" action="{% url 'habits:category_delete' cat.id %}" style="margin: 0;" onsubmit="return confirm('Delete category? Associated habits and history remain preserved.');">
               {% csrf_token %}
@@ -79,7 +87,9 @@
         {% endfor %}
       </div>
       {% else %}
-      <div style="padding: 2.5rem; text-align: center;" class="text-sm text-muted">No habit categories found.</div>
+      <div class="empty-state">
+        <p class="text-sm text-muted" style="margin-bottom: 0;">No habit categories found.</p>
+      </div>
       {% endif %}
     </div>
   </div>

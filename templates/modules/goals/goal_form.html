@@ -5,18 +5,18 @@
 {% block breadcrumb %}Habits &amp; Goals / {% if is_create %}New Goal{% else %}Edit Goal{% endif %}{% endblock %}
 
 {% block content %}
-<div style="max-width: 720px; margin: 0 auto;">
+<div class="flex flex-col gap-5 form-sheet-wide" style="max-width: 720px; margin: 0 auto;">
 
-  <nav aria-label="Breadcrumb" style="margin-bottom: 1rem;">
-    <ol style="display: flex; align-items: center; gap: 0.5rem; list-style: none; padding: 0; margin: 0; font-size: 0.875rem;">
-      <li><a href="{% url 'goals:list' %}" style="color: var(--text-muted); text-decoration: none;">Goals</a></li>
-      <li style="color: var(--border-strong);">&rsaquo;</li>
-      <li style="font-weight: 600; color: var(--text-main);">{% if is_create %}New Goal{% else %}Edit {{ goal.title }}{% endif %}</li>
+  <nav aria-label="Breadcrumb">
+    <ol class="flex items-center gap-2 text-sm" style="margin: 0; padding: 0;">
+      <li><a href="{% url 'goals:list' %}" class="text-muted">Goals</a></li>
+      <li class="text-muted" aria-hidden="true">&rsaquo;</li>
+      <li class="font-semibold" style="color: var(--text-main);">{% if is_create %}New Goal{% else %}Edit {{ goal.title }}{% endif %}</li>
     </ol>
   </nav>
 
-  <div class="card" style="padding: 2rem;">
-    <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.25rem;">
       {% if is_create %}Create New Goal{% else %}Edit Goal Details{% endif %}
     </h1>
     <p class="text-sm text-muted" style="margin-bottom: 1.5rem;">
@@ -27,7 +27,7 @@
       {% csrf_token %}
 
       {% if form.non_field_errors %}
-      <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+      <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
 
       <div class="form-group">
@@ -42,7 +42,7 @@
         {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="id_category">Category</label>
           {{ form.category }}
@@ -56,7 +56,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="id_status">Status</label>
           {{ form.status }}
@@ -71,21 +71,21 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
-        <div class="form-group">
+      <div class="split-2col">
+        <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="id_start_date">Start Date *</label>
           {{ form.start_date }}
           {% if form.start_date.errors %}<div class="form-error">{{ form.start_date.errors }}</div>{% endif %}
         </div>
 
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="id_deadline">Target Deadline (Optional)</label>
           {{ form.deadline }}
           {% if form.deadline.errors %}<div class="form-error">{{ form.deadline.errors }}</div>{% endif %}
         </div>
       </div>
 
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+      <div class="form-footer">
         {% if is_create %}
         <a href="{% url 'goals:list' %}" class="btn btn-secondary">Cancel</a>
         {% else %}

@@ -4,25 +4,24 @@
 {% block breadcrumb %}Notes / All Notes{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 1120px;">
-  <!-- Header -->
-  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
-    <div>
-      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Notes</h1>
-      <p class="text-sm text-muted">
-        {{ total_count }} note{{ total_count|pluralize }} · {{ pinned_count }} pinned
+<div class="flex flex-col gap-6">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Notes</h1>
+      <p class="page-subtitle flex flex-wrap gap-3">
+        <span>{{ total_count }} note{{ total_count|pluralize }}</span>
+        <span>{{ pinned_count }} pinned</span>
       </p>
     </div>
-    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <div class="page-actions">
       <a href="{% url 'notes:categories' %}" class="btn btn-secondary btn-sm">Categories</a>
       <a href="{% url 'notes:tags' %}" class="btn btn-secondary btn-sm">Tags</a>
       <a href="{% url 'notes:create' %}" class="btn btn-primary btn-sm">+ New Note</a>
     </div>
   </div>
 
-  <!-- Search & Filters -->
-  <form method="get" class="card" style="padding: 1.25rem; margin-bottom: 1.5rem;">
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.75rem;">
+  <form method="get" class="filter-bar">
+    <div class="filter-grid">
       <div>
         <label class="form-label text-xs" for="note-q">Search</label>
         <input id="note-q" type="text" name="q" value="{{ q }}" placeholder="Title, content, category, tag..." class="form-input">
@@ -64,24 +63,24 @@
         </select>
       </div>
     </div>
-    <div style="display: flex; gap: 0.5rem; margin-top: 0.875rem; flex-wrap: wrap;">
+    <div class="filter-actions" style="margin-top: 0.875rem;">
       <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
       <a href="{% url 'notes:list' %}" class="btn btn-secondary btn-sm">Clear</a>
     </div>
   </form>
 
-  <!-- Notes Grid -->
   {% if page_obj.object_list %}
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem;">
+    <div class="split-auto" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-items: stretch;">
       {% for note in page_obj.object_list %}
-      <div class="card" style="padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.875rem; border-top: 3px solid {{ note.effective_category_color }};">
-        <div>
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <div style="display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap;">
+      <article class="card flex flex-col justify-between gap-4">
+        <div class="flex flex-col gap-2">
+          <div class="flex justify-between items-start gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               {% if note.is_pinned %}
                 <span class="badge badge-warning">Pinned</span>
               {% endif %}
-              <span class="badge" style="background: {{ note.effective_category_color }}20; color: {{ note.effective_category_color }};">
+              <span class="chip">
+                <span class="chip-dot" style="background-color: {{ note.effective_category_color }};"></span>
                 {{ note.effective_category_name }}
               </span>
             </div>
@@ -89,52 +88,55 @@
             <form method="post" action="{% url 'notes:toggle_pin' note.pk %}" style="margin: 0;">
               {% csrf_token %}
               <input type="hidden" name="next" value="{{ request.get_full_path }}">
-              <button type="submit" class="btn btn-secondary btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" title="{% if note.is_pinned %}Unpin note{% else %}Pin note{% endif %}">
+              <button type="submit" class="btn btn-secondary btn-sm" style="min-height: 26px; padding: 0.15rem 0.55rem; font-size: 0.75rem;" title="{% if note.is_pinned %}Unpin note{% else %}Pin note{% endif %}">
                 {% if note.is_pinned %}Unpin{% else %}Pin{% endif %}
               </button>
             </form>
           </div>
 
-          <a href="{% url 'notes:detail' note.pk %}" style="text-decoration: none; color: inherit;">
-            <h2 style="font-size: 1.0625rem; font-weight: 700; margin-bottom: 0.375rem; word-break: break-word;">{{ note.title }}</h2>
+          <a href="{% url 'notes:detail' note.pk %}" style="color: var(--text-main);">
+            <h2 class="card-title" style="font-size: 1.0625rem; word-break: break-word;">{{ note.title }}</h2>
           </a>
 
-          <p class="text-sm text-muted" style="white-space: pre-line; margin-bottom: 0.625rem; word-break: break-word;">{{ note.excerpt }}</p>
+          <p class="text-sm text-muted" style="white-space: pre-line; margin: 0; word-break: break-word;">{{ note.excerpt }}</p>
 
           {% if note.active_tags %}
-          <div style="display: flex; gap: 0.375rem; flex-wrap: wrap;">
+          <div class="flex flex-wrap gap-2" style="margin-top: 0.25rem;">
             {% for tag in note.active_tags %}
-            <a href="?tag={{ tag.pk }}" class="badge" style="background: {{ tag.color }}20; color: {{ tag.color }}; text-decoration: none; font-size: 0.7rem;">#{{ tag.name }}</a>
+            <a href="?tag={{ tag.pk }}" class="chip" style="font-size: 0.72rem; text-decoration: none;">
+              <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+              #{{ tag.name }}
+            </a>
             {% endfor %}
           </div>
           {% endif %}
         </div>
 
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border-subtle); flex-wrap: wrap;">
-          <span class="text-xs text-muted">Edited {{ note.updated_at|date:"M j, Y H:i" }}</span>
-          <div style="display: flex; gap: 0.375rem;">
+        <div class="flex justify-between items-center gap-2 flex-wrap" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
+          <span class="text-xs text-muted font-mono tabular-nums">Edited {{ note.updated_at|date:"M j, Y H:i" }}</span>
+          <div class="flex gap-2">
             <a href="{% url 'notes:detail' note.pk %}" class="btn btn-secondary btn-sm">Open</a>
             <a href="{% url 'notes:edit' note.pk %}" class="btn btn-secondary btn-sm">Edit</a>
           </div>
         </div>
-      </div>
+      </article>
       {% endfor %}
     </div>
 
     {% if page_obj.has_other_pages %}
-    <div style="display: flex; justify-content: center; gap: 0.5rem; margin-top: 1.5rem; flex-wrap: wrap;">
+    <div class="pagination-bar card" style="justify-content: center; padding: 0.75rem;">
       {% if page_obj.has_previous %}
         <a href="?page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}&category={{ category_filter }}&tag={{ tag_filter }}&pinned={{ pinned_filter }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Previous</a>
       {% endif %}
-      <span class="btn btn-secondary btn-sm" style="pointer-events: none;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      <span class="text-xs text-muted font-mono tabular-nums" style="padding: 0 0.5rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
       {% if page_obj.has_next %}
         <a href="?page={{ page_obj.next_page_number }}&q={{ q|urlencode }}&category={{ category_filter }}&tag={{ tag_filter }}&pinned={{ pinned_filter }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Next</a>
       {% endif %}
     </div>
     {% endif %}
   {% else %}
-    <div class="card" style="padding: 2.5rem 1.5rem; text-align: center;">
-      <h3 style="font-size: 1.125rem; margin-bottom: 0.5rem;">No Notes Found</h3>
+    <div class="card empty-state">
+      <div class="empty-state-title">No Notes Found</div>
       <p class="text-sm text-muted" style="margin-bottom: 1rem;">Create categorized notes, tag ideas, and pin key references for quick access.</p>
       <a href="{% url 'notes:create' %}" class="btn btn-primary btn-sm">+ Create First Note</a>
     </div>

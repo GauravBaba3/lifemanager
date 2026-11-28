@@ -4,21 +4,29 @@
 {% block breadcrumb %}Events &amp; Reminders / Reschedule{% endblock %}
 
 {% block content %}
-<div class="flex flex-col gap-6" style="max-width: 640px;">
+<div class="flex flex-col gap-5 form-sheet-narrow" style="max-width: 640px; margin: 0 auto;">
   <div>
-    <a href="{% url 'events:detail' event.pk %}" class="text-sm text-muted" style="text-decoration: none;">&larr; Back to Event</a>
-    <h1 style="margin-top: 0.5rem; margin-bottom: 0.25rem;">Reschedule Event</h1>
-    <p class="text-muted text-sm" style="margin: 0;">{{ event.title }} (Currently {{ event.date|date:"d M Y" }}{% if event.time %} at {{ event.time|time:"g:i A" }}{% else %}, All Day{% endif %})</p>
+    <a href="{% url 'events:detail' event.pk %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to Event
+    </a>
   </div>
 
-  <div class="card">
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.25rem;">Reschedule Event</h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
+      {{ event.title }} (Currently {{ event.date|date:"d M Y" }}{% if event.time %} at {{ event.time|time:"g:i A" }}{% else %}, All Day{% endif %})
+    </p>
+
     <form method="post">
       {% csrf_token %}
       {% if form.non_field_errors %}
-        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+        <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.new_date.id_for_label }}">{{ form.new_date.label }}</label>
           {{ form.new_date }}
@@ -36,14 +44,14 @@
         {{ form.reason }}
       </div>
 
-      <div class="form-group">
-        <label style="display: flex; align-items: center; gap: 0.625rem; cursor: pointer;">
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="check-row" style="align-items: center;">
           {{ form.rearm_expired }}
           <span class="text-sm">{{ form.rearm_expired.label }}</span>
         </label>
       </div>
 
-      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+      <div class="form-footer">
         <a href="{% url 'events:detail' event.pk %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">Confirm Reschedule</button>
       </div>
