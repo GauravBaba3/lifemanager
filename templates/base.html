@@ -53,6 +53,7 @@
   <!-- Core JavaScript -->
   {% if request.user.is_authenticated %}
     {{ global_timer_state|json_script:"global-timer-state" }}
+    {{ events_unread_json|json_script:"global-due-reminders" }}
     <script>
       window.TIMER_BROWSER_NOTIFICATIONS = {{ user_browser_notifications_enabled|yesno:"true,false" }};
     </script>

@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initMessageAutoDismiss();
   initQuickActionsModal();
   initGlobalTimerClock();
+  initEventNotifications();
 });
 
 /**
@@ -272,5 +273,199 @@ function initGlobalTimerClock() {
     if (!document.hidden && state && state.has_timer) {
       resyncWithServer();
     }
+  });
+}
+
+/**
+ * 6. Events & Reminders: In-App Notification Bell + Deduplicated Active-Tab Browser Alerts
+ */
+function initEventNotifications() {
+  const trigger = document.getElementById('header-notif-trigger');
+  const dropdown = document.getElementById('header-notif-dropdown');
+  const badge = document.getElementById('header-notif-badge');
+  const listEl = document.getElementById('header-notif-list');
+  const wrapper = document.getElementById('header-notif-wrapper');
+
+  if (!trigger || !dropdown) return;
+
+  function updateBadge(count) {
+    if (!badge) return;
+    const safeCount = Math.max(0, Number(count || 0));
+    badge.textContent = String(safeCount);
+    badge.style.display = safeCount > 0 ? 'inline-flex' : 'none';
+  }
+
+  function dispatchBrowserNotifications(items) {
+    if (!Array.isArray(items) || !items.length) return;
+    if (!window.TIMER_BROWSER_NOTIFICATIONS) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+    const csrfToken = getCookie('csrftoken');
+    items.forEach((item) => {
+      if (!item || !item.id || !item.should_notify_browser) return;
+      const dedupKey = 'event_rem_notified_' + item.id;
+      if (localStorage.getItem(dedupKey)) return;
+
+      localStorage.setItem(dedupKey, '1');
+      try {
+        const n = new Notification(item.title || 'Event Reminder', {
+          body: item.body || '',
+          tag: 'event-rem-' + item.id,
+          renotify: false,
+        });
+        n.onclick = () => {
+          window.focus();
+          if (item.url) window.location.href = item.url;
+        };
+      } catch (err) {
+        console.debug('Event browser notification skipped:', err);
+      }
+
+      if (item.notified_url && csrfToken) {
+        fetch(item.notified_url, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': csrfToken, 'Accept': 'application/json' },
+          credentials: 'same-origin',
+          keepalive: true,
+        }).catch(() => {});
+      }
+    });
+  }
+
+  function renderDropdownList(items) {
+    if (!listEl) return;
+    listEl.textContent = '';
+    if (!items || !items.length) {
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'text-xs text-muted';
+      emptyDiv.id = 'header-notif-empty';
+      emptyDiv.style.padding = '0.75rem 0.25rem';
+      emptyDiv.style.textAlign = 'center';
+      emptyDiv.textContent = 'No unread due reminders right now.';
+      listEl.appendChild(emptyDiv);
+      return;
+    }
+
+    items.slice(0, 6).forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'header-notif-item';
+      row.setAttribute('data-reminder-id', item.id);
+      row.style.cssText = 'padding: 0.5rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;';
+
+      const link = document.createElement('a');
+      link.href = item.url || '/events/notifications/';
+      link.style.cssText = 'text-decoration: none; color: inherit; min-width: 0; flex: 1;';
+
+      const titleDiv = document.createElement('div');
+      titleDiv.className = 'text-xs font-semibold';
+      titleDiv.style.cssText = 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+      titleDiv.textContent = item.title || 'Reminder';
+
+      const bodyDiv = document.createElement('div');
+      bodyDiv.className = 'text-xs text-muted';
+      bodyDiv.textContent = item.body || '';
+
+      link.appendChild(titleDiv);
+      link.appendChild(bodyDiv);
+
+      const ackBtn = document.createElement('button');
+      ackBtn.type = 'button';
+      ackBtn.className = 'btn btn-secondary btn-sm header-notif-ack-btn';
+      ackBtn.setAttribute('data-ack-url', item.ack_url);
+      ackBtn.setAttribute('data-reminder-id', item.id);
+      ackBtn.style.cssText = 'padding: 0.2rem 0.45rem; font-size: 0.7rem;';
+      ackBtn.title = 'Mark read';
+      ackBtn.textContent = '✓';
+
+      row.appendChild(link);
+      row.appendChild(ackBtn);
+      listEl.appendChild(row);
+    });
+  }
+
+  async function pollDueReminders() {
+    try {
+      const resp = await fetch('/events/api/notifications/poll/', {
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin',
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      updateBadge(data.unread_count);
+      renderDropdownList(data.due_items || []);
+      dispatchBrowserNotifications(data.due_items || []);
+    } catch (err) {
+      console.debug('Reminder poll skipped:', err);
+    }
+  }
+
+  trigger.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const isOpen = dropdown.style.display === 'block';
+    dropdown.style.display = isOpen ? 'none' : 'block';
+    trigger.setAttribute('aria-expanded', String(!isOpen));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (wrapper && !wrapper.contains(e.target)) {
+      dropdown.style.display = 'none';
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      dropdown.style.display = 'none';
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  if (listEl) {
+    listEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.header-notif-ack-btn');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const ackUrl = btn.getAttribute('data-ack-url');
+      const csrfToken = getCookie('csrftoken');
+      if (!ackUrl || !csrfToken) return;
+      try {
+        const resp = await fetch(ackUrl, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': csrfToken, 'Accept': 'application/json' },
+          credentials: 'same-origin',
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const itemEl = btn.closest('.header-notif-item');
+        if (itemEl) itemEl.remove();
+        updateBadge(data.unread_count);
+        if (!listEl.querySelector('.header-notif-item')) {
+          renderDropdownList([]);
+        }
+      } catch (err) {
+        console.debug('Reminder ack failed:', err);
+      }
+    });
+  }
+
+  // Initial deduplicated alert dispatch from server-rendered state
+  const dataEl = document.getElementById('global-due-reminders');
+  if (dataEl) {
+    try {
+      const initialItems = JSON.parse(dataEl.textContent);
+      dispatchBrowserNotifications(initialItems);
+    } catch (err) {
+      console.debug('Initial due reminders parse error:', err);
+    }
+  }
+
+  // Gentle active-tab poll every 30s and immediate check when tab regains focus
+  setInterval(() => {
+    if (!document.hidden) pollDueReminders();
+  }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) pollDueReminders();
   });
 }

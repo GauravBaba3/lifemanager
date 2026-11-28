@@ -47,6 +47,8 @@ INSTALLED_APPS = [
     'apps.study',
     # Phase 10: Ideas Management
     'apps.ideas',
+    # Phase 11: Events & Reminders
+    'apps.events',
 ]
 
 MIDDLEWARE = [
@@ -75,6 +77,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'apps.accounts.context_processors.user_preferences',
                 'apps.time_tracking.context_processors.active_timer_context',
+                'apps.events.context_processors.events_notification_context',
             ],
         },
     },
@@ -128,6 +131,12 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Events & Reminders: Optional Closed-Browser Push Configuration (disabled unless explicitly configured)
+VAPID_PUBLIC_KEY = os.getenv('VAPID_PUBLIC_KEY', '')
+VAPID_PRIVATE_KEY = os.getenv('VAPID_PRIVATE_KEY', '')
+VAPID_SUBJECT = os.getenv('VAPID_SUBJECT', '')
+INTERNAL_CRON_TOKEN = os.getenv('INTERNAL_CRON_TOKEN', '')
 
 # Structured Application Logging
 LOGGING = {

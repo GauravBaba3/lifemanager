@@ -1,0 +1,262 @@
+{% extends 'base.html' %}
+
+{% block title %}Reminders &amp; Notification Center - LifeManager{% endblock %}
+{% block breadcrumb %}Events &amp; Reminders / Notification Center{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="margin-bottom: 0.25rem;">Reminders &amp; Notification Center</h1>
+      <p class="text-muted text-sm" style="margin: 0;">Timezone: <strong>{{ user_timezone_name }}</strong> · Manage due alerts, upcoming reminders, missed history, and browser permissions.</p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'events:reminder_create' %}" class="btn btn-primary btn-sm">+ Standalone Reminder</a>
+      <a href="{% url 'events:dashboard' %}" class="btn btn-secondary btn-sm">Events Hub</a>
+      <a href="{% url 'accounts:settings' %}" class="btn btn-secondary btn-sm">Notification Settings</a>
+    </div>
+  </div>
+
+  <!-- Honest 3-Tier Delivery Architecture & Capabilities -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Notification Delivery Channels &amp; Capabilities</h3>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;">
+      <!-- Tier 1 -->
+      <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-top: 3px solid #10B981;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+          <strong class="text-sm">1. In-App Notifications</strong>
+          <span class="badge badge-success">Active</span>
+        </div>
+        <p class="text-xs text-muted" style="margin: 0.5rem 0 0;">
+          Guaranteed database-backed evaluation. Updates the top header bell, Notification Center, and Event cards automatically on page load and 30s active polling.
+        </p>
+      </div>
+
+      <!-- Tier 2 -->
+      <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-top: 3px solid var(--color-primary);">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+          <strong class="text-sm">2. Browser Alerts (App Open)</strong>
+          {% if browser_notifications_enabled %}
+            <span class="badge badge-primary" id="nc-browser-status">Enabled</span>
+          {% else %}
+            <span class="badge badge-secondary">Disabled</span>
+          {% endif %}
+        </div>
+        <p class="text-xs text-muted" style="margin: 0.5rem 0 0.625rem;">
+          Fires once per due reminder while the app is open in a browser tab, deduplicated on server + client across refreshes.
+        </p>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+          {% if browser_notifications_enabled %}
+            <button type="button" id="nc-enable-browser-btn" class="btn btn-secondary btn-sm" style="display: none;" onclick="requestEventBrowserPermission()">Grant Browser Permission</button>
+            <button type="button" id="nc-test-browser-btn" class="btn btn-secondary btn-sm" onclick="sendTestEventBrowserNotification()">Test Open-Tab Alert</button>
+            <span class="text-xs text-muted" id="nc-perm-text">Checking browser state...</span>
+          {% else %}
+            <a href="{% url 'accounts:settings' %}" class="text-xs font-semibold" style="color: var(--color-primary); text-decoration: none;">Enable in Settings &rarr;</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Tier 3 -->
+      <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-top: 3px solid #F59E0B;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+          <strong class="text-sm">3. Closed-Browser Push</strong>
+          {% if push_status.closed_browser_ready %}
+            <span class="badge badge-success">Configured</span>
+          {% else %}
+            <span class="badge badge-warning">Unavailable Here</span>
+          {% endif %}
+        </div>
+        <ul class="text-xs text-muted" style="margin: 0.5rem 0 0; padding-left: 1rem; display: flex; flex-direction: column; gap: 0.2rem;">
+          {% for note in push_status.limitations %}
+          <li>{{ note }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unread / Due Now -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Due &amp; Unread Alerts ({{ unread_reminders|length }})</h3>
+      {% if unread_reminders %}
+      <form method="post" action="{% url 'events:reminder_acknowledge_all' %}" style="margin: 0;">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-secondary btn-sm">Acknowledge All</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if unread_reminders %}
+    <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+      {% for rem in unread_reminders %}
+      <div style="padding: 0.75rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <div style="min-width: 0; flex: 1;">
+          <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+            <span class="badge badge-warning">Unread</span>
+            {% if rem.event_id %}
+              <a href="{% url 'events:detail' rem.event_id %}" class="font-semibold text-sm" style="color: var(--text-main); text-decoration: none;">{{ rem.display_title }}</a>
+            {% else %}
+              <span class="font-semibold text-sm">{{ rem.display_title }}</span>
+            {% endif %}
+          </div>
+          <div class="text-xs text-muted" style="margin-top: 0.25rem;">{{ rem.offset_label }} · {{ rem.local_scheduled_label }}{% if rem.notes %} · {{ rem.notes }}{% endif %}</div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <form method="post" action="{% url 'events:reminder_acknowledge' rem.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary btn-sm">Acknowledge</button>
+          </form>
+          <a href="{% url 'events:reminder_edit' rem.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-muted" style="margin: 0;">All caught up! Zero unread due alerts right now.</p>
+    {% endif %}
+  </div>
+
+  <!-- Pending & Missed Two-Column Grid -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1.25rem; align-items: start;">
+    <!-- Upcoming Pending Reminders -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Upcoming Scheduled ({{ upcoming_reminders|length }})</h3>
+      </div>
+      {% if upcoming_reminders %}
+      <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+        {% for rem in upcoming_reminders %}
+        <div style="padding: 0.75rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle);">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
+            <div style="min-width: 0; flex: 1;">
+              <div class="font-semibold text-sm">
+                {% if rem.event_id %}
+                  <a href="{% url 'events:detail' rem.event_id %}" style="color: var(--text-main); text-decoration: none;">{{ rem.display_title }}</a>
+                {% else %}
+                  {{ rem.display_title }}
+                {% endif %}
+              </div>
+              <div class="text-xs text-muted" style="margin-top: 0.2rem;">{{ rem.offset_label }} · {{ rem.local_scheduled_label }}</div>
+            </div>
+            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+              <a href="{% url 'events:reminder_edit' rem.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+              <form method="post" action="{% url 'events:reminder_cancel' rem.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary btn-sm">Cancel</button>
+              </form>
+              <form method="post" action="{% url 'events:reminder_delete' rem.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+              </form>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-sm text-muted" style="margin: 0;">No upcoming reminders queued.</p>
+      {% endif %}
+    </div>
+
+    <!-- Missed / Expired Reminders -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Missed / Expired ({{ missed_reminders|length }})</h3>
+      </div>
+      {% if missed_reminders %}
+      <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+        {% for rem in missed_reminders %}
+        <div style="padding: 0.75rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-left: 3px solid #EF4444;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
+            <div style="min-width: 0; flex: 1;">
+              <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+                <span class="badge badge-danger">Missed (&gt;60m)</span>
+                <span class="font-semibold text-sm">{{ rem.display_title }}</span>
+              </div>
+              <div class="text-xs text-muted" style="margin-top: 0.2rem;">{{ rem.offset_label }} · Scheduled {{ rem.local_scheduled_label }}</div>
+            </div>
+            <form method="post" action="{% url 'events:reminder_delete' rem.pk %}" style="margin: 0;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-secondary btn-sm">Remove</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-sm text-muted" style="margin: 0;">No missed or expired reminders recorded.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Acknowledged / Historical Log -->
+  {% if history_reminders %}
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Reminder History ({{ history_reminders|length }})</h3>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+      {% for rem in history_reminders %}
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.625rem 0.75rem; background: var(--bg-subtle); border-radius: var(--radius-sm);">
+        <div style="min-width: 0; flex: 1;">
+          <span class="badge {% if rem.status == 'ACKNOWLEDGED' %}badge-success{% elif rem.status == 'FAILED' %}badge-danger{% else %}badge-secondary{% endif %}">{{ rem.get_status_display }}</span>
+          <strong class="text-sm" style="margin-left: 0.35rem;">{{ rem.display_title }}</strong>
+          <span class="text-xs text-muted" style="margin-left: 0.35rem;">{{ rem.offset_label }} · {{ rem.local_scheduled_label }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function updateEventPermissionUi() {
+    const permText = document.getElementById('nc-perm-text');
+    const enableBtn = document.getElementById('nc-enable-browser-btn');
+    const testBtn = document.getElementById('nc-test-browser-btn');
+    if (!permText) return;
+    if (!('Notification' in window)) {
+      permText.textContent = 'Browser Web Notification API is not supported here.';
+      if (enableBtn) enableBtn.style.display = 'none';
+      if (testBtn) testBtn.style.display = 'none';
+      return;
+    }
+    const p = Notification.permission;
+    if (p === 'granted') {
+      permText.textContent = 'Permission: Granted (fires when tab is open)';
+      if (enableBtn) enableBtn.style.display = 'none';
+      if (testBtn) testBtn.style.display = 'inline-flex';
+    } else if (p === 'denied') {
+      permText.textContent = 'Permission: Blocked in browser site settings.';
+      if (enableBtn) enableBtn.style.display = 'none';
+      if (testBtn) testBtn.style.display = 'none';
+    } else {
+      permText.textContent = 'Permission needed in this browser.';
+      if (enableBtn) enableBtn.style.display = 'inline-flex';
+      if (testBtn) testBtn.style.display = 'none';
+    }
+  }
+
+  function requestEventBrowserPermission() {
+    if ('Notification' in window) {
+      Notification.requestPermission().then(() => updateEventPermissionUi());
+    }
+  }
+
+  function sendTestEventBrowserNotification() {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('LifeManager Test Alert', {
+        body: 'Open-tab browser notifications are working cleanly.',
+        tag: 'lifemanager-test-alert',
+      });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', updateEventPermissionUi);
+</script>
+{% endblock %}

@@ -108,7 +108,7 @@
             {{ form.enable_browser_notifications }}
             <div>
               <span class="text-sm font-semibold">Allow in-app and browser notifications</span>
-              <div class="text-xs text-muted">{{ form.enable_browser_notifications.help_text }}</div>
+              <div class="text-xs text-muted">{{ form.enable_browser_notifications.help_text }} In-app alerts always appear in the header bell &amp; <a href="{% url 'events:notifications' %}">Reminders Center</a>. Browser alerts fire only while an open tab is active and browser notification permission is granted; closed-browser delivery requires HTTPS, VAPID configuration, and an external scheduler.</div>
             </div>
           </label>
         </div>
