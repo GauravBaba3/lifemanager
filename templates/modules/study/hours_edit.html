@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+
+{% block title %}Edit Study Entry - Study Management{% endblock %}
+{% block breadcrumb %}Study Management / Study Hours / Edit{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 660px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'study:hours' %}" class="text-sm text-muted">← Back to Study Hours Log</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 1rem;">Edit Manual Study Entry</h1>
+
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.subject.id_for_label }}">Subject *</label>
+          {{ form.subject }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.topic.id_for_label }}">Topic (Optional)</label>
+          {{ form.topic }}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.subtopic.id_for_label }}">Subtopic (Optional)</label>
+          {{ form.subtopic }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.date.id_for_label }}">Date *</label>
+          {{ form.date }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.duration_minutes.id_for_label }}">Duration (Mins)</label>
+          {{ form.duration_minutes }}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.start_time.id_for_label }}">Start Time (Opt)</label>
+          {{ form.start_time }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.end_time.id_for_label }}">End Time (Opt)</label>
+          {{ form.end_time }}
+        </div>
+        <label style="display: flex; align-items: center; gap: 0.4rem; padding-top: 1.5rem; font-size: 0.875rem;">
+          {{ form.crosses_midnight }} Crosses Midnight
+        </label>
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label class="form-label" for="{{ form.notes.id_for_label }}">Session Notes</label>
+        {{ form.notes }}
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <a href="{% url 'study:hours' %}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -37,9 +37,10 @@
       <div>
         <label class="form-label text-xs" for="filter-target">Target Type</label>
         <select id="filter-target" name="target_type" class="form-input">
-          <option value="">Tasks &amp; Activities</option>
+          <option value="">All Targets</option>
           <option value="TASK" {% if target_type == 'TASK' %}selected{% endif %}>Tasks Only</option>
           <option value="ACTIVITY" {% if target_type == 'ACTIVITY' %}selected{% endif %}>Activities Only</option>
+          <option value="STUDY" {% if target_type == 'STUDY' %}selected{% endif %}>Study Only</option>
         </select>
       </div>
       <div>

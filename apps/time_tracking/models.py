@@ -30,6 +30,7 @@ def format_duration_seconds(seconds, include_seconds=True):
 TARGET_TYPE_CHOICES = [
     ('TASK', _('Task')),
     ('ACTIVITY', _('Activity')),
+    ('STUDY', _('Study')),
 ]
 
 
@@ -55,6 +56,27 @@ class TimerSession(TimeStampedModel, UserScopedModel):
     )
     activity = models.ForeignKey(
         'routines.ActivityOccurrence',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='timer_sessions',
+    )
+    study_subject = models.ForeignKey(
+        'study.StudySubject',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='timer_sessions',
+    )
+    study_topic = models.ForeignKey(
+        'study.StudyTopic',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='timer_sessions',
+    )
+    study_subtopic = models.ForeignKey(
+        'study.StudySubtopic',
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -89,9 +111,10 @@ class TimerSession(TimeStampedModel, UserScopedModel):
             ),
             models.CheckConstraint(
                 condition=(
-                    (Q(task__isnull=False) & Q(activity__isnull=True))
-                    | (Q(task__isnull=True) & Q(activity__isnull=False))
-                    | (Q(task__isnull=True) & Q(activity__isnull=True))
+                    (Q(task__isnull=False) & Q(activity__isnull=True) & Q(study_subject__isnull=True) & Q(study_topic__isnull=True) & Q(study_subtopic__isnull=True))
+                    | (Q(task__isnull=True) & Q(activity__isnull=False) & Q(study_subject__isnull=True) & Q(study_topic__isnull=True) & Q(study_subtopic__isnull=True))
+                    | (Q(task__isnull=True) & Q(activity__isnull=True) & Q(study_subject__isnull=False))
+                    | (Q(task__isnull=True) & Q(activity__isnull=True) & Q(study_subject__isnull=True))
                 ),
                 name='timer_session_exclusive_target',
             ),
@@ -106,14 +129,21 @@ class TimerSession(TimeStampedModel, UserScopedModel):
 
     def clean(self):
         super().clean()
-        if self.task_id and self.activity_id:
-            raise ValidationError(_("A timer session cannot link both a task and an activity."))
-        if self._state.adding and not self.task_id and not self.activity_id:
-            raise ValidationError(_("A timer session must be linked to an existing task or activity."))
+        targets_count = sum(bool(x) for x in (self.task_id, self.activity_id, self.study_subject_id))
+        if targets_count > 1:
+            raise ValidationError(_("A timer session can link to only one target (task, activity, or study subject)."))
+        if self._state.adding and targets_count == 0:
+            raise ValidationError(_("A timer session must be linked to an existing task, activity, or study subject."))
         if self.task_id and self.target_type != 'TASK':
             raise ValidationError({'target_type': _("Target type must be TASK when linking a task.")})
         if self.activity_id and self.target_type != 'ACTIVITY':
             raise ValidationError({'target_type': _("Target type must be ACTIVITY when linking an activity.")})
+        if self.study_subject_id and self.target_type != 'STUDY':
+            raise ValidationError({'target_type': _("Target type must be STUDY when linking a study subject.")})
+        if self.study_topic_id and self.study_subject_id and self.study_topic.subject_id != self.study_subject_id:
+            raise ValidationError({'study_topic': _("Study topic must belong to the selected subject.")})
+        if self.study_subtopic_id and (not self.study_topic_id or self.study_subtopic.topic_id != self.study_topic_id):
+            raise ValidationError({'study_subtopic': _("Study subtopic must belong to the selected topic.")})
         if self.threshold_minutes is not None and self.threshold_minutes < 1:
             raise ValidationError({'threshold_minutes': _("Notification threshold must be at least 1 minute.")})
 
@@ -224,6 +254,27 @@ class TimeEntry(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         blank=True,
         related_name='time_entries',
     )
+    study_subject = models.ForeignKey(
+        'study.StudySubject',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='time_entries',
+    )
+    study_topic = models.ForeignKey(
+        'study.StudyTopic',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='time_entries',
+    )
+    study_subtopic = models.ForeignKey(
+        'study.StudySubtopic',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='time_entries',
+    )
 
     # Historical snapshots preserved across target or category deletion/edits
     target_type = models.CharField(max_length=16, choices=TARGET_TYPE_CHOICES, db_index=True)
@@ -252,9 +303,10 @@ class TimeEntry(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    (Q(task__isnull=False) & Q(activity__isnull=True))
-                    | (Q(task__isnull=True) & Q(activity__isnull=False))
-                    | (Q(task__isnull=True) & Q(activity__isnull=True))
+                    (Q(task__isnull=False) & Q(activity__isnull=True) & Q(study_subject__isnull=True))
+                    | (Q(task__isnull=True) & Q(activity__isnull=False) & Q(study_subject__isnull=True))
+                    | (Q(task__isnull=True) & Q(activity__isnull=True) & Q(study_subject__isnull=False))
+                    | (Q(task__isnull=True) & Q(activity__isnull=True) & Q(study_subject__isnull=True))
                 ),
                 name='time_entry_exclusive_target',
             ),
@@ -270,14 +322,21 @@ class TimeEntry(TimeStampedModel, SoftDeletableModel, UserScopedModel):
 
     def clean(self):
         super().clean()
-        if self.task_id and self.activity_id:
-            raise ValidationError(_("A time entry cannot belong to both a task and an activity."))
-        if self._state.adding and not self.task_id and not self.activity_id:
-            raise ValidationError(_("A time entry must be linked to an existing task or activity."))
+        targets_count = sum(bool(x) for x in (self.task_id, self.activity_id, self.study_subject_id))
+        if targets_count > 1:
+            raise ValidationError(_("A time entry can belong to only one target (task, activity, or study subject)."))
+        if self._state.adding and targets_count == 0:
+            raise ValidationError(_("A time entry must be linked to an existing task, activity, or study subject."))
         if self.task_id and self.target_type != 'TASK':
             raise ValidationError({'target_type': _("Target type must be TASK when linking a task.")})
         if self.activity_id and self.target_type != 'ACTIVITY':
             raise ValidationError({'target_type': _("Target type must be ACTIVITY when linking an activity.")})
+        if self.study_subject_id and self.target_type != 'STUDY':
+            raise ValidationError({'target_type': _("Target type must be STUDY when linking a study subject.")})
+        if self.study_topic_id and self.study_subject_id and self.study_topic.subject_id != self.study_subject_id:
+            raise ValidationError({'study_topic': _("Study topic must belong to the selected subject.")})
+        if self.study_subtopic_id and (not self.study_topic_id or self.study_subtopic.topic_id != self.study_topic_id):
+            raise ValidationError({'study_subtopic': _("Study subtopic must belong to the selected topic.")})
 
         if self.source == 'MANUAL' and self.duration_seconds < 1:
             raise ValidationError({'duration_seconds': _("Manual time entries must have a positive duration.")})
@@ -309,6 +368,13 @@ class TimeEntry(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             return self.task.title
         if self.activity_id and self.activity and not self.activity.is_deleted:
             return self.activity.title
+        if self.study_subject_id and self.study_subject and not self.study_subject.is_deleted:
+            parts = [self.study_subject.name]
+            if self.study_topic_id and self.study_topic and not self.study_topic.is_deleted:
+                parts.append(self.study_topic.name)
+                if self.study_subtopic_id and self.study_subtopic and not self.study_subtopic.is_deleted:
+                    parts.append(self.study_subtopic.name)
+            return " · ".join(parts)
         return self.target_title_snapshot
 
     @property
@@ -316,6 +382,8 @@ class TimeEntry(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         if self.task_id and self.task and not self.task.is_deleted:
             return True
         if self.activity_id and self.activity and not self.activity.is_deleted:
+            return True
+        if self.study_subject_id and self.study_subject and not self.study_subject.is_deleted:
             return True
         return False
 
@@ -325,6 +393,8 @@ class TimeEntry(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             return self.task_category.name
         if self.activity_category_id and self.activity_category and not getattr(self.activity_category, 'is_deleted', False):
             return self.activity_category.name
+        if self.study_subject_id and self.study_subject and not getattr(self.study_subject, 'is_deleted', False):
+            return self.study_subject.name
         return self.category_name_snapshot or 'Uncategorized'
 
     @property
@@ -333,6 +403,8 @@ class TimeEntry(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             return self.task_category.color
         if self.activity_category_id and self.activity_category and not getattr(self.activity_category, 'is_deleted', False):
             return self.activity_category.color
+        if self.study_subject_id and self.study_subject and not getattr(self.study_subject, 'is_deleted', False):
+            return self.study_subject.color
         return self.category_color_snapshot or '#64748b'
 
     @property

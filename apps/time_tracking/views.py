@@ -95,6 +95,11 @@ def timer_start_view(request):
     fallback_url = _safe_next_url(request, reverse('time_tracking:workspace'))
     task_id = request.POST.get('task') or None
     activity_id = request.POST.get('activity') or None
+    study_subject_id = request.POST.get('study_subject') or None
+    study_topic_id = request.POST.get('study_topic') or None
+    study_subtopic_id = request.POST.get('study_subtopic') or None
+    planned_raw = (request.POST.get('planned_minutes') or '').strip()
+    planned_minutes = int(planned_raw) if planned_raw.isdigit() else None
     notes = request.POST.get('notes', '')
     switch_action = (request.POST.get('switch_action') or '').strip() or None
     threshold_raw = (request.POST.get('threshold_minutes') or '').strip()
@@ -106,10 +111,26 @@ def timer_start_view(request):
             messages.error(request, _("Alert threshold must be a whole number of minutes."))
             return redirect(fallback_url)
 
+    from apps.study.models import StudySubject, StudySubtopic, StudyTopic
     task_obj = get_object_or_404(Task, pk=task_id, user=request.user, is_deleted=False) if task_id else None
     activity_obj = (
         get_object_or_404(ActivityOccurrence, pk=activity_id, user=request.user, is_deleted=False)
         if activity_id
+        else None
+    )
+    study_subject_obj = (
+        get_object_or_404(StudySubject, pk=study_subject_id, user=request.user, is_deleted=False)
+        if study_subject_id
+        else None
+    )
+    study_topic_obj = (
+        get_object_or_404(StudyTopic, pk=study_topic_id, user=request.user, is_deleted=False)
+        if study_topic_id
+        else None
+    )
+    study_subtopic_obj = (
+        get_object_or_404(StudySubtopic, pk=study_subtopic_id, user=request.user, is_deleted=False)
+        if study_subtopic_id
         else None
     )
 
@@ -118,6 +139,10 @@ def timer_start_view(request):
             user=request.user,
             task=task_obj,
             activity=activity_obj,
+            study_subject=study_subject_obj,
+            study_topic=study_topic_obj,
+            study_subtopic=study_subtopic_obj,
+            planned_minutes=planned_minutes,
             notes=notes,
             threshold_minutes=threshold_minutes,
             switch_action=switch_action,
@@ -131,11 +156,24 @@ def timer_start_view(request):
                     request.user, session=exc.conflicting_session
                 ),
             }, status=409)
+        req_title = (
+            task_obj.title if task_obj
+            else (
+                activity_obj.title if activity_obj
+                else (
+                    " · ".join(x.name for x in (study_subject_obj, study_topic_obj, study_subtopic_obj) if x)
+                )
+            )
+        )
         return render(request, 'modules/time_tracking/timer_conflict.html', {
             'conflicting_session': exc.conflicting_session,
             'requested_task': task_obj,
             'requested_activity': activity_obj,
-            'requested_title': task_obj.title if task_obj else (activity_obj.title if activity_obj else ''),
+            'requested_study_subject': study_subject_obj,
+            'requested_study_topic': study_topic_obj,
+            'requested_study_subtopic': study_subtopic_obj,
+            'requested_planned_minutes': planned_minutes,
+            'requested_title': req_title,
             'requested_notes': notes,
             'threshold_minutes': threshold_minutes,
             'next_url': fallback_url,
@@ -283,7 +321,7 @@ def entry_history_view(request):
     Supports filtering by search query, source, target type, category, task, activity, and date range.
     """
     entries_qs = TimeEntry.objects.select_related(
-        'task', 'activity', 'task_category', 'activity_category', 'timer_session'
+        'task', 'activity', 'study_subject', 'study_topic', 'study_subtopic', 'task_category', 'activity_category', 'timer_session'
     ).filter(user=request.user, is_deleted=False)
 
     q = request.GET.get('q', '').strip()
@@ -304,7 +342,7 @@ def entry_history_view(request):
         )
     if source_filter in ('TIMER', 'MANUAL'):
         entries_qs = entries_qs.filter(source=source_filter)
-    if target_type in ('TASK', 'ACTIVITY'):
+    if target_type in ('TASK', 'ACTIVITY', 'STUDY'):
         entries_qs = entries_qs.filter(target_type=target_type)
     if task_filter:
         entries_qs = entries_qs.filter(Q(task_id=task_filter) | Q(original_target_id=task_filter))

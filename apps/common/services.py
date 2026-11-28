@@ -31,6 +31,8 @@ class ActivityLogger:
         'allocated_amount', 'original_amount', 'cached_current_amount',
         'cached_outstanding_balance', 'person_name', 'person_name_snapshot',
         'debt_person', 'savings_goal_name', 'contribution_amount', 'repayment_amount',
+        'study_name', 'study_description', 'study_notes', 'subject_name',
+        'topic_name', 'subtopic_name', 'study_title', 'schedule_notes',
     }
 
     MAX_FIELD_LENGTH = 200

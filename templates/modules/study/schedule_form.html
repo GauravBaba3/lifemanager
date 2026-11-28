@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_create %}Schedule Study Session{% else %}Edit Study Schedule{% endif %} - Study Management{% endblock %}
+{% block breadcrumb %}Study Management / Planner / {% if is_create %}Schedule{% else %}Edit{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 660px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'study:planner' %}" class="text-sm text-muted">← Back to Study Planner</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 1rem;">{% if is_create %}Schedule Planned Study Session{% else %}Edit Study Schedule{% endif %}</h1>
+
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.subject.id_for_label }}">Study Subject *</label>
+          {{ form.subject }}
+          {% if form.subject.errors %}<div class="text-xs text-danger">{{ form.subject.errors.0 }}</div>{% endif %}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.scheduled_date.id_for_label }}">Date *</label>
+          {{ form.scheduled_date }}
+          {% if form.scheduled_date.errors %}<div class="text-xs text-danger">{{ form.scheduled_date.errors.0 }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.topic.id_for_label }}">Topic (Optional)</label>
+          {{ form.topic }}
+          {% if form.topic.errors %}<div class="text-xs text-danger">{{ form.topic.errors.0 }}</div>{% endif %}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.subtopic.id_for_label }}">Subtopic (Optional)</label>
+          {{ form.subtopic }}
+          {% if form.subtopic.errors %}<div class="text-xs text-danger">{{ form.subtopic.errors.0 }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.allocated_minutes.id_for_label }}">Allocated Mins *</label>
+          {{ form.allocated_minutes }}
+          {% if form.allocated_minutes.errors %}<div class="text-xs text-danger">{{ form.allocated_minutes.errors.0 }}</div>{% endif %}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.start_time.id_for_label }}">Start Time (Opt)</label>
+          {{ form.start_time }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.end_time.id_for_label }}">End Time (Opt)</label>
+          {{ form.end_time }}
+          {% if form.end_time.errors %}<div class="text-xs text-danger">{{ form.end_time.errors.0 }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label class="form-label" for="{{ form.notes.id_for_label }}">Study Goals / Notes</label>
+        {{ form.notes }}
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="submit" class="btn btn-primary">{% if is_create %}Save Study Schedule{% else %}Update Schedule{% endif %}</button>
+        <a href="{% url 'study:planner' %}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

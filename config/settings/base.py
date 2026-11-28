@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     'apps.journal',
     # Phase 8: Personal Finance Management
     'apps.finance',
+    # Phase 9: Study Management
+    'apps.study',
 ]
 
 MIDDLEWARE = [

@@ -37,6 +37,10 @@
         {% csrf_token %}
         {% if requested_task %}<input type="hidden" name="task" value="{{ requested_task.pk }}">{% endif %}
         {% if requested_activity %}<input type="hidden" name="activity" value="{{ requested_activity.pk }}">{% endif %}
+        {% if requested_study_subject %}<input type="hidden" name="study_subject" value="{{ requested_study_subject.pk }}">{% endif %}
+        {% if requested_study_topic %}<input type="hidden" name="study_topic" value="{{ requested_study_topic.pk }}">{% endif %}
+        {% if requested_study_subtopic %}<input type="hidden" name="study_subtopic" value="{{ requested_study_subtopic.pk }}">{% endif %}
+        {% if requested_planned_minutes %}<input type="hidden" name="planned_minutes" value="{{ requested_planned_minutes }}">{% endif %}
         <input type="hidden" name="notes" value="{{ requested_notes }}">
         {% if threshold_minutes %}<input type="hidden" name="threshold_minutes" value="{{ threshold_minutes }}">{% endif %}
         <input type="hidden" name="switch_action" value="PAUSE_EXISTING">
@@ -47,6 +51,10 @@
         {% csrf_token %}
         {% if requested_task %}<input type="hidden" name="task" value="{{ requested_task.pk }}">{% endif %}
         {% if requested_activity %}<input type="hidden" name="activity" value="{{ requested_activity.pk }}">{% endif %}
+        {% if requested_study_subject %}<input type="hidden" name="study_subject" value="{{ requested_study_subject.pk }}">{% endif %}
+        {% if requested_study_topic %}<input type="hidden" name="study_topic" value="{{ requested_study_topic.pk }}">{% endif %}
+        {% if requested_study_subtopic %}<input type="hidden" name="study_subtopic" value="{{ requested_study_subtopic.pk }}">{% endif %}
+        {% if requested_planned_minutes %}<input type="hidden" name="planned_minutes" value="{{ requested_planned_minutes }}">{% endif %}
         <input type="hidden" name="notes" value="{{ requested_notes }}">
         {% if threshold_minutes %}<input type="hidden" name="threshold_minutes" value="{{ threshold_minutes }}">{% endif %}
         <input type="hidden" name="switch_action" value="STOP_EXISTING">

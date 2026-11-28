@@ -1,0 +1,378 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ subject.name }} - Study Management{% endblock %}
+{% block breadcrumb %}Study Management / {{ subject.name }}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1120px;">
+  <div style="margin-bottom: 1rem;">
+    <a href="{% url 'study:subjects' %}" class="text-sm text-muted">← All Study Subjects</a>
+  </div>
+
+  <!-- Subject Header & Quick Timer -->
+  <div class="card" style="padding: 1.5rem; border-top: 4px solid {{ subject.color }}; margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+      <div>
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem;">
+          <h1 style="font-size: 1.5rem; margin: 0;">{{ subject.name }}</h1>
+          {% if subject.is_archived %}<span class="badge badge-secondary">Archived</span>{% endif %}
+        </div>
+        {% if subject.description %}
+          <p class="text-sm text-muted" style="margin: 0.25rem 0 0;">{{ subject.description }}</p>
+        {% endif %}
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+          {% csrf_token %}
+          <input type="hidden" name="study_subject" value="{{ subject.pk }}">
+          <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}">
+          <button type="submit" class="btn btn-primary btn-sm">▶ Start Study Timer</button>
+        </form>
+        <a href="{% url 'study:schedule_create' %}?subject={{ subject.pk }}" class="btn btn-secondary btn-sm">+ Schedule Session</a>
+        <a href="{% url 'study:subject_edit' subject.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+        <form method="post" action="{% url 'study:subject_archive' subject.pk %}" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-secondary btn-sm">{% if subject.is_archived %}Unarchive{% else %}Archive{% endif %}</button>
+        </form>
+        <form method="post" action="{% url 'study:subject_delete' subject.pk %}" onsubmit="return confirm('Move subject to Recycle Bin? Logged study hours will be preserved.');" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Curriculum & Hours Progress Summary -->
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+      <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover);">
+        <div class="text-xs text-muted font-semibold">SYLLABUS COMPLETION</div>
+        <div style="font-size: 1.25rem; font-weight: 800; margin: 0.2rem 0;">{{ progress.progress_pct }}%</div>
+        <div style="height: 8px; background: var(--bg-surface); border-radius: 999px; overflow: hidden; margin-bottom: 0.35rem;">
+          <div style="height: 100%; width: {{ progress.progress_pct }}%; background: {{ subject.color }};"></div>
+        </div>
+        <div class="text-xs text-muted">{{ progress.completed_topics }}/{{ progress.total_topics }} topics · {{ progress.completed_subtopics }}/{{ progress.total_subtopics }} subtopics</div>
+      </div>
+
+      <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover);">
+        <div class="text-xs text-muted font-semibold">STUDY HOURS LOGGED (TIME TRACKING)</div>
+        <div style="font-size: 1.25rem; font-weight: 800; margin: 0.2rem 0;">{{ time_summary.formatted_total }}</div>
+        <div class="text-xs text-muted">
+          {{ time_summary.entry_count }} tracked session{{ time_summary.entry_count|pluralize }}
+          {% if subject.target_hours %} · Target: {{ subject.target_hours }}h ({{ time_summary.target_pct }}%){% endif %}
+        </div>
+      </div>
+
+      <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover);">
+        <div class="text-xs text-muted font-semibold">LINKED RESOURCES</div>
+        <div style="font-size: 1.0625rem; font-weight: 700; margin: 0.25rem 0;">
+          {{ task_links|length }} Tasks · {{ note_links|length }} Notes · {{ goal_links|length }} Goals · {{ habit_links|length }} Habits
+        </div>
+        <div class="text-xs text-muted">Zero duplicate silos — live cross-module links</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main 2-Column Layout -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 1.25rem; margin-bottom: 1.5rem;">
+    <!-- Left: Topics & Subtopics Syllabus Tree -->
+    <div style="display: flex; flex-direction: column; gap: 1rem;">
+      <div class="card" style="padding: 1.25rem;">
+        <h2 style="font-size: 1.125rem; margin-bottom: 0.75rem;">Syllabus Tree (Topics &amp; Subtopics)</h2>
+
+        <!-- Add Topic Form -->
+        <form method="post" action="{% url 'study:topic_create' subject.pk %}" style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); margin-bottom: 1rem;">
+          {% csrf_token %}
+          <div class="text-xs text-muted font-semibold" style="margin-bottom: 0.5rem; text-transform: uppercase;">Add New Topic</div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 180px;">{{ topic_form.name }}</div>
+            <div style="width: 80px;">{{ topic_form.order }}</div>
+            <button type="submit" class="btn btn-primary btn-sm">+ Add Topic</button>
+          </div>
+        </form>
+
+        {% if topic_rows %}
+          <div style="display: flex; flex-direction: column; gap: 0.875rem;">
+            {% for row in topic_rows %}
+            <div id="topic-{{ row.topic.pk }}" style="border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 0.875rem;">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                  <form method="post" action="{% url 'study:topic_toggle' row.topic.pk %}" style="margin: 0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm {% if row.topic.is_completed %}btn-primary{% else %}btn-secondary{% endif %}" title="Toggle topic completion">
+                      {% if row.topic.is_completed %}✓ Done{% else %}○ Pending{% endif %}
+                    </button>
+                  </form>
+                  <div>
+                    <div class="font-bold text-sm" style="{% if row.topic.is_completed %}text-decoration: line-through; opacity: 0.7;{% endif %}">
+                      {{ row.topic.name }}
+                    </div>
+                    <div class="text-xs text-muted">{{ row.topic.progress_percentage }}% · {{ row.subtopics|length }} subtopic{{ row.subtopics|length|pluralize }}</div>
+                  </div>
+                </div>
+
+                <div style="display: flex; gap: 0.375rem; flex-wrap: wrap;">
+                  <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="study_subject" value="{{ subject.pk }}">
+                    <input type="hidden" name="study_topic" value="{{ row.topic.pk }}">
+                    <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}#topic-{{ row.topic.pk }}">
+                    <button type="submit" class="btn btn-secondary btn-sm" title="Start timer for this topic">▶ Timer</button>
+                  </form>
+                  <a href="{% url 'study:topic_edit' row.topic.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+                  <form method="post" action="{% url 'study:topic_delete' row.topic.pk %}" onsubmit="return confirm('Move topic to Recycle Bin?');" style="margin: 0;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger btn-sm">Del</button>
+                  </form>
+                </div>
+              </div>
+
+              {% if row.topic.description %}
+                <p class="text-xs text-muted" style="margin-bottom: 0.5rem;">{{ row.topic.description }}</p>
+              {% endif %}
+
+              <!-- Subtopics List -->
+              {% if row.subtopics %}
+                <div style="margin-left: 1rem; padding-left: 0.75rem; border-left: 2px solid {{ subject.color }}; display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.625rem;">
+                  {% for sub in row.subtopics %}
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.35rem 0.5rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover);">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                      <form method="post" action="{% url 'study:subtopic_toggle' sub.pk %}" style="margin: 0;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm {% if sub.is_completed %}btn-primary{% else %}btn-secondary{% endif %}" style="padding: 0.15rem 0.45rem;">
+                          {% if sub.is_completed %}✓{% else %}○{% endif %}
+                        </button>
+                      </form>
+                      <div>
+                        <div class="text-xs font-semibold" style="{% if sub.is_completed %}text-decoration: line-through; opacity: 0.7;{% endif %}">{{ sub.name }}</div>
+                        {% if sub.notes %}<div class="text-xs text-muted">{{ sub.notes }}</div>{% endif %}
+                      </div>
+                    </div>
+                    <div style="display: flex; gap: 0.25rem;">
+                      <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="study_subject" value="{{ subject.pk }}">
+                        <input type="hidden" name="study_topic" value="{{ row.topic.pk }}">
+                        <input type="hidden" name="study_subtopic" value="{{ sub.pk }}">
+                        <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}#topic-{{ row.topic.pk }}">
+                        <button type="submit" class="btn btn-secondary btn-sm" style="padding: 0.15rem 0.45rem;" title="Timer">▶</button>
+                      </form>
+                      <a href="{% url 'study:subtopic_edit' sub.pk %}" class="btn btn-secondary btn-sm" style="padding: 0.15rem 0.45rem;">Edit</a>
+                      <form method="post" action="{% url 'study:subtopic_delete' sub.pk %}" style="margin: 0;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger btn-sm" style="padding: 0.15rem 0.45rem;">×</button>
+                      </form>
+                    </div>
+                  </div>
+                  {% endfor %}
+                </div>
+              {% endif %}
+
+              <!-- Add Subtopic Inline -->
+              <form method="post" action="{% url 'study:subtopic_create' row.topic.pk %}" style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                {% csrf_token %}
+                <div style="flex: 1; min-width: 150px;">{{ row.subtopic_form.name }}</div>
+                <button type="submit" class="btn btn-secondary btn-sm">+ Subtopic</button>
+              </form>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-sm text-muted" style="margin: 0;">No topics added yet. Add chapters or syllabus sections above.</p>
+        {% endif %}
+      </div>
+
+      <!-- Log Study Hours Inline (Reusing TimeTrackingService) -->
+      <div class="card" style="padding: 1.25rem;">
+        <h2 style="font-size: 1.0625rem; margin-bottom: 0.75rem;">Log Manual Study Hours</h2>
+        <form method="post" action="{% url 'study:hours_log' %}">
+          {% csrf_token %}
+          <input type="hidden" name="subject" value="{{ subject.pk }}">
+          <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.625rem; margin-bottom: 0.625rem;">
+            <div>
+              <label class="form-label text-xs">Topic (Optional)</label>
+              {{ hours_form.topic }}
+            </div>
+            <div>
+              <label class="form-label text-xs">Date *</label>
+              {{ hours_form.date }}
+            </div>
+            <div>
+              <label class="form-label text-xs">Duration (Mins)</label>
+              {{ hours_form.duration_minutes }}
+            </div>
+          </div>
+          <div style="margin-bottom: 0.625rem;">
+            <label class="form-label text-xs">Notes (Optional)</label>
+            {{ hours_form.notes }}
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">+ Log Study Time</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Right: Integrated Tasks, Goals, Habits & Revision Notes -->
+    <div style="display: flex; flex-direction: column; gap: 1rem;">
+      <!-- Study Tasks (Backed by apps.tasks) -->
+      <div class="card" style="padding: 1.25rem;">
+        <h2 style="font-size: 1.0625rem; margin-bottom: 0.625rem;">Study Tasks &amp; Deadlines (Tasks Module)</h2>
+        {% if task_links %}
+          <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.875rem;">
+            {% for lnk in task_links %}
+            <div style="padding: 0.625rem 0.75rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div>
+                <a href="{% url 'tasks:detail' lnk.task.pk %}" class="font-semibold text-sm" style="text-decoration: none; color: inherit;">
+                  {{ lnk.task.title }}
+                </a>
+                <div class="text-xs text-muted">
+                  {{ lnk.task.get_status_display }} · {{ lnk.task.get_priority_display }}
+                  {% if lnk.topic %} · {{ lnk.topic.name }}{% endif %}
+                  {% if lnk.task.due_date %} · Due {{ lnk.task.due_date|date:"M j" }}{% endif %}
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.35rem;">
+                {% if lnk.task.is_overdue %}<span class="badge badge-danger">Overdue</span>{% endif %}
+                <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+                  {% csrf_token %}
+                  <input type="hidden" name="task" value="{{ lnk.task.pk }}">
+                  <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}">
+                  <button type="submit" class="btn btn-secondary btn-sm" title="Track time on this task">▶</button>
+                </form>
+                <form method="post" action="{% url 'study:study_task_unlink' lnk.pk %}" style="margin: 0;">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-secondary btn-sm" title="Unlink from subject">Unlink</button>
+                </form>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <!-- Quick Create Study Task -->
+        <form method="post" action="{% url 'study:study_task_create' subject.pk %}" style="padding: 0.75rem; border-radius: var(--radius-sm); border: 1px dashed var(--border-subtle); margin-bottom: 0.625rem;">
+          {% csrf_token %}
+          <div class="text-xs text-muted font-semibold" style="margin-bottom: 0.4rem;">CREATE NEW STUDY TASK (IN TASKS)</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem;">
+            {{ quick_task_form.title }}
+            {{ quick_task_form.priority }}
+            {{ quick_task_form.due_date }}
+            {{ quick_task_form.topic }}
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">+ Create &amp; Link Task</button>
+        </form>
+
+        {% if available_tasks %}
+        <form method="post" action="{% url 'study:study_task_link' subject.pk %}" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          {% csrf_token %}
+          <select name="task" class="form-input" style="flex: 1; min-width: 160px;">
+            {% for t in available_tasks %}<option value="{{ t.pk }}">{{ t.title }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="btn btn-secondary btn-sm">Link Existing Task</button>
+        </form>
+        {% endif %}
+      </div>
+
+      <!-- Linked Revision Notes (Backed by apps.notes) -->
+      <div class="card" style="padding: 1.25rem;">
+        <h2 style="font-size: 1.0625rem; margin-bottom: 0.625rem;">Study Notes (Notes Module)</h2>
+        {% if note_links %}
+          <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.875rem;">
+            {% for lnk in note_links %}
+            <div style="padding: 0.625rem 0.75rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div>
+                <a href="{% url 'notes:detail' lnk.note.pk %}" class="font-semibold text-sm" style="text-decoration: none; color: inherit;">{{ lnk.note.title }}</a>
+                <div class="text-xs text-muted">{% if lnk.topic %}{{ lnk.topic.name }} · {% endif %}{{ lnk.note.excerpt|truncatewords:12 }}</div>
+              </div>
+              <form method="post" action="{% url 'study:study_note_unlink' lnk.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary btn-sm">Unlink</button>
+              </form>
+            </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'study:study_note_create' subject.pk %}" style="padding: 0.75rem; border-radius: var(--radius-sm); border: 1px dashed var(--border-subtle); margin-bottom: 0.625rem;">
+          {% csrf_token %}
+          <div class="text-xs text-muted font-semibold" style="margin-bottom: 0.4rem;">CREATE REVISION NOTE (IN NOTES)</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem;">
+            {{ quick_note_form.title }}
+            {{ quick_note_form.topic }}
+          </div>
+          <div style="margin-bottom: 0.5rem;">{{ quick_note_form.content }}</div>
+          <button type="submit" class="btn btn-primary btn-sm">+ Save &amp; Link Note</button>
+        </form>
+
+        {% if available_notes %}
+        <form method="post" action="{% url 'study:study_note_link' subject.pk %}" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          {% csrf_token %}
+          <select name="note" class="form-input" style="flex: 1; min-width: 160px;">
+            {% for n in available_notes %}<option value="{{ n.pk }}">{{ n.title }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="btn btn-secondary btn-sm">Link Existing Note</button>
+        </form>
+        {% endif %}
+      </div>
+
+      <!-- Linked Goals & Habits -->
+      <div class="card" style="padding: 1.25rem;">
+        <h2 style="font-size: 1.0625rem; margin-bottom: 0.75rem;">Linked Goals &amp; Study Habits</h2>
+
+        <div class="text-xs text-muted font-semibold" style="margin-bottom: 0.35rem;">GOALS</div>
+        {% if goal_links %}
+          <div style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.5rem;">
+            {% for lnk in goal_links %}
+            <div style="padding: 0.5rem 0.625rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div>
+                <a href="{% url 'goals:detail' lnk.goal.pk %}" class="font-semibold text-sm" style="text-decoration: none; color: inherit;">{{ lnk.goal.title }}</a>
+                <span class="badge badge-primary">{{ lnk.goal.progress }}%</span>
+              </div>
+              <form method="post" action="{% url 'study:study_goal_unlink' lnk.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary btn-sm">Unlink</button>
+              </form>
+            </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if available_goals %}
+          <form method="post" action="{% url 'study:study_goal_link' subject.pk %}" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+            {% csrf_token %}
+            <select name="goal" class="form-input" style="flex: 1; min-width: 150px;">
+              {% for g in available_goals %}<option value="{{ g.pk }}">{{ g.title }} ({{ g.progress }}%)</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary btn-sm">Link Goal</button>
+          </form>
+        {% endif %}
+
+        <div class="text-xs text-muted font-semibold" style="margin-bottom: 0.35rem;">HABITS</div>
+        {% if habit_links %}
+          <div style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.5rem;">
+            {% for lnk in habit_links %}
+            <div style="padding: 0.5rem 0.625rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div>
+                <a href="{% url 'habits:detail' lnk.habit.pk %}" class="font-semibold text-sm" style="text-decoration: none; color: inherit;">{{ lnk.habit.title }}</a>
+                <span class="badge badge-success">{{ lnk.habit.get_frequency_display }}</span>
+              </div>
+              <form method="post" action="{% url 'study:study_habit_unlink' lnk.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary btn-sm">Unlink</button>
+              </form>
+            </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if available_habits %}
+          <form method="post" action="{% url 'study:study_habit_link' subject.pk %}" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            {% csrf_token %}
+            <select name="habit" class="form-input" style="flex: 1; min-width: 150px;">
+              {% for h in available_habits %}<option value="{{ h.pk }}">{{ h.title }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary btn-sm">Link Habit</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

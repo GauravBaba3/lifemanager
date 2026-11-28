@@ -96,14 +96,32 @@ class TimeTrackingService:
             return mins if mins > 0 else None
         return None
 
+    @staticmethod
+    def _audit_record_title(target_type, default_title, entry_date=None):
+        if target_type == 'STUDY':
+            if entry_date is not None:
+                return f"Study Time Entry ({entry_date.isoformat()})"
+            return "Study Timer Session"
+        return default_title
+
     @classmethod
-    def _resolve_target(cls, user, task=None, activity=None):
+    def _resolve_target(
+        cls,
+        user,
+        task=None,
+        activity=None,
+        study_subject=None,
+        study_topic=None,
+        study_subtopic=None,
+        planned_minutes=None,
+    ):
         """
         Validates target ownership, non-deletion, mutual exclusivity, and extracts
         immutable metadata snapshots for TimerSession / TimeEntry.
         """
-        if bool(task) == bool(activity):
-            raise ValidationError(_("Select either a task or an activity occurrence (not both)."))
+        selected_count = sum(bool(x) for x in (task, activity, study_subject))
+        if selected_count != 1:
+            raise ValidationError(_("Select a single target: task, activity occurrence, or study subject."))
 
         if task is not None:
             if task.user_id != user.pk:
@@ -115,6 +133,9 @@ class TimeTrackingService:
                 'target_type': 'TASK',
                 'task': task,
                 'activity': None,
+                'study_subject': None,
+                'study_topic': None,
+                'study_subtopic': None,
                 'original_target_id': task.pk,
                 'target_title_snapshot': task.title,
                 'task_category': cat,
@@ -123,27 +144,69 @@ class TimeTrackingService:
                 'category_name_snapshot': cat.name if cat else '',
                 'category_color_snapshot': cat.color if cat else '',
                 'category_icon_snapshot': cat.icon if cat else '',
-                'planned_duration_minutes_snapshot': task.estimated_duration_minutes,
+                'planned_duration_minutes_snapshot': planned_minutes if planned_minutes is not None else task.estimated_duration_minutes,
             }
 
-        if activity.user_id != user.pk:
-            raise PermissionError(_("Cannot track time against an activity belonging to another account."))
-        if activity.is_deleted:
-            raise ValidationError(_("Cannot track time against a deleted activity."))
-        cat = activity.category if (activity.category and not getattr(activity.category, 'is_deleted', False)) else None
+        if activity is not None:
+            if activity.user_id != user.pk:
+                raise PermissionError(_("Cannot track time against an activity belonging to another account."))
+            if activity.is_deleted:
+                raise ValidationError(_("Cannot track time against a deleted activity."))
+            cat = activity.category if (activity.category and not getattr(activity.category, 'is_deleted', False)) else None
+            return {
+                'target_type': 'ACTIVITY',
+                'task': None,
+                'activity': activity,
+                'study_subject': None,
+                'study_topic': None,
+                'study_subtopic': None,
+                'original_target_id': activity.pk,
+                'target_title_snapshot': activity.title,
+                'task_category': None,
+                'activity_category': cat,
+                'original_category_id': cat.pk if cat else None,
+                'category_name_snapshot': cat.name if cat else '',
+                'category_color_snapshot': cat.color if cat else '',
+                'category_icon_snapshot': cat.icon if cat else '',
+                'planned_duration_minutes_snapshot': planned_minutes if planned_minutes is not None else cls.get_activity_planned_minutes(activity),
+            }
+
+        if study_subject.user_id != user.pk:
+            raise PermissionError(_("Cannot track study time against a subject belonging to another account."))
+        if study_subject.is_deleted:
+            raise ValidationError(_("Cannot track time against a deleted study subject."))
+        if study_topic is not None:
+            if study_topic.user_id != user.pk:
+                raise PermissionError(_("Cannot track time against another account's study topic."))
+            if study_topic.is_deleted or study_topic.subject_id != study_subject.pk:
+                raise ValidationError(_("Selected topic is invalid or deleted for this subject."))
+        if study_subtopic is not None:
+            if study_subtopic.user_id != user.pk:
+                raise PermissionError(_("Cannot track time against another account's study subtopic."))
+            if not study_topic or study_subtopic.is_deleted or study_subtopic.topic_id != study_topic.pk:
+                raise ValidationError(_("Selected subtopic is invalid or does not belong to the chosen topic."))
+
+        parts = [study_subject.name]
+        if study_topic:
+            parts.append(study_topic.name)
+        if study_subtopic:
+            parts.append(study_subtopic.name)
         return {
-            'target_type': 'ACTIVITY',
+            'target_type': 'STUDY',
             'task': None,
-            'activity': activity,
-            'original_target_id': activity.pk,
-            'target_title_snapshot': activity.title,
+            'activity': None,
+            'study_subject': study_subject,
+            'study_topic': study_topic,
+            'study_subtopic': study_subtopic,
+            'original_target_id': (study_subtopic or study_topic or study_subject).pk,
+            'target_title_snapshot': " · ".join(parts),
             'task_category': None,
-            'activity_category': cat,
-            'original_category_id': cat.pk if cat else None,
-            'category_name_snapshot': cat.name if cat else '',
-            'category_color_snapshot': cat.color if cat else '',
-            'category_icon_snapshot': cat.icon if cat else '',
-            'planned_duration_minutes_snapshot': cls.get_activity_planned_minutes(activity),
+            'activity_category': None,
+            'original_category_id': study_subject.pk,
+            'category_name_snapshot': study_subject.name,
+            'category_color_snapshot': study_subject.color,
+            'category_icon_snapshot': study_subject.icon,
+            'planned_duration_minutes_snapshot': planned_minutes,
         }
 
     # =========================================================================
@@ -156,14 +219,14 @@ class TimeTrackingService:
         Returns the user's current RUNNING timer if present, otherwise most recent PAUSED timer, or None.
         """
         running = (
-            TimerSession.objects.select_related('task', 'activity')
+            TimerSession.objects.select_related('task', 'activity', 'study_subject', 'study_topic', 'study_subtopic')
             .filter(user=user, status='RUNNING')
             .first()
         )
         if running:
             return running
         return (
-            TimerSession.objects.select_related('task', 'activity')
+            TimerSession.objects.select_related('task', 'activity', 'study_subject', 'study_topic', 'study_subtopic')
             .filter(user=user, status='PAUSED')
             .order_by('-started_at')
             .first()
@@ -172,7 +235,7 @@ class TimeTrackingService:
     @classmethod
     def get_open_timers(cls, user):
         return list(
-            TimerSession.objects.select_related('task', 'activity')
+            TimerSession.objects.select_related('task', 'activity', 'study_subject', 'study_topic', 'study_subtopic')
             .filter(user=user, status__in=('RUNNING', 'PAUSED'))
             .order_by('status', '-started_at')
         )
@@ -200,6 +263,9 @@ class TimeTrackingService:
         elif session.target_type == 'ACTIVITY' and session.activity_id and session.activity and not session.activity.is_deleted:
             from django.urls import reverse
             target_url = f"{reverse('routines:planner')}?date={session.activity.date.isoformat()}"
+        elif session.target_type == 'STUDY' and session.study_subject_id and session.study_subject and not session.study_subject.is_deleted:
+            from django.urls import reverse
+            target_url = reverse('study:subject_detail', args=[session.study_subject_id])
 
         elapsed = session.elapsed_seconds_at(reference_now=now)
         threshold_sec = (session.threshold_minutes * 60) if session.threshold_minutes else None
@@ -247,13 +313,25 @@ class TimeTrackingService:
         user,
         task=None,
         activity=None,
+        study_subject=None,
+        study_topic=None,
+        study_subtopic=None,
+        planned_minutes=None,
         notes='',
         threshold_minutes=None,
         switch_action=None,
         reference_now=None,
     ):
         now = _ensure_utc_aware(reference_now) or timezone.now()
-        meta = cls._resolve_target(user, task=task, activity=activity)
+        meta = cls._resolve_target(
+            user,
+            task=task,
+            activity=activity,
+            study_subject=study_subject,
+            study_topic=study_topic,
+            study_subtopic=study_subtopic,
+            planned_minutes=planned_minutes,
+        )
 
         if threshold_minutes is not None:
             if threshold_minutes < 1:
@@ -271,6 +349,9 @@ class TimeTrackingService:
                     user=user,
                     task=meta['task'],
                     activity=meta['activity'],
+                    study_subject=meta['study_subject'],
+                    study_topic=meta['study_topic'],
+                    study_subtopic=meta['study_subtopic'],
                     target_type=meta['target_type'],
                     original_target_id=meta['original_target_id'],
                     target_title_snapshot=meta['target_title_snapshot'],
@@ -304,7 +385,7 @@ class TimeTrackingService:
             action='CREATE',
             module_name='time_tracking',
             record_id=session.pk,
-            record_title=session.target_title_snapshot,
+            record_title=cls._audit_record_title(session.target_type, session.target_title_snapshot),
             changes={
                 'event': 'timer_started',
                 'target_type': meta['target_type'],
@@ -356,7 +437,7 @@ class TimeTrackingService:
             action='STATUS_CHANGE',
             module_name='time_tracking',
             record_id=session.pk,
-            record_title=session.target_title_snapshot,
+            record_title=cls._audit_record_title(session.target_type, session.target_title_snapshot),
             changes={
                 'event': 'timer_paused',
                 'accumulated_seconds': session.accumulated_seconds,
@@ -411,7 +492,7 @@ class TimeTrackingService:
             action='STATUS_CHANGE',
             module_name='time_tracking',
             record_id=session.pk,
-            record_title=session.target_title_snapshot,
+            record_title=cls._audit_record_title(session.target_type, session.target_title_snapshot),
             changes={
                 'event': 'timer_resumed',
                 'total_paused_seconds': session.total_paused_seconds,
@@ -501,6 +582,18 @@ class TimeTrackingService:
                 cat_name = act_cat.name
                 cat_color = act_cat.color
                 cat_icon = act_cat.icon
+        elif session.target_type == 'STUDY' and session.study_subject:
+            if not session.study_subject.is_deleted:
+                parts = [session.study_subject.name]
+                if session.study_topic and not session.study_topic.is_deleted:
+                    parts.append(session.study_topic.name)
+                    if session.study_subtopic and not session.study_subtopic.is_deleted:
+                        parts.append(session.study_subtopic.name)
+                title_snap = " · ".join(parts)
+                cat_id = session.study_subject.pk
+                cat_name = session.study_subject.name
+                cat_color = session.study_subject.color
+                cat_icon = session.study_subject.icon
 
         user_tz = get_user_timezone(user)
         local_start = session.started_at.astimezone(user_tz)
@@ -512,6 +605,9 @@ class TimeTrackingService:
             timer_session=session,
             task=session.task,
             activity=session.activity,
+            study_subject=session.study_subject,
+            study_topic=session.study_topic,
+            study_subtopic=session.study_subtopic,
             task_category=task_cat,
             activity_category=act_cat,
             target_type=session.target_type,
@@ -541,7 +637,7 @@ class TimeTrackingService:
             action='CREATE',
             module_name='time_tracking',
             record_id=entry.pk,
-            record_title=entry.target_title_snapshot,
+            record_title=cls._audit_record_title(entry.target_type, entry.target_title_snapshot, entry_date=entry.date),
             changes={
                 'event': 'timer_stopped_entry_created',
                 'source': 'TIMER',
@@ -590,7 +686,7 @@ class TimeTrackingService:
             action='STATUS_CHANGE',
             module_name='time_tracking',
             record_id=session.pk,
-            record_title=session.target_title_snapshot,
+            record_title=cls._audit_record_title(session.target_type, session.target_title_snapshot),
             changes={
                 'event': 'timer_reset_discarded',
                 'discarded_elapsed_seconds': discarded_seconds,
@@ -667,6 +763,10 @@ class TimeTrackingService:
         user,
         task=None,
         activity=None,
+        study_subject=None,
+        study_topic=None,
+        study_subtopic=None,
+        planned_minutes=None,
         entry_date=None,
         start_time=None,
         end_time=None,
@@ -675,7 +775,15 @@ class TimeTrackingService:
         crosses_midnight=False,
         notes='',
     ):
-        meta = cls._resolve_target(user, task=task, activity=activity)
+        meta = cls._resolve_target(
+            user,
+            task=task,
+            activity=activity,
+            study_subject=study_subject,
+            study_topic=study_topic,
+            study_subtopic=study_subtopic,
+            planned_minutes=planned_minutes,
+        )
         target_date = entry_date or get_user_today(user)
         timing = cls._compute_manual_span_and_duration(
             user=user,
@@ -692,6 +800,9 @@ class TimeTrackingService:
             source='MANUAL',
             task=meta['task'],
             activity=meta['activity'],
+            study_subject=meta['study_subject'],
+            study_topic=meta['study_topic'],
+            study_subtopic=meta['study_subtopic'],
             task_category=meta['task_category'],
             activity_category=meta['activity_category'],
             target_type=meta['target_type'],
@@ -721,7 +832,7 @@ class TimeTrackingService:
             action='CREATE',
             module_name='time_tracking',
             record_id=entry.pk,
-            record_title=entry.target_title_snapshot,
+            record_title=cls._audit_record_title(entry.target_type, entry.target_title_snapshot, entry_date=entry.date),
             changes={
                 'event': 'manual_entry_created',
                 'source': 'MANUAL',
@@ -741,6 +852,10 @@ class TimeTrackingService:
         entry,
         task=None,
         activity=None,
+        study_subject=None,
+        study_topic=None,
+        study_subtopic=None,
+        planned_minutes=None,
         entry_date=None,
         start_time=None,
         end_time=None,
@@ -763,10 +878,21 @@ class TimeTrackingService:
         old_duration = entry.duration_seconds
         old_title = entry.target_title_snapshot
 
-        if task is not None or activity is not None:
-            meta = cls._resolve_target(user, task=task, activity=activity)
+        if task is not None or activity is not None or study_subject is not None:
+            meta = cls._resolve_target(
+                user,
+                task=task,
+                activity=activity,
+                study_subject=study_subject,
+                study_topic=study_topic,
+                study_subtopic=study_subtopic,
+                planned_minutes=planned_minutes,
+            )
             entry.task = meta['task']
             entry.activity = meta['activity']
+            entry.study_subject = meta['study_subject']
+            entry.study_topic = meta['study_topic']
+            entry.study_subtopic = meta['study_subtopic']
             entry.task_category = meta['task_category']
             entry.activity_category = meta['activity_category']
             entry.target_type = meta['target_type']
@@ -808,9 +934,9 @@ class TimeTrackingService:
             action='UPDATE',
             module_name='time_tracking',
             record_id=entry.pk,
-            record_title=entry.target_title_snapshot,
+            record_title=cls._audit_record_title(entry.target_type, entry.target_title_snapshot, entry_date=entry.date),
             changes={
-                'target_title': {'old': old_title, 'new': entry.target_title_snapshot},
+                'target_title': '[PRIVATE_CONTENT_OMITTED]' if entry.target_type == 'STUDY' else {'old': old_title, 'new': entry.target_title_snapshot},
                 'date': {'old': old_date.isoformat(), 'new': entry.date.isoformat()},
                 'duration_seconds': {'old': old_duration, 'new': entry.duration_seconds},
                 'notes': entry.notes,
@@ -831,12 +957,17 @@ class TimeTrackingService:
                 _("Timer-recorded entries preserve automatic session audit integrity and cannot be soft-deleted.")
             )
 
+        rec_title = (
+            f"Study Time Entry ({entry.date.isoformat()})"
+            if entry.target_type == 'STUDY'
+            else f"{entry.effective_target_title} ({entry.formatted_duration_compact})"
+        )
         bin_item = RecycleBinService.soft_delete(
             instance=entry,
             user=user,
             module_name='time_tracking',
-            record_title=f"{entry.effective_target_title} ({entry.formatted_duration_compact})",
-            original_path='/time/history/',
+            record_title=rec_title,
+            original_path='/study/hours/' if entry.target_type == 'STUDY' else '/time/history/',
         )
         return bin_item
 
@@ -1025,8 +1156,9 @@ class TimeTrackingService:
         category_totals = {}     # key -> {'name', 'color', 'target_type', 'seconds', 'entries': set()}
         task_totals = {}
         activity_totals = {}
+        study_totals = {}
         source_totals = {'TIMER': 0, 'MANUAL': 0}
-        target_type_totals = {'TASK': 0, 'ACTIVITY': 0}
+        target_type_totals = {'TASK': 0, 'ACTIVITY': 0, 'STUDY': 0}
         active_entry_ids = set()
         raw_total_in_range = 0
         entry_allocated_in_range = {}
@@ -1085,12 +1217,22 @@ class TimeTrackingService:
                     'color': cat_color,
                 })
                 rec['seconds'] += allocated_for_entry
-            else:
+            elif entry.target_type == 'ACTIVITY':
                 rec = activity_totals.setdefault(target_key, {
                     'title': target_title,
                     'activity_id': entry.activity_id,
                     'seconds': 0,
                     'planned_minutes': cls.get_activity_planned_minutes(entry.activity) if (entry.activity and not entry.activity.is_deleted) else entry.planned_duration_minutes_snapshot,
+                    'category': cat_name,
+                    'color': cat_color,
+                })
+                rec['seconds'] += allocated_for_entry
+            else:
+                rec = study_totals.setdefault(target_key, {
+                    'title': target_title,
+                    'study_subject_id': entry.study_subject_id,
+                    'seconds': 0,
+                    'planned_minutes': entry.planned_duration_minutes_snapshot,
                     'category': cat_name,
                     'color': cat_color,
                 })
@@ -1140,6 +1282,11 @@ class TimeTrackingService:
             a['formatted'] = format_duration_seconds(a['seconds'], include_seconds=False)
             a['planned_formatted'] = format_duration_seconds(a['planned_minutes'] * 60, include_seconds=False) if a['planned_minutes'] else None
 
+        top_study = sorted(study_totals.values(), key=lambda s: s['seconds'], reverse=True)
+        for s in top_study:
+            s['formatted'] = format_duration_seconds(s['seconds'], include_seconds=False)
+            s['planned_formatted'] = format_duration_seconds(s['planned_minutes'] * 60, include_seconds=False) if s['planned_minutes'] else None
+
         return {
             'start_date': start_date,
             'end_date': end_date,
@@ -1156,6 +1303,7 @@ class TimeTrackingService:
             'category_breakdown': cat_list,
             'task_breakdown': top_tasks,
             'activity_breakdown': top_activities,
+            'study_breakdown': top_study,
             'source_totals': {
                 'TIMER': source_totals['TIMER'],
                 'MANUAL': source_totals['MANUAL'],
@@ -1165,8 +1313,10 @@ class TimeTrackingService:
             'target_type_totals': {
                 'TASK': target_type_totals['TASK'],
                 'ACTIVITY': target_type_totals['ACTIVITY'],
+                'STUDY': target_type_totals['STUDY'],
                 'TASK_formatted': format_duration_seconds(target_type_totals['TASK'], include_seconds=False),
                 'ACTIVITY_formatted': format_duration_seconds(target_type_totals['ACTIVITY'], include_seconds=False),
+                'STUDY_formatted': format_duration_seconds(target_type_totals['STUDY'], include_seconds=False),
             },
         }
 

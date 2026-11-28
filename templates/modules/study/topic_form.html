@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+
+{% block title %}Edit Topic - {{ subject.name }}{% endblock %}
+{% block breadcrumb %}Study Management / {{ subject.name }} / Edit Topic{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 600px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% url 'study:subject_detail' subject.pk %}" class="text-sm text-muted">← Back to {{ subject.name }}</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 1rem;">Edit Topic</h1>
+
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <div style="display: grid; grid-template-columns: 1fr 100px; gap: 0.75rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.name.id_for_label }}">Topic Name *</label>
+          {{ form.name }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.order.id_for_label }}">Order</label>
+          {{ form.order }}
+        </div>
+      </div>
+      <div style="margin-bottom: 1.25rem;">
+        <label class="form-label" for="{{ form.description.id_for_label }}">Topic Description</label>
+        {{ form.description }}
+      </div>
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="submit" class="btn btn-primary">Save Topic</button>
+        <a href="{% url 'study:subject_detail' subject.pk %}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

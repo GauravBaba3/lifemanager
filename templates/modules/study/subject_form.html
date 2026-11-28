@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_create %}New Subject{% else %}Edit Subject{% endif %} - Study Management{% endblock %}
+{% block breadcrumb %}Study Management / {% if is_create %}New Subject{% else %}Edit {{ subject.name }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 640px;">
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{% if subject %}{% url 'study:subject_detail' subject.pk %}{% else %}{% url 'study:subjects' %}{% endif %}" class="text-sm text-muted">← Back to Subjects</a>
+  </div>
+
+  <div class="card" style="padding: 1.5rem;">
+    <h1 style="font-size: 1.375rem; margin-bottom: 0.375rem;">{% if is_create %}Create Study Subject{% else %}Edit Study Subject{% endif %}</h1>
+    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">Define your course or exam preparation subject with optional target study hours.</p>
+
+    <form method="post">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.name.id_for_label }}">Subject Name *</label>
+          {{ form.name }}
+          {% if form.name.errors %}<div class="text-xs text-danger">{{ form.name.errors.0 }}</div>{% endif %}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.target_hours.id_for_label }}">Target Hours (Optional)</label>
+          {{ form.target_hours }}
+          {% if form.target_hours.errors %}<div class="text-xs text-danger">{{ form.target_hours.errors.0 }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 110px 1fr; gap: 1rem; margin-bottom: 1rem;">
+        <div>
+          <label class="form-label" for="{{ form.color.id_for_label }}">Color</label>
+          {{ form.color }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ form.icon.id_for_label }}">Icon Key</label>
+          {{ form.icon }}
+        </div>
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label class="form-label" for="{{ form.description.id_for_label }}">Syllabus Overview / Notes</label>
+        {{ form.description }}
+      </div>
+
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="submit" class="btn btn-primary">{% if is_create %}Create Subject{% else %}Save Changes{% endif %}</button>
+        <a href="{% if subject %}{% url 'study:subject_detail' subject.pk %}{% else %}{% url 'study:subjects' %}{% endif %}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

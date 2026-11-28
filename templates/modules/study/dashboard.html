@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+
+{% block title %}Study Hub - LifeManager{% endblock %}
+{% block breadcrumb %}Study Management / Overview{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1120px;">
+  <!-- Header -->
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Study Management Hub</h1>
+      <p class="text-sm text-muted">
+        Week of {{ week_start|date:"M j" }} – {{ week_end|date:"M j, Y" }} · Track curriculum progress, schedules, tasks, notes &amp; study hours.
+      </p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'study:subject_create' %}" class="btn btn-primary btn-sm">+ New Subject</a>
+      <a href="{% url 'study:schedule_create' %}" class="btn btn-secondary btn-sm">+ Plan Study Session</a>
+      <a href="{% url 'study:planner' %}" class="btn btn-secondary btn-sm">Study Planner</a>
+      <a href="{% url 'study:hours' %}" class="btn btn-secondary btn-sm">Study Hours</a>
+    </div>
+  </div>
+
+  <!-- Hero KPI Cards -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div class="card" style="padding: 1.25rem; border-top: 3px solid var(--color-primary, #3b82f6);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Active Subjects</div>
+      <div style="font-size: 1.75rem; font-weight: 800; margin: 0.25rem 0;">{{ subject_count }}</div>
+      <div class="text-xs text-muted">{{ completed_topics }} / {{ total_topics }} topics completed</div>
+    </div>
+
+    <div class="card" style="padding: 1.25rem; border-top: 3px solid var(--color-success, #10b981);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Weekly Study Logged</div>
+      <div style="font-size: 1.75rem; font-weight: 800; margin: 0.25rem 0;">{{ weekly_hours.formatted_total }}</div>
+      <div class="text-xs text-muted">{{ weekly_hours.entry_count }} study session{{ weekly_hours.entry_count|pluralize }} via Time Tracking</div>
+    </div>
+
+    <div class="card" style="padding: 1.25rem; border-top: 3px solid var(--color-warning, #f59e0b);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Weekly Planned vs Actual</div>
+      <div style="font-size: 1.375rem; font-weight: 800; margin: 0.35rem 0; line-height: 1.25;">
+        <span style="white-space: nowrap;">{{ weekly_planner.formatted_actual_total }}</span>
+        <span class="text-sm text-muted" style="font-weight: 600; white-space: nowrap;">/ {{ weekly_planner.formatted_planned_total }}</span>
+      </div>
+      <div class="text-xs text-muted">{{ weekly_planner.completed_schedules }} / {{ weekly_planner.total_schedules }} planned sessions done</div>
+    </div>
+
+    <div class="card" style="padding: 1.25rem; border-top: 3px solid {% if overdue_study_tasks %}var(--color-danger, #ef4444){% else %}var(--color-primary, #3b82f6){% endif %};">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Pending Study Tasks</div>
+      <div style="font-size: 1.75rem; font-weight: 800; margin: 0.25rem 0;">{{ linked_task_links|length }}</div>
+      <div class="text-xs {% if overdue_study_tasks %}text-danger font-semibold{% else %}text-muted{% endif %}">
+        {% if overdue_study_tasks %}{{ overdue_study_tasks }} overdue assignment{{ overdue_study_tasks|pluralize }}{% else %}On track across subjects{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Subjects Curriculum Overview -->
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap;">
+    <h2 style="font-size: 1.0625rem;">Curriculum Subjects</h2>
+    <a href="{% url 'study:subjects' %}" class="text-sm">Manage all subjects →</a>
+  </div>
+
+  {% if subject_cards %}
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1rem; margin-bottom: 1.75rem;">
+      {% for card in subject_cards %}
+      <div class="card" style="padding: 1.25rem; border-top: 4px solid {{ card.subject.color }};">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem;">
+          <a href="{% url 'study:subject_detail' card.subject.pk %}" style="text-decoration: none; color: inherit;">
+            <h3 style="font-size: 1.0625rem; font-weight: 700;">{{ card.subject.name }}</h3>
+          </a>
+          <span class="badge badge-secondary">{{ card.time.formatted_total }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8125rem; margin-bottom: 0.375rem;">
+          <span>Syllabus: <strong>{{ card.progress.progress_pct }}%</strong></span>
+          <span class="text-muted">{{ card.progress.completed_topics }}/{{ card.progress.total_topics }} topics</span>
+        </div>
+        <div style="height: 8px; background: var(--bg-surface-hover); border-radius: 999px; overflow: hidden; margin-bottom: 0.75rem;">
+          <div style="height: 100%; width: {{ card.progress.progress_pct }}%; background: {{ card.subject.color }};"></div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <a href="{% url 'study:subject_detail' card.subject.pk %}" class="btn btn-secondary btn-sm">Open Syllabus →</a>
+          <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="study_subject" value="{{ card.subject.pk }}">
+            <input type="hidden" name="next" value="{% url 'study:dashboard' %}">
+            <button type="submit" class="btn btn-primary btn-sm">▶ Start Timer</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card" style="padding: 2rem; text-align: center; margin-bottom: 1.75rem;">
+      <h3 style="font-size: 1.0625rem; margin-bottom: 0.375rem;">No Study Subjects Yet</h3>
+      <p class="text-sm text-muted" style="margin-bottom: 1rem;">Create subjects like Algorithms, System Design, or Certification Prep to organize your topics, plans, tasks, and hours.</p>
+      <a href="{% url 'study:subject_create' %}" class="btn btn-primary btn-sm">+ Create First Subject</a>
+    </div>
+  {% endif %}
+
+  <!-- Two-Column Today's Plan & Upcoming Tasks / Quick Log -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem;">
+    <!-- Today's Study Schedule -->
+    <div class="card" style="padding: 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.875rem; flex-wrap: wrap;">
+        <h2 style="font-size: 1.0625rem;">Today's Study Plan ({{ today_date|date:"M j" }})</h2>
+        <a href="{% url 'study:planner' %}" class="text-xs">Full planner →</a>
+      </div>
+      {% if today_schedules %}
+        <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+          {% for sc in today_schedules %}
+          <div style="padding: 0.75rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div>
+              <div class="font-semibold text-sm" style="{% if sc.is_completed %}text-decoration: line-through; opacity: 0.65;{% endif %}">
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: {{ sc.effective_subject_color }}; margin-right: 0.375rem;"></span>
+                {{ sc.effective_subject_name }}{% if sc.effective_topic_name %} · {{ sc.effective_topic_name }}{% endif %}
+              </div>
+              <div class="text-xs text-muted">
+                {{ sc.formatted_allocated }}{% if sc.start_time %} · {{ sc.start_time|time:"g:i A" }} – {{ sc.end_time|time:"g:i A" }}{% endif %}
+              </div>
+            </div>
+            <div style="display: flex; gap: 0.375rem; align-items: center;">
+              {% if not sc.is_completed and sc.subject and not sc.subject.is_deleted %}
+              <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="study_subject" value="{{ sc.subject.pk }}">
+                {% if sc.topic and not sc.topic.is_deleted %}<input type="hidden" name="study_topic" value="{{ sc.topic.pk }}">{% endif %}
+                {% if sc.subtopic and not sc.subtopic.is_deleted %}<input type="hidden" name="study_subtopic" value="{{ sc.subtopic.pk }}">{% endif %}
+                <input type="hidden" name="planned_minutes" value="{{ sc.allocated_minutes }}">
+                <input type="hidden" name="next" value="{% url 'study:dashboard' %}">
+                <button type="submit" class="btn btn-primary btn-sm">▶</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{% url 'study:schedule_toggle' sc.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'study:dashboard' %}">
+                <button type="submit" class="btn btn-secondary btn-sm">{% if sc.is_completed %}Reopen{% else %}Done{% endif %}</button>
+              </form>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted" style="margin-bottom: 0.75rem;">No study sessions scheduled for today.</p>
+        <a href="{% url 'study:schedule_create' %}" class="btn btn-secondary btn-sm">+ Schedule Study Today</a>
+      {% endif %}
+    </div>
+
+    <!-- Pending Study Tasks & Deadlines -->
+    <div class="card" style="padding: 1.25rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.875rem; flex-wrap: wrap;">
+        <h2 style="font-size: 1.0625rem;">Study Assignments &amp; Deadlines</h2>
+        <a href="{% url 'tasks:list' %}" class="text-xs">All Tasks →</a>
+      </div>
+      {% if linked_task_links %}
+        <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+          {% for lnk in linked_task_links %}
+          <div style="padding: 0.75rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div>
+              <a href="{% url 'tasks:detail' lnk.task.pk %}" class="font-semibold text-sm" style="text-decoration: none; color: inherit;">
+                {{ lnk.task.title }}
+              </a>
+              <div class="text-xs text-muted">
+                {{ lnk.subject.name }}{% if lnk.topic %} · {{ lnk.topic.name }}{% endif %}
+                {% if lnk.task.due_date %} · Due {{ lnk.task.due_date|date:"M j" }}{% endif %}
+              </div>
+            </div>
+            <div style="display: flex; gap: 0.375rem; align-items: center;">
+              {% if lnk.task.is_overdue %}<span class="badge badge-danger">Overdue</span>{% endif %}
+              <span class="badge {% if lnk.task.priority == 'HIGH' %}badge-danger{% elif lnk.task.priority == 'MEDIUM' %}badge-warning{% else %}badge-secondary{% endif %}">{{ lnk.task.get_priority_display }}</span>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-muted" style="margin-bottom: 0;">No pending tasks linked to study subjects yet. Add or link tasks inside any subject detail page.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

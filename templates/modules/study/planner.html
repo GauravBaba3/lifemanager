@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}Study Planner - Study Management{% endblock %}
+{% block breadcrumb %}Study Management / Study Planner{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1120px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Study Schedule &amp; Planner</h1>
+      <p class="text-sm text-muted">
+        {{ window.start_date|date:"M j" }} – {{ window.end_date|date:"M j, Y" }} ·
+        Planned: <strong>{{ window.formatted_planned_total }}</strong> · Actual: <strong>{{ window.formatted_actual_total }}</strong>
+        ({{ window.completed_schedules }}/{{ window.total_schedules }} done)
+      </p>
+    </div>
+
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+      <a href="?mode=daily&date={{ anchor_date|date:'Y-m-d' }}" class="btn btn-sm {% if mode == 'daily' %}btn-primary{% else %}btn-secondary{% endif %}">Daily</a>
+      <a href="?mode=weekly&date={{ anchor_date|date:'Y-m-d' }}" class="btn btn-sm {% if mode == 'weekly' %}btn-primary{% else %}btn-secondary{% endif %}">Weekly</a>
+      <a href="?mode={{ mode }}&date={{ prev_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">← Prev</a>
+      <a href="?mode={{ mode }}&date={{ today_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Today</a>
+      <a href="?mode={{ mode }}&date={{ next_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Next →</a>
+      <a href="{% url 'study:schedule_create' %}" class="btn btn-primary btn-sm">+ Schedule Session</a>
+    </div>
+  </div>
+
+  <!-- Day-by-Day Planner Cards -->
+  <div style="display: flex; flex-direction: column; gap: 1rem;">
+    {% for day in window.days %}
+    <div class="card" style="padding: 1.25rem; {% if day.date == today_date %}border-left: 4px solid var(--color-primary, #3b82f6);{% endif %}">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: {% if day.schedules %}0.875rem{% else %}0{% endif %};">
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <h2 style="font-size: 1.0625rem; margin: 0;">{{ day.date|date:"l, M j" }}</h2>
+          {% if day.date == today_date %}<span class="badge badge-primary">Today</span>{% endif %}
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.625rem; flex-wrap: wrap;">
+          <span class="badge badge-secondary">Planned: {{ day.formatted_planned }}</span>
+          <span class="badge badge-success">Logged: {{ day.formatted_actual }}</span>
+          <a href="{% url 'study:schedule_create' %}?date={{ day.date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">+ Add</a>
+        </div>
+      </div>
+
+      {% if day.schedules %}
+        <div style="display: flex; flex-direction: column; gap: 0.625rem;">
+          {% for sc in day.schedules %}
+          <div style="padding: 0.75rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border-left: 3px solid {{ sc.effective_subject_color }}; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div>
+              <div class="font-bold text-sm" style="{% if sc.is_completed %}text-decoration: line-through; opacity: 0.65;{% endif %}">
+                {{ sc.effective_subject_name }}
+                {% if sc.effective_topic_name %} · {{ sc.effective_topic_name }}{% endif %}
+                {% if sc.effective_subtopic_name %} · {{ sc.effective_subtopic_name }}{% endif %}
+              </div>
+              <div class="text-xs text-muted">
+                Allocated: {{ sc.formatted_allocated }}
+                {% if sc.start_time %} · {{ sc.start_time|time:"g:i A" }} – {{ sc.end_time|time:"g:i A" }}{% endif %}
+                {% if sc.notes %} · {{ sc.notes }}{% endif %}
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 0.375rem; flex-wrap: wrap;">
+              {% if sc.is_completed %}
+                <span class="badge badge-success">Completed</span>
+              {% else %}
+                <span class="badge badge-warning">Planned</span>
+              {% endif %}
+              {% if not sc.is_completed and sc.subject and not sc.subject.is_deleted %}
+              <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="study_subject" value="{{ sc.subject.pk }}">
+                {% if sc.topic and not sc.topic.is_deleted %}<input type="hidden" name="study_topic" value="{{ sc.topic.pk }}">{% endif %}
+                {% if sc.subtopic and not sc.subtopic.is_deleted %}<input type="hidden" name="study_subtopic" value="{{ sc.subtopic.pk }}">{% endif %}
+                <input type="hidden" name="planned_minutes" value="{{ sc.allocated_minutes }}">
+                <input type="hidden" name="next" value="{% url 'study:planner' %}?mode={{ mode }}&date={{ anchor_date|date:'Y-m-d' }}">
+                <button type="submit" class="btn btn-primary btn-sm">▶ Start Timer</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{% url 'study:schedule_toggle' sc.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'study:planner' %}?mode={{ mode }}&date={{ anchor_date|date:'Y-m-d' }}">
+                <button type="submit" class="btn btn-secondary btn-sm">{% if sc.is_completed %}Reopen{% else %}Complete{% endif %}</button>
+              </form>
+              <a href="{% url 'study:schedule_edit' sc.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+              <form method="post" action="{% url 'study:schedule_delete' sc.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-sm">Del</button>
+              </form>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
