@@ -1,73 +1,35 @@
 <aside class="sidebar" id="app-sidebar">
   <div class="sidebar-header">
-    <a href="{% url 'accounts:profile' %}" class="brand-logo">
-      <div class="brand-icon">LM</div>
+    <a href="{% url 'routines:planner' %}" class="brand-logo">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 4v16h7"></path>
+          <path d="M12 4l4 6 4-6v16"></path>
+        </svg>
+      </div>
       <span>LifeManager</span>
     </a>
     <button type="button" id="sidebar-close-btn" class="mobile-menu-btn" aria-label="Close sidebar">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="18" y1="6" x2="6" y2="18"></line>
         <line x1="6" y1="6" x2="18" y2="18"></line>
       </svg>
     </button>
   </div>
 
-  <nav class="sidebar-nav">
-    <div class="text-xs text-muted font-semibold" style="padding: 0.5rem 0.875rem; text-transform: uppercase; letter-spacing: 0.05em;">Personal Hub</div>
-    
-    <a href="{% url 'accounts:profile' %}" class="nav-item {% if request.resolver_match.url_name == 'profile' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-        <circle cx="12" cy="7" r="4"></circle>
-      </svg>
-      <span>Personal Profile</span>
-    </a>
+  <nav class="sidebar-nav" aria-label="Main navigation">
+    <div class="nav-group-label">Daily Flow</div>
 
-    <a href="{% url 'accounts:settings' %}" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="3"></circle>
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-      </svg>
-      <span>Preferences & Settings</span>
-    </a>
-
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">System Infrastructure</div>
-
-    <a href="{% url 'common:activity_log' %}" class="nav-item {% if request.resolver_match.url_name == 'activity_log' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-      </svg>
-      <span>Activity Log</span>
-    </a>
-
-    <a href="{% url 'common:recycle_bin' %}" class="nav-item {% if request.resolver_match.url_name == 'recycle_bin' or request.resolver_match.url_name == 'retention_settings' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="3 6 5 6 21 6"></polyline>
-        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-      </svg>
-      <span>Recycle Bin</span>
-    </a>
-
-    <a href="{% url 'common:global_search' %}" class="nav-item {% if request.resolver_match.url_name == 'global_search' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="11" cy="11" r="8"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-      </svg>
-      <span>Global Search</span>
-    </a>
-
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Routines & Activities (Phase 3)</div>
-
-    <a href="{% url 'routines:planner' %}" class="nav-item {% if request.resolver_match.url_name == 'planner' or request.resolver_match.url_name == 'planner_alt' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'routines:planner' %}" class="nav-item {% if request.resolver_match.app_name == 'routines' and request.resolver_match.url_name in 'planner,planner_alt,occurrence_create,occurrence_edit' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="10"></circle>
         <polyline points="12 6 12 12 16 14"></polyline>
       </svg>
       <span>Daily Planner</span>
     </a>
 
-    <a href="{% url 'routines:schedule_list' %}" class="nav-item {% if request.resolver_match.url_name == 'schedule_list' or request.resolver_match.url_name == 'schedule_create' or request.resolver_match.url_name == 'schedule_edit' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'routines:schedule_list' %}" class="nav-item {% if request.resolver_match.app_name == 'routines' and request.resolver_match.url_name in 'schedule_list,schedule_create,schedule_edit' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 2v6h-6"></path>
         <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
         <path d="M3 22v-6h6"></path>
@@ -76,8 +38,8 @@
       <span>Recurring Schedules</span>
     </a>
 
-    <a href="{% url 'routines:template_list' %}" class="nav-item {% if request.resolver_match.url_name == 'template_list' or request.resolver_match.url_name == 'template_create' or request.resolver_match.url_name == 'template_edit' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'routines:template_list' %}" class="nav-item {% if request.resolver_match.app_name == 'routines' and request.resolver_match.url_name in 'template_list,template_create,template_edit' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
         <line x1="3" y1="9" x2="21" y2="9"></line>
         <line x1="9" y1="21" x2="9" y2="9"></line>
@@ -85,36 +47,34 @@
       <span>Routine Templates</span>
     </a>
 
-    <a href="{% url 'routines:category_list' %}" class="nav-item {% if request.resolver_match.url_name == 'category_list' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'routines:category_list' %}" class="nav-item {% if request.resolver_match.app_name == 'routines' and request.resolver_match.url_name == 'category_list' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
         <line x1="7" y1="7" x2="7.01" y2="7"></line>
       </svg>
       <span>Activity Categories</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Tasks &amp; Hierarchy (Phase 4)</div>
+    <div class="nav-group-label">Execution &amp; Goals</div>
 
-    <a href="{% url 'tasks:list' %}" class="nav-item {% if request.resolver_match.app_name == 'tasks' and request.resolver_match.url_name != 'categories' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'tasks:list' %}" class="nav-item {% if request.resolver_match.app_name == 'tasks' and 'categor' not in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="9 11 12 14 22 4"></polyline>
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
       </svg>
       <span>Tasks &amp; Subtasks</span>
     </a>
 
-    <a href="{% url 'tasks:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'tasks' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'tasks:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'tasks' and 'categor' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
         <line x1="7" y1="7" x2="7.01" y2="7"></line>
       </svg>
       <span>Task Categories</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Habits &amp; Goals (Phase 5)</div>
-
-    <a href="{% url 'habits:list' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and request.resolver_match.url_name != 'analytics' and request.resolver_match.url_name != 'categories' and request.resolver_match.url_name != 'category_detail' and request.resolver_match.url_name != 'category_edit' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'habits:list' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and request.resolver_match.url_name != 'analytics' and 'categor' not in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M17 1l4 4-4 4"></path>
         <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
         <path d="M7 23l-4-4 4-4"></path>
@@ -124,7 +84,7 @@
     </a>
 
     <a href="{% url 'habits:analytics' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and request.resolver_match.url_name == 'analytics' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="18" y1="20" x2="18" y2="10"></line>
         <line x1="12" y1="20" x2="12" y2="4"></line>
         <line x1="6" y1="20" x2="6" y2="14"></line>
@@ -132,16 +92,16 @@
       <span>Habit Analytics</span>
     </a>
 
-    <a href="{% url 'habits:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and 'category' in request.resolver_match.url_name or request.resolver_match.app_name == 'habits' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'habits:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'habits' and 'categor' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
         <line x1="7" y1="7" x2="7.01" y2="7"></line>
       </svg>
       <span>Habit Categories</span>
     </a>
 
-    <a href="{% url 'goals:list' %}" class="nav-item {% if request.resolver_match.app_name == 'goals' and 'category' not in request.resolver_match.url_name and request.resolver_match.url_name != 'categories' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'goals:list' %}" class="nav-item {% if request.resolver_match.app_name == 'goals' and 'categor' not in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="10"></circle>
         <circle cx="12" cy="12" r="6"></circle>
         <circle cx="12" cy="12" r="2"></circle>
@@ -149,18 +109,18 @@
       <span>Goals</span>
     </a>
 
-    <a href="{% url 'goals:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'goals' and 'category' in request.resolver_match.url_name or request.resolver_match.app_name == 'goals' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'goals:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'goals' and 'categor' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
         <line x1="7" y1="7" x2="7.01" y2="7"></line>
       </svg>
       <span>Goal Categories</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Time Tracking (Phase 6)</div>
+    <div class="nav-group-label">Time &amp; Focus</div>
 
-    <a href="{% url 'time_tracking:workspace' %}" class="nav-item {% if request.resolver_match.app_name == 'time_tracking' and request.resolver_match.url_name == 'workspace' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'time_tracking:workspace' %}" class="nav-item {% if request.resolver_match.app_name == 'time_tracking' and request.resolver_match.url_name in 'workspace,timer_start,timer_resume' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="13" r="8"></circle>
         <path d="M12 9v4l2 2"></path>
         <path d="M9 2h6"></path>
@@ -170,7 +130,7 @@
     </a>
 
     <a href="{% url 'time_tracking:history' %}" class="nav-item {% if request.resolver_match.app_name == 'time_tracking' and request.resolver_match.url_name in 'history,manual_create,manual_edit,entry_detail' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
         <path d="M3 3v5h5"></path>
         <path d="M12 7v5l4 2"></path>
@@ -179,7 +139,7 @@
     </a>
 
     <a href="{% url 'time_tracking:analytics' %}" class="nav-item {% if request.resolver_match.app_name == 'time_tracking' and request.resolver_match.url_name == 'analytics' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="2"></rect>
         <path d="M8 17V11"></path>
         <path d="M12 17V7"></path>
@@ -188,171 +148,10 @@
       <span>Time Analytics</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Notes &amp; Journal (Phase 7)</div>
-
-    <a href="{% url 'notes:list' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and request.resolver_match.url_name != 'categories' and 'category' not in request.resolver_match.url_name and 'tag' not in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-        <polyline points="14 2 14 8 20 8"></polyline>
-        <line x1="16" y1="13" x2="8" y2="13"></line>
-        <line x1="16" y1="17" x2="8" y2="17"></line>
-      </svg>
-      <span>Notes</span>
-    </a>
-
-    <a href="{% url 'notes:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'category' in request.resolver_match.url_name or request.resolver_match.app_name == 'notes' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-      </svg>
-      <span>Note Categories</span>
-    </a>
-
-    <a href="{% url 'notes:tags' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'tag' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
-        <line x1="7" y1="7" x2="7.01" y2="7"></line>
-      </svg>
-      <span>Tags</span>
-    </a>
-
-    <a href="{% url 'journal:list' %}" class="nav-item {% if request.resolver_match.app_name == 'journal' and request.resolver_match.url_name != 'by_date' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-      </svg>
-      <span>Daily Journal</span>
-    </a>
-
-    <a href="{% url 'journal:by_date' %}" class="nav-item {% if request.resolver_match.app_name == 'journal' and request.resolver_match.url_name == 'by_date' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-        <line x1="16" y1="2" x2="16" y2="6"></line>
-        <line x1="8" y1="2" x2="8" y2="6"></line>
-        <line x1="3" y1="10" x2="21" y2="10"></line>
-      </svg>
-      <span>Journal By Date</span>
-    </a>
-
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Personal Finance (Phase 8)</div>
-
-    <a href="{% url 'finance:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-      </svg>
-      <span>Finance Overview</span>
-    </a>
-
-    <a href="{% url 'finance:transactions' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'transaction' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="12" y1="1" x2="12" y2="23"></line>
-        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-      </svg>
-      <span>Income &amp; Expenses</span>
-    </a>
-
-    <a href="{% url 'finance:budgets' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'budget' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-      </svg>
-      <span>Budgets</span>
-    </a>
-
-    <a href="{% url 'finance:savings' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'saving' in request.resolver_match.url_name or request.resolver_match.app_name == 'finance' and 'contribution' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"></path>
-      </svg>
-      <span>Savings</span>
-    </a>
-
-    <a href="{% url 'finance:debts' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'debt' in request.resolver_match.url_name or request.resolver_match.app_name == 'finance' and 'repayment' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M17 1l4 4-4 4"></path>
-        <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-        <path d="M7 23l-4-4 4-4"></path>
-        <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-      </svg>
-      <span>Debt Tracking</span>
-    </a>
-
-    <a href="{% url 'finance:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'categor' in request.resolver_match.url_name or request.resolver_match.app_name == 'finance' and 'payment_method' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-        <line x1="1" y1="10" x2="23" y2="10"></line>
-      </svg>
-      <span>Finance Categories</span>
-    </a>
-
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Study Management (Phase 9)</div>
-
-    <a href="{% url 'study:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-      </svg>
-      <span>Study Hub</span>
-    </a>
-
-    <a href="{% url 'study:subjects' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and 'subject' in request.resolver_match.url_name or request.resolver_match.app_name == 'study' and 'topic' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-      </svg>
-      <span>Subjects &amp; Syllabus</span>
-    </a>
-
-    <a href="{% url 'study:planner' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and 'planner' in request.resolver_match.url_name or request.resolver_match.app_name == 'study' and 'schedule' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-        <line x1="16" y1="2" x2="16" y2="6"></line>
-        <line x1="8" y1="2" x2="8" y2="6"></line>
-        <line x1="3" y1="10" x2="21" y2="10"></line>
-      </svg>
-      <span>Study Planner</span>
-    </a>
-
-    <a href="{% url 'study:hours' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and 'hours' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"></circle>
-        <polyline points="12 6 12 12 16 14"></polyline>
-      </svg>
-      <span>Study Hours Log</span>
-    </a>
-
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Ideas Management (Phase 10)</div>
-
-    <a href="{% url 'ideas:pipeline' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and request.resolver_match.url_name == 'pipeline' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 18h6"></path>
-        <path d="M10 22h4"></path>
-        <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"></path>
-      </svg>
-      <span>Ideas Pipeline</span>
-    </a>
-
-    <a href="{% url 'ideas:list' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and request.resolver_match.url_name == 'list' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="8" y1="6" x2="21" y2="6"></line>
-        <line x1="8" y1="12" x2="21" y2="12"></line>
-        <line x1="8" y1="18" x2="21" y2="18"></line>
-        <line x1="3" y1="6" x2="3.01" y2="6"></line>
-        <line x1="3" y1="12" x2="3.01" y2="12"></line>
-        <line x1="3" y1="18" x2="3.01" y2="18"></line>
-      </svg>
-      <span>All Ideas</span>
-    </a>
-
-    <a href="{% url 'ideas:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and 'category' in request.resolver_match.url_name or request.resolver_match.app_name == 'ideas' and request.resolver_match.url_name == 'categories' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-      </svg>
-      <span>Idea Categories</span>
-    </a>
-
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Events &amp; Reminders (Phase 11)</div>
+    <div class="nav-group-label">Events &amp; Reminders</div>
 
     <a href="{% url 'events:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'events' and request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
         <line x1="16" y1="2" x2="16" y2="6"></line>
         <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -361,8 +160,8 @@
       <span>Events Hub</span>
     </a>
 
-    <a href="{% url 'events:list' %}" class="nav-item {% if request.resolver_match.app_name == 'events' and request.resolver_match.url_name == 'list' or request.resolver_match.app_name == 'events' and request.resolver_match.url_name == 'detail' or request.resolver_match.app_name == 'events' and request.resolver_match.url_name == 'create' or request.resolver_match.app_name == 'events' and request.resolver_match.url_name == 'edit' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'events:list' %}" class="nav-item {% if request.resolver_match.app_name == 'events' and request.resolver_match.url_name in 'list,detail,create,edit,reschedule' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="8" y1="6" x2="21" y2="6"></line>
         <line x1="8" y1="12" x2="21" y2="12"></line>
         <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -374,45 +173,232 @@
     </a>
 
     <a href="{% url 'events:notifications' %}" class="nav-item {% if request.resolver_match.app_name == 'events' and 'notifications' in request.resolver_match.url_name or request.resolver_match.app_name == 'events' and 'reminder' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
         <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
       </svg>
       <span>Reminders &amp; Alerts</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Steps &amp; Walking (Phase 12 Prototype)</div>
+    <div class="nav-group-label">Knowledge &amp; Study</div>
+
+    <a href="{% url 'study:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+      </svg>
+      <span>Study Hub</span>
+    </a>
+
+    <a href="{% url 'study:subjects' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and 'subject' in request.resolver_match.url_name or request.resolver_match.app_name == 'study' and 'topic' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+      </svg>
+      <span>Subjects &amp; Syllabus</span>
+    </a>
+
+    <a href="{% url 'study:planner' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and 'planner' in request.resolver_match.url_name or request.resolver_match.app_name == 'study' and 'schedule' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </svg>
+      <span>Study Planner</span>
+    </a>
+
+    <a href="{% url 'study:hours' %}" class="nav-item {% if request.resolver_match.app_name == 'study' and 'hours' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <polyline points="12 6 12 12 16 14"></polyline>
+      </svg>
+      <span>Study Hours Log</span>
+    </a>
+
+    <a href="{% url 'notes:list' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'categor' not in request.resolver_match.url_name and 'tag' not in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+        <line x1="16" y1="13" x2="8" y2="13"></line>
+        <line x1="16" y1="17" x2="8" y2="17"></line>
+      </svg>
+      <span>Notes</span>
+    </a>
+
+    <a href="{% url 'notes:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'categor' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+      </svg>
+      <span>Note Categories</span>
+    </a>
+
+    <a href="{% url 'notes:tags' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'tag' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
+      </svg>
+      <span>Tags</span>
+    </a>
+
+    <a href="{% url 'journal:list' %}" class="nav-item {% if request.resolver_match.app_name == 'journal' and request.resolver_match.url_name != 'by_date' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+      </svg>
+      <span>Daily Journal</span>
+    </a>
+
+    <a href="{% url 'journal:by_date' %}" class="nav-item {% if request.resolver_match.app_name == 'journal' and request.resolver_match.url_name == 'by_date' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </svg>
+      <span>Journal By Date</span>
+    </a>
+
+    <a href="{% url 'ideas:pipeline' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and request.resolver_match.url_name == 'pipeline' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 18h6"></path>
+        <path d="M10 22h4"></path>
+        <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"></path>
+      </svg>
+      <span>Ideas Pipeline</span>
+    </a>
+
+    <a href="{% url 'ideas:list' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and request.resolver_match.url_name in 'list,detail,create,edit' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="8" y1="6" x2="21" y2="6"></line>
+        <line x1="8" y1="12" x2="21" y2="12"></line>
+        <line x1="8" y1="18" x2="21" y2="18"></line>
+        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+      </svg>
+      <span>All Ideas</span>
+    </a>
+
+    <a href="{% url 'ideas:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and 'categor' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+      </svg>
+      <span>Idea Categories</span>
+    </a>
+
+    <div class="nav-group-label">Personal Finance</div>
+
+    <a href="{% url 'finance:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+      </svg>
+      <span>Finance Overview</span>
+    </a>
+
+    <a href="{% url 'finance:transactions' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'transaction' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="1" x2="12" y2="23"></line>
+        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+      </svg>
+      <span>Income &amp; Expenses</span>
+    </a>
+
+    <a href="{% url 'finance:budgets' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'budget' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+      </svg>
+      <span>Budgets</span>
+    </a>
+
+    <a href="{% url 'finance:savings' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'saving' in request.resolver_match.url_name or request.resolver_match.app_name == 'finance' and 'contribution' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"></path>
+      </svg>
+      <span>Savings</span>
+    </a>
+
+    <a href="{% url 'finance:debts' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'debt' in request.resolver_match.url_name or request.resolver_match.app_name == 'finance' and 'repayment' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17 1l4 4-4 4"></path>
+        <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+        <path d="M7 23l-4-4 4-4"></path>
+        <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+      </svg>
+      <span>Debt Tracking</span>
+    </a>
+
+    <a href="{% url 'finance:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' and 'categor' in request.resolver_match.url_name or request.resolver_match.app_name == 'finance' and 'payment_method' in request.resolver_match.url_name %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+        <line x1="1" y1="10" x2="23" y2="10"></line>
+      </svg>
+      <span>Finance Categories</span>
+    </a>
+
+    <div class="nav-group-label">Workspace &amp; Tools</div>
+
+    <a href="{% url 'common:global_search' %}" class="nav-item {% if request.resolver_match.url_name == 'global_search' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <span>Global Search</span>
+    </a>
+
+    <a href="{% url 'common:activity_log' %}" class="nav-item {% if request.resolver_match.url_name == 'activity_log' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+      </svg>
+      <span>Activity Log</span>
+    </a>
+
+    <a href="{% url 'common:recycle_bin' %}" class="nav-item {% if request.resolver_match.url_name in 'recycle_bin,recycle_bin_restore,retention_settings' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="3 6 5 6 21 6"></polyline>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+      </svg>
+      <span>Recycle Bin</span>
+    </a>
 
     <a href="{% url 'steps:prototype' %}" class="nav-item {% if request.resolver_match.app_name == 'steps' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 16v-2.38C4 11.5 5.79 9.5 8 9.5s4 2 4 4.12V16"></path>
         <path d="M12 20v-2.38c0-2.12 1.79-4.12 4-4.12s4 2 4 4.12V20"></path>
       </svg>
       <span>Steps Sensor Prototype</span>
     </a>
 
-    <div class="text-xs text-muted font-semibold" style="padding: 1rem 0.875rem 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">Future Modules (Phase 13+)</div>
-
-    <span class="nav-item" style="opacity: 0.5; cursor: not-allowed;" title="Phase 13: Document Vault">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+    <a href="{% url 'accounts:profile' %}" class="nav-item {% if request.resolver_match.url_name in 'profile,password_change' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
       </svg>
-      <span>Document Vault</span>
-    </span>
+      <span>Personal Profile</span>
+    </a>
+
+    <a href="{% url 'accounts:settings' %}" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span>Preferences &amp; Settings</span>
+    </a>
   </nav>
 
   <div class="sidebar-footer">
-    <div class="flex items-center gap-2">
-      <div class="avatar" style="width: 32px; height: 32px; font-size: 0.8125rem;">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="avatar" style="width: 32px; height: 32px; font-size: 0.78125rem;" aria-hidden="true">
         {{ request.user.username|slice:":2"|upper }}
       </div>
-      <div style="overflow: hidden; max-width: 130px;">
-        <div class="text-sm font-semibold" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ request.user.full_name }}</div>
-        <div class="text-xs text-muted" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ request.user.email }}</div>
+      <div class="sidebar-user-meta">
+        <div class="text-sm font-semibold sidebar-user-name">{{ request.user.full_name }}</div>
+        <div class="text-xs text-muted sidebar-user-email">{{ request.user.email }}</div>
       </div>
     </div>
-    <a href="{% url 'accounts:logout' %}" title="Log Out" style="color: var(--text-muted); padding: 0.375rem; border-radius: var(--radius-sm); transition: color var(--transition-fast);">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <a href="{% url 'accounts:logout' %}" title="Log Out" aria-label="Log Out" class="sidebar-logout-btn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
         <polyline points="16 17 21 12 16 7"></polyline>
         <line x1="21" y1="12" x2="9" y2="12"></line>

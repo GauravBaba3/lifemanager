@@ -1,20 +1,20 @@
 {% extends 'base.html' %}
 
-{% block title %}Activity Log - LifeManager{% endblock %}
+{% block title %}Activity Log — LifeManager{% endblock %}
 {% block breadcrumb %}System / Activity Log{% endblock %}
 
 {% block content %}
 <div class="flex flex-col gap-6">
-  <div class="flex justify-between items-center" style="flex-wrap: wrap; gap: 1rem;">
-    <div>
-      <h1>Application Activity Log</h1>
-      <p class="text-muted text-sm">Immutable audit trail of actions performed on your personal records.</p>
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Application Activity Log</h1>
+      <p class="page-subtitle">Immutable audit trail of actions performed on your personal records, with private reflection fields redacted.</p>
     </div>
   </div>
 
-  <!-- Filters Card -->
-  <div class="card">
-    <form method="get" action="{% url 'common:activity_log' %}" class="grid grid-cols-1" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; align-items: flex-end;">
+  <!-- Filter Bar -->
+  <div class="filter-bar">
+    <form method="get" action="{% url 'common:activity_log' %}" class="filter-grid">
       <div class="form-group" style="margin-bottom: 0;">
         <label class="form-label" for="filter-action">Action Type</label>
         <select name="action" id="filter-action" class="form-select">
@@ -45,58 +45,58 @@
         <input type="text" name="q" id="filter-q" class="form-input" placeholder="Keyword..." value="{{ current_q|default:'' }}">
       </div>
 
-      <div class="flex gap-2">
+      <div class="filter-actions">
         <button type="submit" class="btn btn-primary" style="flex: 1;">Filter</button>
         <a href="{% url 'common:activity_log' %}" class="btn btn-secondary">Reset</a>
       </div>
     </form>
   </div>
 
-  <!-- Activity Table Card -->
-  <div class="card" style="padding: 0; overflow: hidden;">
-    <div style="overflow-x: auto;">
-      <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem;">
-        <thead style="background-color: var(--bg-subtle); border-bottom: 1px solid var(--border-subtle);">
+  <!-- Activity Table -->
+  <div class="ledger-sheet">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
           <tr>
-            <th style="padding: 0.75rem 1rem; font-weight: 600;">Timestamp</th>
-            <th style="padding: 0.75rem 1rem; font-weight: 600;">Action</th>
-            <th style="padding: 0.75rem 1rem; font-weight: 600;">Module</th>
-            <th style="padding: 0.75rem 1rem; font-weight: 600;">Record Title</th>
-            <th style="padding: 0.75rem 1rem; font-weight: 600;">Details</th>
+            <th>Timestamp</th>
+            <th>Action</th>
+            <th>Module</th>
+            <th>Record Title</th>
+            <th>Details</th>
           </tr>
         </thead>
         <tbody>
           {% for log in page_obj %}
-          <tr style="border-bottom: 1px solid var(--border-subtle);">
-            <td style="padding: 0.75rem 1rem; color: var(--text-muted); white-space: nowrap;">
+          <tr>
+            <td class="text-muted font-mono tabular-nums" style="white-space: nowrap;">
               {{ log.timestamp|date:"d M Y, H:i" }}
             </td>
-            <td style="padding: 0.75rem 1rem;">
+            <td>
               {% if log.action == 'CREATE' %}
                 <span class="badge badge-success">Created</span>
               {% elif log.action == 'UPDATE' %}
                 <span class="badge badge-primary">Updated</span>
               {% elif log.action == 'DELETE' %}
-                <span class="badge" style="background-color: var(--color-danger-subtle); color: var(--color-danger);">Deleted</span>
+                <span class="badge badge-danger">Deleted</span>
               {% elif log.action == 'RESTORE' %}
-                <span class="badge" style="background-color: #f3e8ff; color: #9333ea;">Restored</span>
+                <span class="badge" style="background-color: var(--color-accent-slate-subtle); color: var(--color-accent-slate); border-color: var(--border-subtle);">Restored</span>
               {% elif log.action == 'STATUS_CHANGE' %}
                 <span class="badge badge-warning">Status Change</span>
               {% else %}
                 <span class="badge badge-primary">{{ log.action }}</span>
               {% endif %}
             </td>
-            <td style="padding: 0.75rem 1rem; font-weight: 500;">
+            <td class="text-secondary" style="font-weight: 500;">
               {{ log.module_name }}
             </td>
-            <td style="padding: 0.75rem 1rem; font-weight: 600;">
+            <td class="font-semibold">
               {{ log.record_title }}
             </td>
-            <td style="padding: 0.75rem 1rem; color: var(--text-muted); font-size: 0.8125rem;">
+            <td class="text-muted text-xs">
               {% if log.changes %}
                 <details>
-                  <summary style="cursor: pointer; color: var(--color-primary);">View Changes</summary>
-                  <pre style="margin-top: 0.5rem; padding: 0.5rem; background: var(--bg-subtle); border-radius: var(--radius-sm); font-size: 0.75rem; max-width: 320px; overflow-x: auto;">{{ log.changes|pprint }}</pre>
+                  <summary style="cursor: pointer; color: var(--color-primary); font-weight: 500;">View Changes</summary>
+                  <pre style="margin-top: 0.5rem; padding: 0.5rem; background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font-size: 0.75rem; max-width: 340px; overflow-x: auto;">{{ log.changes|pprint }}</pre>
                 </details>
               {% else %}
                 <span>—</span>
@@ -105,7 +105,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="5" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+            <td colspan="5" class="empty-state">
               No activity records found matching the selected criteria.
             </td>
           </tr>
@@ -114,18 +114,17 @@
       </table>
     </div>
 
-    <!-- Pagination -->
     {% if page_obj.has_other_pages %}
-    <div style="display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-top: 1px solid var(--border-subtle);">
-      <div class="text-sm text-muted">
+    <div class="pagination-bar">
+      <div class="text-sm text-muted font-mono tabular-nums">
         Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
       </div>
       <div class="flex gap-2">
         {% if page_obj.has_previous %}
-          <a href="?page={{ page_obj.previous_page_number }}{% if current_action %}&action={{ current_action }}{% endif %}{% if current_module %}&module={{ current_module }}{% endif %}{% if current_q %}&q={{ current_q }}{% endif %}" class="btn btn-secondary btn-sm">Previous</a>
+          <a href="?page={{ page_obj.previous_page_number }}{% if current_action %}&action={{ current_action }}{% endif %}{% if current_module %}&module={{ current_module }}{% endif %}{% if current_date_from %}&date_from={{ current_date_from }}{% endif %}{% if current_date_to %}&date_to={{ current_date_to }}{% endif %}{% if current_q %}&q={{ current_q }}{% endif %}" class="btn btn-secondary btn-sm">Previous</a>
         {% endif %}
         {% if page_obj.has_next %}
-          <a href="?page={{ page_obj.next_page_number }}{% if current_action %}&action={{ current_action }}{% endif %}{% if current_module %}&module={{ current_module }}{% endif %}{% if current_q %}&q={{ current_q }}{% endif %}" class="btn btn-secondary btn-sm">Next</a>
+          <a href="?page={{ page_obj.next_page_number }}{% if current_action %}&action={{ current_action }}{% endif %}{% if current_module %}&module={{ current_module }}{% endif %}{% if current_date_from %}&date_from={{ current_date_from }}{% endif %}{% if current_date_to %}&date_to={{ current_date_to }}{% endif %}{% if current_q %}&q={{ current_q }}{% endif %}" class="btn btn-secondary btn-sm">Next</a>
         {% endif %}
       </div>
     </div>

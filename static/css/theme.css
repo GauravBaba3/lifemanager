@@ -1,114 +1,211 @@
 /* ==========================================================================
-   Design System Color Tokens & Themes (Light & Dark Mode)
+   Mineral Vellum & Botanical Pine Studio — Design System Tokens (Light & Dark)
    ========================================================================== */
 
-:root {
-  /* Default: Light Mode */
-  --bg-app: #f8fafc;
+:root,
+[data-theme="light"] {
+  /* Surfaces */
+  --bg-app: #f6f7f5;
+  --bg-rail: #f1f2ee;
   --bg-surface: #ffffff;
-  --bg-surface-hover: #f1f5f9;
-  --bg-subtle: #f1f5f9;
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --bg-surface-hover: #f3f4f0;
+  --bg-subtle: #eceee9;
 
-  --text-main: #0f172a;
-  --text-muted: #64748b;
+  /* Hairlines & Borders */
+  --border-subtle: #e1e3dc;
+  --border-strong: #c7cbc0;
+
+  /* Ink Hierarchy */
+  --text-main: #181a17;
+  --text-secondary: #3a3e36;
+  --text-muted: #5b6056;
   --text-inverted: #ffffff;
 
-  --color-primary: #3b82f6;
-  --color-primary-hover: #2563eb;
-  --color-primary-subtle: #eff6ff;
+  /* Primary Brand Accent: Botanical Pine (WCAG AA >= 6.7:1) */
+  --color-primary: #1b5e48;
+  --color-primary-hover: #134535;
+  --color-primary-subtle: #eaf2ee;
+  --color-primary-border: #b5d3c7;
 
-  --color-success: #10b981;
-  --color-success-subtle: #ecfdf5;
+  /* Interactive Fill Tokens */
+  --btn-primary-bg: #1b5e48;
+  --btn-primary-hover: #134535;
+  --btn-primary-text: #ffffff;
 
-  --color-warning: #f59e0b;
-  --color-warning-subtle: #fffbeb;
+  /* Reference Slate */
+  --color-accent-slate: #35536b;
+  --color-accent-slate-subtle: #ecf1f5;
 
-  --color-danger: #ef4444;
-  --color-danger-hover: #dc2626;
-  --color-danger-subtle: #fef2f2;
+  /* Semantic States */
+  --color-success: #1e6f4e;
+  --color-success-subtle: #e7f4ed;
+  --color-success-border: #b4d8c6;
 
-  --sidebar-width: 260px;
-  --sidebar-collapsed-width: 72px;
-  --header-height: 64px;
-  --mobile-nav-height: 60px;
+  --color-warning: #9a5b13;
+  --color-warning-subtle: #fcf2e3;
+  --color-warning-border: #e7cca4;
+  --btn-warning-bg: #9a5b13;
+  --btn-warning-hover: #7d480e;
+  --btn-warning-text: #ffffff;
 
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --color-danger: #b42318;
+  --color-danger-hover: #911c13;
+  --color-danger-subtle: #fceceb;
+  --color-danger-border: #eabcb9;
+  --btn-danger-bg: #b42318;
+  --btn-danger-hover: #911c13;
+  --btn-danger-text: #ffffff;
 
+  /* Elevation (Flat default; shadows reserved strictly for overlays) */
+  --shadow-none: none;
+  --shadow-sm: 0 1px 2px 0 rgb(18 20 19 / 0.06);
+  --shadow-md: 0 4px 12px -2px rgb(18 20 19 / 0.08);
+  --shadow-lg: 0 16px 36px -8px rgb(18 20 19 / 0.16);
+
+  /* Radii */
+  --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --radius-full: 9999px;
 
-  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  /* Shell Dimensions */
+  --sidebar-width: 248px;
+  --sidebar-collapsed-width: 72px;
+  --header-height: 58px;
+  --mobile-nav-height: 60px;
+  --content-max-width: 1200px;
+
+  /* Motion */
+  --transition-fast: 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-normal: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* shortcut: legacy alias bridge for unmigrated Milestone B/C templates, remove at end of Milestone C */
+  --primary: var(--color-primary);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-danger);
+  --bg-card: var(--bg-surface);
+  --text-primary: var(--text-main);
+  --text-color: var(--text-main);
 }
 
-/* Explicit Dark Mode */
 [data-theme="dark"] {
-  --bg-app: #090d16;
-  --bg-surface: #111827;
-  --bg-surface-hover: #1f2937;
-  --bg-subtle: #1e293b;
-  --border-subtle: #2d3748;
-  --border-strong: #475569;
+  --bg-app: #121413;
+  --bg-rail: #151816;
+  --bg-surface: #1a1d1b;
+  --bg-surface-hover: #232724;
+  --bg-subtle: #202421;
 
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-inverted: #0f172a;
+  --border-subtle: #2c312d;
+  --border-strong: #404742;
 
-  --color-primary: #60a5fa;
-  --color-primary-hover: #3b82f6;
-  --color-primary-subtle: #1e3a8a33;
+  --text-main: #edefea;
+  --text-secondary: #c7ccc3;
+  --text-muted: #969d91;
+  --text-inverted: #121413;
 
-  --color-success: #34d399;
-  --color-success-subtle: #064e3b33;
+  --color-primary: #5ec299;
+  --color-primary-hover: #74cfa9;
+  --color-primary-subtle: #162e24;
+  --color-primary-border: #265341;
 
-  --color-warning: #fbbf24;
-  --color-warning-subtle: #78350f33;
+  --btn-primary-bg: #217354;
+  --btn-primary-hover: #298a65;
+  --btn-primary-text: #f5f7f5;
 
-  --color-danger: #f87171;
-  --color-danger-hover: #ef4444;
-  --color-danger-subtle: #7f1d1d33;
+  --color-accent-slate: #7da7c9;
+  --color-accent-slate-subtle: #1a2733;
 
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.3);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+  --color-success: #5ec299;
+  --color-success-subtle: #152e23;
+  --color-success-border: #265341;
+
+  --color-warning: #e5a448;
+  --color-warning-subtle: #312312;
+  --color-warning-border: #63461f;
+  --btn-warning-bg: #9a5b13;
+  --btn-warning-hover: #b26b19;
+  --btn-warning-text: #fdf7ed;
+
+  --color-danger: #f0756c;
+  --color-danger-hover: #f5938c;
+  --color-danger-subtle: #361918;
+  --color-danger-border: #6b2d2a;
+  --btn-danger-bg: #a9261d;
+  --btn-danger-hover: #c32f25;
+  --btn-danger-text: #fdf2f2;
+
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 16px 36px -8px rgb(0 0 0 / 0.48);
+
+  --primary: var(--color-primary);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-danger);
+  --bg-card: var(--bg-surface);
+  --text-primary: var(--text-main);
+  --text-color: var(--text-main);
 }
 
-/* System Dark Mode Fallback */
 @media (prefers-color-scheme: dark) {
   [data-theme="system"] {
-    --bg-app: #090d16;
-    --bg-surface: #111827;
-    --bg-surface-hover: #1f2937;
-    --bg-subtle: #1e293b;
-    --border-subtle: #2d3748;
-    --border-strong: #475569;
+    --bg-app: #121413;
+    --bg-rail: #151816;
+    --bg-surface: #1a1d1b;
+    --bg-surface-hover: #232724;
+    --bg-subtle: #202421;
 
-    --text-main: #f8fafc;
-    --text-muted: #94a3b8;
-    --text-inverted: #0f172a;
+    --border-subtle: #2c312d;
+    --border-strong: #404742;
 
-    --color-primary: #60a5fa;
-    --color-primary-hover: #3b82f6;
-    --color-primary-subtle: #1e3a8a33;
+    --text-main: #edefea;
+    --text-secondary: #c7ccc3;
+    --text-muted: #969d91;
+    --text-inverted: #121413;
 
-    --color-success: #34d399;
-    --color-success-subtle: #064e3b33;
+    --color-primary: #5ec299;
+    --color-primary-hover: #74cfa9;
+    --color-primary-subtle: #162e24;
+    --color-primary-border: #265341;
 
-    --color-warning: #fbbf24;
-    --color-warning-subtle: #78350f33;
+    --btn-primary-bg: #217354;
+    --btn-primary-hover: #298a65;
+    --btn-primary-text: #f5f7f5;
 
-    --color-danger: #f87171;
-    --color-danger-hover: #ef4444;
-    --color-danger-subtle: #7f1d1d33;
+    --color-accent-slate: #7da7c9;
+    --color-accent-slate-subtle: #1a2733;
 
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.3);
-    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+    --color-success: #5ec299;
+    --color-success-subtle: #152e23;
+    --color-success-border: #265341;
+
+    --color-warning: #e5a448;
+    --color-warning-subtle: #312312;
+    --color-warning-border: #63461f;
+    --btn-warning-bg: #9a5b13;
+    --btn-warning-hover: #b26b19;
+    --btn-warning-text: #fdf7ed;
+
+    --color-danger: #f0756c;
+    --color-danger-hover: #f5938c;
+    --color-danger-subtle: #361918;
+    --color-danger-border: #6b2d2a;
+    --btn-danger-bg: #a9261d;
+    --btn-danger-hover: #c32f25;
+    --btn-danger-text: #fdf2f2;
+
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+    --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.35);
+    --shadow-lg: 0 16px 36px -8px rgb(0 0 0 / 0.48);
+
+    --primary: var(--color-primary);
+    --success: var(--color-success);
+    --warning: var(--color-warning);
+    --danger: var(--color-danger);
+    --bg-card: var(--bg-surface);
+    --text-primary: var(--text-main);
+    --text-color: var(--text-main);
   }
 }

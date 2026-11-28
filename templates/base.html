@@ -3,8 +3,8 @@
 <html lang="en" data-theme="{{ user_theme|default:'system' }}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>{% block title %}LifeManager - Personal Management Platform{% endblock %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}LifeManager — Personal Management Platform{% endblock %}</title>
 
   <!-- Early Theme Detector (Prevents FOUC) -->
   <script>
@@ -16,7 +16,8 @@
     })();
   </script>
 
-  <!-- Core CSS Design System -->
+  <!-- Self-Hosted SIL OFL Fonts & Core Design System -->
+  <link rel="stylesheet" href="{% static 'css/fonts.css' %}">
   <link rel="stylesheet" href="{% static 'css/theme.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/components.css' %}">
@@ -28,9 +29,24 @@
   {% if request.user.is_authenticated %}
     <div class="app-wrapper">
       {% include 'includes/sidebar.html' %}
-      
+
       <div class="main-wrapper">
-        {% include 'includes/header.html' %}
+        <header class="top-header">
+          <div class="header-left">
+            <button type="button" class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Open mobile menu">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="3" y1="12" x2="21" y2="12"></line>
+                <line x1="3" y1="6" x2="21" y2="6"></line>
+                <line x1="3" y1="18" x2="21" y2="18"></line>
+              </svg>
+            </button>
+            <div class="header-breadcrumb">
+              {% block breadcrumb %}Personal Life Management{% endblock %}
+            </div>
+          </div>
+
+          {% include 'includes/header.html' %}
+        </header>
 
         <main class="content-body">
           {% include 'includes/messages.html' %}
@@ -42,8 +58,8 @@
       </div>
     </div>
   {% else %}
-    <main style="min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
-      <div style="width: 100%; max-width: 440px;">
+    <main class="auth-shell">
+      <div class="auth-frame">
         {% include 'includes/messages.html' %}
         {% block unauth_content %}{% endblock %}
       </div>

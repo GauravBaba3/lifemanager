@@ -156,6 +156,13 @@ function initQuickActionsModal() {
       closeModal();
     }
   });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.style.display === 'flex') {
+      closeModal();
+      if (trigger) trigger.focus();
+    }
+  });
 }
 
 /**
@@ -337,10 +344,9 @@ function initEventNotifications() {
     listEl.textContent = '';
     if (!items || !items.length) {
       const emptyDiv = document.createElement('div');
-      emptyDiv.className = 'text-xs text-muted';
+      emptyDiv.className = 'text-xs text-muted empty-state';
       emptyDiv.id = 'header-notif-empty';
       emptyDiv.style.padding = '0.75rem 0.25rem';
-      emptyDiv.style.textAlign = 'center';
       emptyDiv.textContent = 'No unread due reminders right now.';
       listEl.appendChild(emptyDiv);
       return;
@@ -350,15 +356,13 @@ function initEventNotifications() {
       const row = document.createElement('div');
       row.className = 'header-notif-item';
       row.setAttribute('data-reminder-id', item.id);
-      row.style.cssText = 'padding: 0.5rem; border-radius: var(--radius-sm); background: var(--bg-subtle); border: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;';
 
       const link = document.createElement('a');
       link.href = item.url || '/events/notifications/';
-      link.style.cssText = 'text-decoration: none; color: inherit; min-width: 0; flex: 1;';
+      link.className = 'header-notif-link';
 
       const titleDiv = document.createElement('div');
-      titleDiv.className = 'text-xs font-semibold';
-      titleDiv.style.cssText = 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+      titleDiv.className = 'header-notif-item-title';
       titleDiv.textContent = item.title || 'Reminder';
 
       const bodyDiv = document.createElement('div');
@@ -373,9 +377,9 @@ function initEventNotifications() {
       ackBtn.className = 'btn btn-secondary btn-sm header-notif-ack-btn';
       ackBtn.setAttribute('data-ack-url', item.ack_url);
       ackBtn.setAttribute('data-reminder-id', item.id);
-      ackBtn.style.cssText = 'padding: 0.2rem 0.45rem; font-size: 0.7rem;';
       ackBtn.title = 'Mark read';
-      ackBtn.textContent = '✓';
+      ackBtn.setAttribute('aria-label', 'Mark read');
+      ackBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
       row.appendChild(link);
       row.appendChild(ackBtn);

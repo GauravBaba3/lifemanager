@@ -1,20 +1,25 @@
 {% extends 'base.html' %}
 
-{% block title %}Sign In - Personal Life Management System{% endblock %}
+{% block title %}Sign In — LifeManager{% endblock %}
 
 {% block unauth_content %}
-<div class="card" style="box-shadow: var(--shadow-lg);">
-  <div style="text-align: center; margin-bottom: 2rem;">
-    <div class="brand-icon" style="margin: 0 auto 1rem; width: 44px; height: 44px; font-size: 1.25rem;">LM</div>
-    <h2>Sign In to Your Account</h2>
-    <p class="text-sm text-muted">Personal Life Management Web Application</p>
+<div class="auth-card">
+  <div style="text-align: center; margin-bottom: 1.75rem;">
+    <div class="brand-icon" style="margin: 0 auto 1rem; width: 42px; height: 42px;" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 4v16h7"></path>
+        <path d="M12 4l4 6 4-6v16"></path>
+      </svg>
+    </div>
+    <h1>Sign In to Your Account</h1>
+    <p class="text-sm text-muted" style="margin-bottom: 0;">Personal Life Management Workspace</p>
   </div>
 
-  <form method="post" action="{% url 'accounts:login' %}" novalidate>
+  <form method="post" action="{% url 'accounts:login' %}" novalidate class="form-sheet" style="border: none; padding: 0; background: transparent;">
     {% csrf_token %}
 
     {% if form.non_field_errors %}
-      <div class="alert alert-error">
+      <div class="alert alert-error" role="alert">
         {% for error in form.non_field_errors %}
           <div>{{ error }}</div>
         {% endfor %}
@@ -37,15 +42,14 @@
       {% endif %}
     </div>
 
-    <button type="submit" class="btn btn-primary w-full" style="padding: 0.75rem; margin-top: 1rem;">
-      Authenticate & Access Dashboard
+    <button type="submit" class="btn btn-primary w-full" style="margin-top: 0.5rem;">
+      Sign In to Workspace
     </button>
   </form>
 
-  <div style="margin-top: 1.5rem; text-align: center; display: flex; justify-content: center; gap: 1rem; align-items: center;" class="text-xs text-muted">
-    <span>Private Authorized Single-User Instance</span>
-    <span>•</span>
-    <button type="button" data-action="toggle-theme" style="background:none; border:none; color:var(--color-primary); cursor:pointer; font-size:0.75rem; text-decoration:underline;">
+  <div class="auth-footer text-xs text-muted">
+    <span>Private single-user workspace</span>
+    <button type="button" data-action="toggle-theme" class="btn btn-ghost btn-sm" style="min-height: 28px; padding: 0.2rem 0.5rem;">
       Switch Theme
     </button>
   </div>

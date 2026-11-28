@@ -1,215 +1,166 @@
-<div id="quick-actions-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.5); z-index: 55; align-items: center; justify-content: center; padding: 1rem;">
-  <div class="card" style="width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow-lg); padding: 1.5rem; position: relative;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem;">
-      <h3 style="font-size: 1.125rem; margin-bottom: 0;">Quick Actions</h3>
-      <button type="button" id="quick-actions-close" style="background: none; border: none; font-size: 1.5rem; color: var(--text-muted); cursor: pointer; line-height: 1;">&times;</button>
+<div id="quick-actions-modal" class="modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="quick-actions-title">
+  <div class="modal-dialog modal-dialog-wide">
+    <div class="modal-header">
+      <h3 id="quick-actions-title" style="margin-bottom: 0;">Quick Actions</h3>
+      <button type="button" id="quick-actions-close" class="modal-close" aria-label="Close Quick Actions">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
     </div>
 
-    <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-      <a href="{% url 'routines:planner' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <div class="quick-actions-grid">
+      <a href="{% url 'routines:planner' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10"></circle>
           <polyline points="12 6 12 12 16 14"></polyline>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Open Daily Planner</div>
-          <div class="text-xs text-muted">View today's schedule, track completions, and manage routines.</div>
-        </div>
+        <span class="text-sm font-semibold">Open Daily Planner</span>
       </a>
 
-      <a href="{% url 'routines:occurrence_create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'routines:occurrence_create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="12" y1="5" x2="12" y2="19"></line>
           <line x1="5" y1="12" x2="19" y2="12"></line>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Create New Activity</div>
-          <div class="text-xs text-muted">Add a one-time activity or task directly to your schedule.</div>
-        </div>
+        <span class="text-sm font-semibold">New Activity</span>
       </a>
 
-      <a href="{% url 'routines:schedule_create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'routines:schedule_create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 2v6h-6"></path>
           <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
           <path d="M3 22v-6h6"></path>
           <path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Create Recurring Schedule</div>
-          <div class="text-xs text-muted">Set up automated daily, weekly, or custom recurring activities.</div>
-        </div>
+        <span class="text-sm font-semibold">New Recurring Schedule</span>
       </a>
 
-      <a href="{% url 'tasks:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'tasks:create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="9 11 12 14 22 4"></polyline>
           <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Create New Task</div>
-          <div class="text-xs text-muted">Add a new project task or nested subtask with deadlines.</div>
-        </div>
+        <span class="text-sm font-semibold">New Task</span>
       </a>
 
-      <a href="{% url 'habits:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'habits:create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M17 1l4 4-4 4"></path>
           <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
           <path d="M7 23l-4-4 4-4"></path>
           <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Create New Habit</div>
-          <div class="text-xs text-muted">Build daily, weekly, or custom recurring habits and track streaks.</div>
-        </div>
+        <span class="text-sm font-semibold">New Habit</span>
       </a>
 
-      <a href="{% url 'goals:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'goals:create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10"></circle>
           <circle cx="12" cy="12" r="6"></circle>
           <circle cx="12" cy="12" r="2"></circle>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Create New Goal</div>
-          <div class="text-xs text-muted">Set outcomes with deadlines and link supporting tasks or habits.</div>
-        </div>
+        <span class="text-sm font-semibold">New Goal</span>
       </a>
 
-      <a href="{% url 'time_tracking:workspace' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'time_tracking:workspace' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="13" r="8"></circle>
           <path d="M12 9v4l2 2"></path>
           <path d="M9 2h6"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Activity & Task Timer</div>
-          <div class="text-xs text-muted">Start, pause, or stop a server-persisted live timer.</div>
-        </div>
+        <span class="text-sm font-semibold">Activity &amp; Task Timer</span>
       </a>
 
-      <a href="{% url 'time_tracking:manual_create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'time_tracking:manual_create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10"></circle>
           <polyline points="12 6 12 12 16 14"></polyline>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Log Manual Time Entry</div>
-          <div class="text-xs text-muted">Record completed work hours or durations manually.</div>
-        </div>
+        <span class="text-sm font-semibold">Log Manual Time</span>
       </a>
 
-      <a href="{% url 'notes:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'notes:create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
           <polyline points="14 2 14 8 20 8"></polyline>
           <line x1="16" y1="13" x2="8" y2="13"></line>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Create New Note</div>
-          <div class="text-xs text-muted">Save structured notes with categories, tags, and pinning.</div>
-        </div>
+        <span class="text-sm font-semibold">New Note</span>
       </a>
 
-      <a href="{% url 'journal:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'journal:create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Write Journal Entry</div>
-          <div class="text-xs text-muted">Capture today's thoughts, achievements, mistakes, and reflections.</div>
-        </div>
+        <span class="text-sm font-semibold">Write Journal Entry</span>
       </a>
 
-      <a href="{% url 'finance:transaction_create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'finance:transaction_create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Record Income / Expense</div>
-          <div class="text-xs text-muted">Log manual INR transactions, categories, and payment methods.</div>
-        </div>
+        <span class="text-sm font-semibold">Record Transaction</span>
       </a>
 
-      <a href="{% url 'study:dashboard' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'study:dashboard' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
           <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Open Study Hub &amp; Syllabus</div>
-          <div class="text-xs text-muted">Plan study blocks, log hours, and track curriculum progress.</div>
-        </div>
+        <span class="text-sm font-semibold">Study Hub</span>
       </a>
 
-      <a href="{% url 'ideas:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'ideas:create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M9 18h6"></path>
           <path d="M10 22h4"></path>
           <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Capture New Idea</div>
-          <div class="text-xs text-muted">Add to Ideas Pipeline with tags, priority, and stage workflow.</div>
-        </div>
+        <span class="text-sm font-semibold">Capture Idea</span>
       </a>
 
-      <a href="{% url 'events:create' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'events:create' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
           <line x1="16" y1="2" x2="16" y2="6"></line>
           <line x1="8" y1="2" x2="8" y2="6"></line>
           <line x1="3" y1="10" x2="21" y2="10"></line>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Create Event or Reminder</div>
-          <div class="text-xs text-muted">Track birthdays, exams, appointments, recurring dates &amp; reminders.</div>
-        </div>
+        <span class="text-sm font-semibold">New Event / Reminder</span>
       </a>
 
-      <a href="{% url 'accounts:profile' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'accounts:profile' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
           <circle cx="12" cy="7" r="4"></circle>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Edit Personal Profile</div>
-          <div class="text-xs text-muted">Update contact details, bio, or physical calculation estimates.</div>
-        </div>
+        <span class="text-sm font-semibold">Personal Profile</span>
       </a>
 
-      <a href="{% url 'accounts:settings' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'accounts:settings' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">System Preferences & Settings</div>
-          <div class="text-xs text-muted">Theme, timezone, date/time formats, and regional settings.</div>
-        </div>
+        <span class="text-sm font-semibold">Settings</span>
       </a>
 
-      <a href="{% url 'common:recycle_bin' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'common:recycle_bin' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">Open Recycle Bin</div>
-          <div class="text-xs text-muted">Restore soft-deleted records or manage permanent purges.</div>
-        </div>
+        <span class="text-sm font-semibold">Recycle Bin</span>
       </a>
 
-      <a href="{% url 'common:activity_log' %}" class="btn btn-secondary" style="justify-content: flex-start; text-align: left; padding: 0.75rem 1rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <a href="{% url 'common:activity_log' %}" class="quick-action-tile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
         </svg>
-        <div>
-          <div class="font-semibold text-sm">View Application Activity Log</div>
-          <div class="text-xs text-muted">Review immutable audit trail of record creation, updates, and deletes.</div>
-        </div>
+        <span class="text-sm font-semibold">Activity Log</span>
       </a>
     </div>
   </div>
