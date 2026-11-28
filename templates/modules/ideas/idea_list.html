@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+
+{% block title %}All Ideas - Ideas Management{% endblock %}
+{% block breadcrumb %}Ideas Management / List View{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1080px;">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div>
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">All Ideas ({{ ideas|length }})</h1>
+      <p class="text-sm text-muted">Search, filter by pipeline stage, priority, category, or tags.</p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <a href="{% url 'ideas:create' %}" class="btn btn-primary btn-sm">+ Capture Idea</a>
+      <a href="{% url 'ideas:pipeline' %}" class="btn btn-secondary btn-sm">Pipeline Board</a>
+      <a href="{% url 'ideas:categories' %}" class="btn btn-secondary btn-sm">Categories</a>
+    </div>
+  </div>
+
+  <!-- Search & Filters -->
+  <form method="get" class="card" style="padding: 1rem 1.25rem; margin-bottom: 1.5rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem;">
+      <div>
+        <label class="form-label text-xs" for="l-q">Search</label>
+        <input id="l-q" type="text" name="q" value="{{ q }}" class="form-input" placeholder="Search ideas...">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="l-status">Stage</label>
+        <select id="l-status" name="status" class="form-input">
+          <option value="">All Stages</option>
+          {% for code, label in status_choices %}
+            <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="l-cat">Category</label>
+        <select id="l-cat" name="category" class="form-input">
+          <option value="">All Categories</option>
+          {% for cat in categories %}
+            <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+          {% endfor %}
+          <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="l-prio">Priority</label>
+        <select id="l-prio" name="priority" class="form-input">
+          <option value="">All Priorities</option>
+          {% for code, label in priority_choices %}
+            <option value="{{ code }}" {% if priority_filter == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="l-sort">Sort</label>
+        <select id="l-sort" name="sort" class="form-input">
+          <option value="-pinned_updated" {% if sort_by == '-pinned_updated' %}selected{% endif %}>Pinned First</option>
+          <option value="-updated" {% if sort_by == '-updated' %}selected{% endif %}>Recently Updated</option>
+          <option value="-created" {% if sort_by == '-created' %}selected{% endif %}>Newest Created</option>
+          <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>Priority</option>
+          <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title (A–Z)</option>
+        </select>
+      </div>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+      <a href="{% url 'ideas:list' %}" class="btn btn-secondary btn-sm">Clear</a>
+    </div>
+  </form>
+
+  {% if ideas %}
+    <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+      {% for idea in ideas %}
+      <div class="card" style="padding: 1.125rem 1.25rem; border-left: 4px solid {{ idea.effective_category_color }}; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 240px;">
+          <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+            <span class="badge {% if idea.status == 'IMPLEMENTED' %}badge-success{% elif idea.status == 'REJECTED' %}badge-danger{% elif idea.status == 'EXPLORING' %}badge-warning{% else %}badge-primary{% endif %}">{{ idea.get_status_display }}</span>
+            <span class="badge {% if idea.priority == 'HIGH' %}badge-danger{% elif idea.priority == 'MEDIUM' %}badge-warning{% else %}badge-secondary{% endif %}">{{ idea.get_priority_display }}</span>
+            <span class="badge badge-secondary">{{ idea.effective_category_name }}</span>
+            {% if idea.is_pinned %}<span class="badge badge-primary">Pinned</span>{% endif %}
+          </div>
+
+          <a href="{% url 'ideas:detail' idea.pk %}" style="text-decoration: none; color: inherit;">
+            <h2 style="font-size: 1.0625rem; font-weight: 700; margin-bottom: 0.25rem;">{{ idea.title }}</h2>
+          </a>
+          <p class="text-sm text-muted" style="margin-bottom: 0.4rem;">{{ idea.excerpt }}</p>
+          <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
+            {% for tg in idea.active_tags %}
+              <span class="badge badge-secondary">#{{ tg.name }}</span>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+          <a href="{% url 'ideas:detail' idea.pk %}" class="btn btn-secondary btn-sm">Open &amp; Links →</a>
+          <form method="post" action="{% url 'ideas:toggle_pin' idea.pk %}" style="margin: 0;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'ideas:list' %}">
+            <button type="submit" class="btn btn-secondary btn-sm">{% if idea.is_pinned %}Unpin{% else %}Pin{% endif %}</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card" style="padding: 2.5rem; text-align: center;">
+      <h3 style="font-size: 1.125rem; margin-bottom: 0.5rem;">No Ideas Found</h3>
+      <p class="text-sm text-muted" style="margin-bottom: 1rem;">Capture product concepts, process improvements, or creative sparks into your pipeline.</p>
+      <a href="{% url 'ideas:create' %}" class="btn btn-primary btn-sm">+ Capture First Idea</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

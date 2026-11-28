@@ -33,6 +33,7 @@ class ActivityLogger:
         'debt_person', 'savings_goal_name', 'contribution_amount', 'repayment_amount',
         'study_name', 'study_description', 'study_notes', 'subject_name',
         'topic_name', 'subtopic_name', 'study_title', 'schedule_notes',
+        'idea_title', 'idea_description', 'idea_rationale', 'rationale',
     }
 
     MAX_FIELD_LENGTH = 200

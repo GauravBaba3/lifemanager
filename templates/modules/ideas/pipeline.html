@@ -1,0 +1,154 @@
+{% extends 'base.html' %}
+
+{% block title %}Ideas Pipeline - LifeManager{% endblock %}
+{% block breadcrumb %}Ideas Management / Pipeline{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1180px;">
+  <!-- Header -->
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+    <div style="flex: 1; min-width: 240px;">
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem;">Ideas Pipeline</h1>
+      <p class="text-sm text-muted" style="margin: 0;">
+        Evaluate and graduate ideas cleanly from <strong>New → Exploring → In Progress → Implemented</strong>, or archive via Rejected.
+      </p>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; flex-shrink: 0;">
+      <a href="{% url 'ideas:create' %}" class="btn btn-primary btn-sm">+ Capture Idea</a>
+      <a href="{% url 'ideas:list' %}" class="btn btn-secondary btn-sm">List View</a>
+      <a href="{% url 'ideas:categories' %}" class="btn btn-secondary btn-sm">Categories</a>
+    </div>
+  </div>
+
+  <!-- Summary KPIs -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
+    <div class="card" style="padding: 1rem 1.25rem; border-top: 3px solid var(--color-primary, #3b82f6);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Total Active Ideas</div>
+      <div style="font-size: 1.625rem; font-weight: 800; margin: 0.2rem 0;">{{ total_count }}</div>
+      <div class="text-xs text-muted">{{ pinned_count }} pinned</div>
+    </div>
+    <div class="card" style="padding: 1rem 1.25rem; border-top: 3px solid var(--color-warning, #f59e0b);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">In Progress</div>
+      <div style="font-size: 1.625rem; font-weight: 800; margin: 0.2rem 0;">{{ in_progress_count }}</div>
+      <div class="text-xs text-muted">Under active execution</div>
+    </div>
+    <div class="card" style="padding: 1rem 1.25rem; border-top: 3px solid var(--color-success, #10b981);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Implemented</div>
+      <div style="font-size: 1.625rem; font-weight: 800; margin: 0.2rem 0;">{{ implemented_count }}</div>
+      <div class="text-xs text-muted">Shipped or completed</div>
+    </div>
+    <div class="card" style="padding: 1rem 1.25rem; border-top: 3px solid var(--color-danger, #ef4444);">
+      <div class="text-xs text-muted font-semibold" style="text-transform: uppercase;">Rejected</div>
+      <div style="font-size: 1.625rem; font-weight: 800; margin: 0.2rem 0;">{{ rejected_count }}</div>
+      <div class="text-xs text-muted">Evaluated &amp; parked</div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <form method="get" class="card" style="padding: 1rem 1.25rem; margin-bottom: 1.5rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem;">
+      <div>
+        <label class="form-label text-xs" for="p-q">Search</label>
+        <input id="p-q" type="text" name="q" value="{{ q }}" class="form-input" placeholder="Title, description, #tag...">
+      </div>
+      <div>
+        <label class="form-label text-xs" for="p-cat">Category</label>
+        <select id="p-cat" name="category" class="form-input">
+          <option value="">All Categories</option>
+          {% for cat in categories %}
+            <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+          {% endfor %}
+          <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="p-tag">Tag</label>
+        <select id="p-tag" name="tag" class="form-input">
+          <option value="">All Tags</option>
+          {% for tg in tags %}
+            <option value="{{ tg.pk }}" {% if tag_filter == tg.pk|stringformat:"s" %}selected{% endif %}>#{{ tg.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label text-xs" for="p-prio">Priority</label>
+        <select id="p-prio" name="priority" class="form-input">
+          <option value="">All Priorities</option>
+          {% for code, label in priority_choices %}
+            <option value="{{ code }}" {% if priority_filter == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <label style="display: inline-flex; align-items: center; gap: 0.4rem; padding-top: 1.35rem; font-size: 0.8125rem; cursor: pointer;">
+        <input type="checkbox" name="show_rejected" value="1" {% if show_rejected %}checked{% endif %}>
+        Show Rejected column
+      </label>
+    </div>
+    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+      <a href="{% url 'ideas:pipeline' %}" class="btn btn-secondary btn-sm">Clear</a>
+    </div>
+  </form>
+
+  <!-- Pipeline Columns -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 1rem; align-items: start;">
+    {% for col in columns %}
+    <div class="card" style="padding: 1rem; border-top: 4px solid {{ col.color }};">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.875rem;">
+        <h2 style="font-size: 1rem; margin: 0;">{{ col.label }}</h2>
+        <span class="badge badge-secondary">{{ col.items|length }}</span>
+      </div>
+
+      {% if col.items %}
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          {% for idea in col.items %}
+          <div style="padding: 0.875rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); border: 1px solid var(--border-subtle);">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.4rem; margin-bottom: 0.35rem;">
+              <span class="badge {% if idea.priority == 'HIGH' %}badge-danger{% elif idea.priority == 'MEDIUM' %}badge-warning{% else %}badge-secondary{% endif %}">{{ idea.get_priority_display }}</span>
+              {% if idea.is_pinned %}<span class="badge badge-primary">Pinned</span>{% endif %}
+            </div>
+
+            <a href="{% url 'ideas:detail' idea.pk %}" style="text-decoration: none; color: inherit;">
+              <h3 style="font-size: 0.9375rem; font-weight: 700; margin-bottom: 0.3rem;">{{ idea.title }}</h3>
+            </a>
+            <p class="text-xs text-muted" style="margin-bottom: 0.5rem;">{{ idea.excerpt|truncatewords:18 }}</p>
+
+            <div style="display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+              <span class="badge badge-secondary">
+                <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: {{ idea.effective_category_color }}; margin-right: 0.35rem;"></span>{{ idea.effective_category_name }}
+              </span>
+              {% for tg in idea.active_tags|slice:":3" %}
+                <span class="badge badge-secondary">#{{ tg.name }}</span>
+              {% endfor %}
+            </div>
+
+            <div class="text-xs text-muted" style="margin-bottom: 0.5rem;">
+              Links: {{ idea.task_links.count }} Tasks · {{ idea.goal_links.count }} Goals · {{ idea.note_links.count }} Notes
+            </div>
+
+            <!-- Valid Workflow Quick Transitions -->
+            {% if idea.allowed_next_statuses %}
+            <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
+              {% for st_code, st_label in idea.allowed_next_statuses %}
+              <form method="post" action="{% url 'ideas:transition' idea.pk %}" style="margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="{{ st_code }}">
+                <input type="hidden" name="next" value="{% url 'ideas:pipeline' %}{% if show_rejected %}?show_rejected=1{% endif %}">
+                <button type="submit" class="btn btn-sm {% if st_code == 'IMPLEMENTED' %}btn-primary{% elif st_code == 'REJECTED' %}btn-danger{% else %}btn-secondary{% endif %}" style="padding: 0.2rem 0.5rem; font-size: 0.72rem;">
+                  → {{ st_label }}
+                </button>
+              </form>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0; padding: 0.75rem 0;">No ideas in {{ col.label }}.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
