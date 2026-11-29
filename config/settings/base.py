@@ -51,6 +51,8 @@ INSTALLED_APPS = [
     'apps.events',
     # Phase 12 (Milestone 1): Steps & Walking Prototype
     'apps.steps',
+    # Milestone R1: Private Document Vault
+    'apps.vault',
 ]
 
 MIDDLEWARE = [
@@ -139,6 +141,13 @@ VAPID_PUBLIC_KEY = os.getenv('VAPID_PUBLIC_KEY', '')
 VAPID_PRIVATE_KEY = os.getenv('VAPID_PRIVATE_KEY', '')
 VAPID_SUBJECT = os.getenv('VAPID_SUBJECT', '')
 INTERNAL_CRON_TOKEN = os.getenv('INTERNAL_CRON_TOKEN', '')
+
+# Private Document Vault & Cloudinary (backend-only credentials; zero client exposure)
+CLOUDINARY_URL = os.getenv('CLOUDINARY_URL', '')
+VAULT_MAX_FILE_SIZE_BYTES = int(os.getenv('VAULT_MAX_FILE_SIZE_BYTES', 25 * 1024 * 1024))
+VAULT_SIGNED_URL_TTL_SECONDS = 300
+VAULT_MAX_IMAGE_PIXELS = 40_000_000
+VAULT_MAX_FOLDER_DEPTH = 25
 
 # Structured Application Logging
 LOGGING = {

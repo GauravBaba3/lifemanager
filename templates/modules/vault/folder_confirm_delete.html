@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}Delete Folder — {{ folder.name }} — Document Vault{% endblock %}
+{% block breadcrumb %}Tools / Document Vault / Delete Folder{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6 form-sheet-narrow">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Move Folder to Recycle Bin</h1>
+      <p class="page-subtitle">Review folder contents before soft deletion. Remote Cloudinary assets are kept safe until permanent purge.</p>
+    </div>
+  </div>
+
+  <div class="form-sheet">
+    <div class="callout callout-warning">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <div>
+        You are deleting <strong>{{ folder.full_path }}</strong>.
+        {% if subfolder_count or file_count %}
+          This subtree contains <strong>{{ subfolder_count }}</strong> subfolder(s) and <strong>{{ file_count }}</strong> document(s).
+        {% else %}
+          This folder is currently empty.
+        {% endif %}
+      </div>
+    </div>
+
+    <form method="post" class="flex flex-col gap-4">
+      {% csrf_token %}
+      {% if subfolder_count or file_count %}
+      <label class="check-row">
+        <input type="checkbox" name="confirm_recursive" value="yes" required class="form-checkbox">
+        <span class="text-sm">
+          Confirm moving <strong>{{ folder.name }}</strong> and all {{ file_count }} nested file(s) to the Recycle Bin cleanly.
+        </span>
+      </label>
+      {% else %}
+        <input type="hidden" name="confirm_recursive" value="yes">
+      {% endif %}
+
+      <div class="form-footer">
+        <a href="{% url 'vault:folder' folder.pk %}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-danger">Move to Recycle Bin</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

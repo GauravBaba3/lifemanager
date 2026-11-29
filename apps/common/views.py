@@ -121,6 +121,36 @@ def recycle_bin_restore_view(request, item_id):
         else:
             messages.success(request, f"Successfully restored '{title}'.")
         return redirect('common:recycle_bin')
+    elif item.model_name.lower() in ('vault.documentfolder', 'vault.documentfile'):
+        from apps.vault.services import VaultRestoreConflictError, VaultService
+        restore_mode = request.POST.get('restore_mode')
+        is_folder = item.model_name.lower() == 'vault.documentfolder'
+        try:
+            conflict_res = 'rename' if restore_mode in ('rename', 'promote_root', 'restore_parent_rename') else 'error'
+            do_restore_parent = restore_mode in ('restore_parent', 'restore_parent_rename')
+            if is_folder:
+                VaultService.restore_folder_from_recycle_bin(
+                    request.user,
+                    item,
+                    conflict_resolution=conflict_res,
+                    promote_to_root=(restore_mode == 'promote_root'),
+                    restore_parent=do_restore_parent,
+                )
+            else:
+                VaultService.restore_document_from_recycle_bin(
+                    request.user,
+                    item,
+                    promote_to_root=(restore_mode == 'promote_root'),
+                    restore_parent=do_restore_parent,
+                )
+            messages.success(request, f"Successfully restored '{title}'.")
+            return redirect('common:recycle_bin')
+        except VaultRestoreConflictError as conflict:
+            return render(request, 'modules/common/recycle_bin_vault_prompt.html', {
+                'item': item,
+                'conflict': conflict,
+                'is_folder': is_folder,
+            })
     else:
         RecycleBinService.restore(item, request.user)
         messages.success(request, f"Successfully restored '{title}'.")
@@ -135,8 +165,11 @@ def recycle_bin_delete_view(request, item_id):
     """
     item = get_object_or_404(RecycleBinItem, id=item_id, user=request.user)
     title = item.record_title
-    RecycleBinService.permanent_delete(item, request.user)
-    messages.success(request, f"Permanently deleted '{title}'.")
+    result = RecycleBinService.permanent_delete(item, request.user)
+    if isinstance(result, dict) and result.get('queued'):
+        messages.warning(request, f"Marked '{title}' for purge. Cloud cleanup queued for automatic retry.")
+    else:
+        messages.success(request, f"Permanently deleted '{title}'.")
     return redirect('common:recycle_bin')
 
 
@@ -155,7 +188,15 @@ def recycle_bin_bulk_action_view(request):
 
     if action == 'restore':
         task_items = list(RecycleBinItem.objects.filter(user=request.user, pk__in=item_ids, model_name__iexact='tasks.task'))
-        other_item_ids = [i for i in item_ids if str(i) not in [str(t.pk) for t in task_items]]
+        vault_items = list(
+            RecycleBinItem.objects.filter(
+                user=request.user,
+                pk__in=item_ids,
+                model_name__in=['vault.documentfolder', 'vault.documentfile'],
+            )
+        )
+        handled_ids = {str(t.pk) for t in task_items} | {str(v.pk) for v in vault_items}
+        other_item_ids = [i for i in item_ids if str(i) not in handled_ids]
         restored_count = 0
         notices = []
         if task_items:
@@ -172,6 +213,19 @@ def recycle_bin_bulk_action_view(request):
                     restored_count += 1
                     if getattr(task, 'restoration_notice', None):
                         notices.append(task.restoration_notice)
+        if vault_items:
+            from apps.vault.services import VaultRestoreConflictError, VaultService
+            for v_item in vault_items:
+                if not RecycleBinItem.objects.filter(pk=v_item.pk).exists():
+                    continue
+                try:
+                    if v_item.model_name.lower() == 'vault.documentfolder':
+                        VaultService.restore_folder_from_recycle_bin(request.user, v_item)
+                    else:
+                        VaultService.restore_document_from_recycle_bin(request.user, v_item)
+                    restored_count += 1
+                except VaultRestoreConflictError as conflict:
+                    notices.append(f"{v_item.record_title}: {conflict.message} Restore individually to resolve.")
         if other_item_ids:
             restored_count += RecycleBinService.bulk_restore(request.user, other_item_ids)
         messages.success(request, f"Successfully restored {restored_count} items.")

@@ -36,6 +36,8 @@ class ActivityLogger:
         'idea_title', 'idea_description', 'idea_rationale', 'rationale',
         'event_title', 'event_description', 'event_location', 'location',
         'reminder_title', 'reminder_notes', 'reschedule_reason',
+        'cloudinary_public_id', 'cloudinary_asset_id', 'signed_url',
+        'folder_path', 'full_path', 'file_content',
     }
 
     MAX_FIELD_LENGTH = 200
@@ -200,6 +202,8 @@ class RecycleBinService:
         manager = getattr(model_class, 'all_objects', model_class.objects)
         instance = manager.filter(pk=bin_item.record_id, user=user).first()
         if instance:
+            if hasattr(instance, 'restore_from_recycle_bin'):
+                return instance.restore_from_recycle_bin(bin_item, user)
             instance.restore()
             ActivityLogger.log(
                 user=user,
@@ -224,6 +228,8 @@ class RecycleBinService:
             manager = getattr(model_class, 'all_objects', model_class.objects)
             instance = manager.filter(pk=bin_item.record_id, user=user).first()
             if instance:
+                if hasattr(instance, 'purge_from_recycle_bin'):
+                    return instance.purge_from_recycle_bin(bin_item, user)
                 if hasattr(instance, 'hard_delete'):
                     instance.hard_delete()
                 else:

@@ -1,0 +1,258 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if current_folder %}{{ current_folder.name }} — Document Vault{% else %}Document Vault{% endif %} — LifeManager{% endblock %}
+{% block breadcrumb %}Tools / Document Vault{% if current_folder %} / {{ current_folder.name }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">{% if current_folder %}{{ current_folder.name }}{% else %}Private Document Vault{% endif %}</h1>
+      <p class="page-subtitle">Authenticated cloud document archive with hierarchical folders, magic-byte validation, and time-limited access links.</p>
+    </div>
+    <div class="page-actions">
+      <a href="{% url 'vault:queue_status' %}" class="btn btn-secondary btn-sm">
+        Cloud Cleanup Queue{% if pending_queue_count %} ({{ pending_queue_count }}){% endif %}
+      </a>
+      <a href="{% url 'vault:folder_create' %}{% if current_folder %}?parent={{ current_folder.pk }}{% endif %}" class="btn btn-secondary">
+        New Folder
+      </a>
+      <a href="{% url 'vault:file_upload' %}{% if current_folder %}?folder={{ current_folder.pk }}{% endif %}" class="btn btn-primary">
+        Upload Files
+      </a>
+    </div>
+  </div>
+
+  {% if not cloudinary_configured %}
+  <div class="callout callout-warning">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"></circle>
+      <line x1="12" y1="8" x2="12" y2="12"></line>
+      <line x1="12" y1="16" x2="12.01" y2="16"></line>
+    </svg>
+    <div>
+      <strong>Cloudinary credentials not configured yet.</strong> You can browse and organize folders locally, while remote file uploads and signed downloads require <code>CLOUDINARY_URL</code> in server environment settings.
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="kpi-strip">
+    <div class="kpi-cell">
+      <div class="kpi-label">Active Storage Used</div>
+      <div class="kpi-value">{{ storage_cache.human_bytes_used }}</div>
+      <div class="text-xs text-muted">Max {{ max_file_mb }} MB per file</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Active Documents</div>
+      <div class="kpi-value">{{ storage_cache.total_active_files }}</div>
+      <div class="text-xs text-muted">Authenticated delivery</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Active Folders</div>
+      <div class="kpi-value">{{ storage_cache.total_active_folders }}</div>
+      <div class="text-xs text-muted">Nested paths tracked</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Recycle Bin Hold</div>
+      <div class="kpi-value">{{ storage_cache.human_trashed_bytes }}</div>
+      <div class="text-xs text-muted">{{ storage_cache.trashed_files_count }} trashed files</div>
+    </div>
+  </div>
+
+  <nav class="vault-breadcrumb" aria-label="Vault folder breadcrumbs">
+    <a href="{% url 'vault:explorer' %}">Vault Root</a>
+    {% for crumb in breadcrumbs %}
+      <span aria-hidden="true">/</span>
+      {% if forloop.last %}
+        <span class="font-semibold text-main">{{ crumb.name }}</span>
+      {% else %}
+        <a href="{% url 'vault:folder' crumb.pk %}">{{ crumb.name }}</a>
+      {% endif %}
+    {% endfor %}
+    {% if current_folder %}
+      <div class="flex items-center gap-2" style="margin-left: auto;">
+        <a href="{% url 'vault:folder_edit' current_folder.pk %}" class="btn btn-ghost btn-sm">Rename / Move Folder</a>
+        <a href="{% url 'vault:folder_delete' current_folder.pk %}" class="btn btn-ghost btn-sm text-danger">Delete Folder</a>
+      </div>
+    {% endif %}
+  </nav>
+
+  <form method="get" class="filter-bar">
+    <div class="filter-grid">
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="form-label" for="vault-search-q">Search Vault</label>
+        <input type="text" id="vault-search-q" name="q" value="{{ current_q }}" class="form-input" placeholder="Filename, title, extension">
+      </div>
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="form-label" for="vault-filter-type">File Category</label>
+        <select id="vault-filter-type" name="type" class="form-input">
+          <option value="all" {% if current_type == 'all' %}selected{% endif %}>All Formats</option>
+          <option value="image" {% if current_type == 'image' %}selected{% endif %}>Images (JPG, PNG, WEBP, GIF)</option>
+          <option value="pdf" {% if current_type == 'pdf' %}selected{% endif %}>PDF Documents</option>
+          <option value="document" {% if current_type == 'document' %}selected{% endif %}>Office &amp; Text</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="form-label" for="vault-filter-sort">Sort Order</label>
+        <select id="vault-filter-sort" name="sort" class="form-input">
+          <option value="newest" {% if current_sort == 'newest' %}selected{% endif %}>Newest First</option>
+          <option value="oldest" {% if current_sort == 'oldest' %}selected{% endif %}>Oldest First</option>
+          <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Name (A-Z)</option>
+          <option value="size" {% if current_sort == 'size' %}selected{% endif %}>Largest Size</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom: 0;">
+        <label class="form-label" for="vault-filter-view">Layout</label>
+        <select id="vault-filter-view" name="view" class="form-input">
+          <option value="list" {% if view_mode == 'list' %}selected{% endif %}>Ledger List</option>
+          <option value="grid" {% if view_mode == 'grid' %}selected{% endif %}>Compact Grid</option>
+        </select>
+      </div>
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <a href="{% if current_folder %}{% url 'vault:folder' current_folder.pk %}{% else %}{% url 'vault:explorer' %}{% endif %}" class="btn btn-secondary btn-sm">Reset</a>
+      </div>
+    </div>
+    <div style="margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+      <label class="check-row" style="padding: 0.35rem 0.65rem;">
+        <input type="checkbox" name="favorite" value="1" {% if fav_only %}checked{% endif %} class="form-checkbox" onchange="this.form.submit()">
+        <span class="text-xs font-medium">Favorites only</span>
+      </label>
+    </div>
+  </form>
+
+  {% if folders %}
+  <section class="flex flex-col gap-3" aria-label="Folders">
+    <h2 style="font-size: 1rem; font-weight: 600; margin-bottom: 0;">Folders</h2>
+    <div class="vault-folder-grid">
+      {% for sub in folders %}
+      <div class="vault-folder-tile">
+        <a href="{% url 'vault:folder' sub.pk %}" style="text-decoration: none; color: inherit; display: flex; align-items: center; gap: 0.6rem; min-width: 0;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-primary); flex-shrink: 0;" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <div style="min-width: 0;">
+            <div class="font-semibold text-sm" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ sub.name }}</div>
+            <div class="text-xs text-muted" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ sub.full_path }}</div>
+          </div>
+        </a>
+        <div class="flex items-center gap-2">
+          <a href="{% url 'vault:folder_edit' sub.pk %}" class="btn btn-ghost btn-sm">Edit</a>
+          <a href="{% url 'vault:folder_delete' sub.pk %}" class="btn btn-ghost btn-sm text-danger">Delete</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="flex flex-col gap-3" aria-label="Files">
+    <div class="flex items-center justify-between flex-wrap gap-2">
+      <h2 style="font-size: 1rem; font-weight: 600; margin-bottom: 0;">Documents</h2>
+      {% if page_obj.paginator.count %}
+        <span class="text-xs text-muted">{{ page_obj.paginator.count }} files</span>
+      {% endif %}
+    </div>
+
+    {% if files %}
+      {% if view_mode == 'grid' %}
+      <div class="vault-folder-grid">
+        {% for doc in files %}
+        <div class="vault-folder-tile">
+          <a href="{% url 'vault:file_detail' doc.pk %}" style="text-decoration: none; color: inherit;">
+            <div class="flex items-center justify-between gap-2" style="margin-bottom: 0.45rem;">
+              <span class="badge badge-primary">{{ doc.file_extension|upper }}</span>
+              {% if doc.is_favorite %}<span class="badge badge-warning">Favorite</span>{% endif %}
+            </div>
+            <div class="font-semibold text-sm" style="overflow-wrap: anywhere;">{{ doc.display_name }}</div>
+            <div class="text-xs text-muted" style="margin-top: 0.25rem;">{{ doc.human_size }}, {{ doc.created_at|date:"d M Y" }}</div>
+          </a>
+          <div class="flex items-center gap-2">
+            <a href="{% url 'vault:file_detail' doc.pk %}" class="btn btn-secondary btn-sm">Inspect</a>
+            <a href="{% url 'vault:file_download' doc.pk %}" class="btn btn-ghost btn-sm">Download</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="ledger-sheet">
+        {% for doc in files %}
+        <div class="ledger-row">
+          <div class="ledger-main">
+            <div class="ledger-time-slot" style="min-width: 64px;">
+              <div class="ledger-time-start">{{ doc.file_extension|upper }}</div>
+              <div class="ledger-time-end">{{ doc.human_size }}</div>
+            </div>
+            <div style="min-width: 0; flex: 1;">
+              <div class="ledger-title-line">
+                <a href="{% url 'vault:file_detail' doc.pk %}" class="ledger-item-title" style="text-decoration: none;">{{ doc.display_name }}</a>
+                {% if doc.is_favorite %}<span class="badge badge-warning">Favorite</span>{% endif %}
+                {% if doc.is_download_only %}
+                  <span class="badge badge-secondary">Download Only</span>
+                {% else %}
+                  <span class="badge badge-primary">Previewable</span>
+                {% endif %}
+              </div>
+              <div class="text-xs text-muted" style="margin-top: 0.25rem;">
+                Uploaded {{ doc.created_at|date:"d M Y H:i" }}
+                {% if is_filtered %} | Folder: {{ doc.folder_display_path }}{% endif %}
+              </div>
+            </div>
+          </div>
+          <div class="ledger-actions">
+            <a href="{% url 'vault:file_detail' doc.pk %}" class="btn btn-secondary btn-sm">Open</a>
+            <a href="{% url 'vault:file_download' doc.pk %}" class="btn btn-ghost btn-sm">Download</a>
+            <form method="post" action="{% url 'vault:file_favorite' doc.pk %}" style="display: inline;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-ghost btn-sm">
+                {% if doc.is_favorite %}Unfavorite{% else %}Favorite{% endif %}
+              </button>
+            </form>
+            <form method="post" action="{% url 'vault:file_delete' doc.pk %}" style="display: inline;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-ghost btn-sm text-danger">Delete</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if page_obj.has_other_pages %}
+      <nav class="date-nav-bar" aria-label="Pagination">
+        <div class="date-nav-controls">
+          {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}&q={{ current_q|urlencode }}&type={{ current_type|urlencode }}&sort={{ current_sort|urlencode }}&view={{ view_mode }}{% if fav_only %}&favorite=1{% endif %}" class="btn btn-secondary btn-sm">Previous</a>
+          {% else %}
+            <span></span>
+          {% endif %}
+          <span class="text-xs text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+          {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}&q={{ current_q|urlencode }}&type={{ current_type|urlencode }}&sort={{ current_sort|urlencode }}&view={{ view_mode }}{% if fav_only %}&favorite=1{% endif %}" class="btn btn-secondary btn-sm">Next</a>
+          {% else %}
+            <span></span>
+          {% endif %}
+        </div>
+      </nav>
+      {% endif %}
+    {% else %}
+      <div class="card empty-state">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <div class="empty-state-title">No documents in this view</div>
+        <p class="text-sm text-muted">
+          {% if is_filtered %}
+            Adjust your search or category filters to inspect other documents.
+          {% else %}
+            Create folders to organize private files or upload documents securely.
+          {% endif %}
+        </p>
+        <a href="{% url 'vault:file_upload' %}{% if current_folder %}?folder={{ current_folder.pk }}{% endif %}" class="btn btn-primary btn-sm">Upload Files</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

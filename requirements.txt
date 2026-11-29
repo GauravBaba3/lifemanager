@@ -14,3 +14,7 @@ gunicorn>=21.2.0
 
 # Timezone Data (Cross-platform zoneinfo support for Windows and Linux/Render)
 tzdata>=2024.1
+
+# Document Vault Storage & File Validation
+cloudinary==1.47.0
+Pillow>=11.0.0
