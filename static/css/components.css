@@ -139,6 +139,7 @@
 }
 
 .kpi-cell {
+  min-width: 0;
   padding: 0.95rem 1.125rem;
   border-right: 1px solid var(--border-subtle);
   display: flex;
@@ -182,6 +183,28 @@
   .kpi-cell:last-child:nth-child(odd) {
     grid-column: 1 / -1;
     border-right: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .kpi-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kpi-cell {
+    padding: 0.875rem 1rem;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .kpi-cell:nth-last-child(2):nth-child(odd) {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .kpi-cell:last-child {
+    grid-column: auto;
+    border-bottom: none;
+  }
+  .kpi-value {
+    font-size: 1.375rem;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -1029,6 +1052,58 @@ a.mini-row:hover {
   background-color: var(--color-primary);
   border-radius: var(--radius-full);
   transition: width var(--transition-normal);
+}
+
+.progress-fill-success {
+  background-color: var(--color-success);
+}
+
+.tree-branch {
+  margin-left: 0.75rem;
+  padding-left: 0.875rem;
+  border-left: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Pipeline Kanban Swimlanes */
+.kanban-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.kanban-lane {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.kanban-lane-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.kanban-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
 .bar-col-grid {

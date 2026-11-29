@@ -1,33 +1,55 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 
 {% block title %}Delete Financial Category - LifeManager{% endblock %}
 {% block breadcrumb %}Finance / Categories / Delete{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 600px;">
-  <div class="card" style="padding: 1.5rem; border-left: 4px solid var(--danger, #dc2626);">
-    <h1 style="font-size: 1.375rem; margin-bottom: 0.5rem;">Delete Category: {{ category.name }}</h1>
-    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
-      Deleting this {{ category.get_category_type_display|lower }} category will <strong>not</strong> delete your {{ attached_count }} existing transaction{{ attached_count|pluralize }}. You can reassign them or keep preserved historical snapshots.
-    </p>
-    <form method="post">
-      {% csrf_token %}
-      {% if other_categories %}
-      <div class="form-group">
-        <label class="form-label" for="reassign_to">Optional Reassignment Category</label>
-        <select id="reassign_to" name="reassign_to" class="form-input">
-          <option value="">Keep Uncategorized (Preserve "{{ category.name }}" snapshot)</option>
-          {% for cat in other_categories %}
-            <option value="{{ cat.pk }}">{{ cat.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      {% endif %}
-      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap;">
-        <a href="{% url 'finance:categories' %}" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-danger">Confirm Delete</button>
-      </div>
-    </form>
-  </div>
+<div class="flex flex-col gap-6" style="max-width: 620px; margin: 0 auto;">
+    <div>
+        <a href="{% url 'finance:categories' %}" class="back-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            Back to Categories
+        </a>
+    </div>
+
+    <div class="form-sheet">
+        <div class="page-header" style="margin-bottom: 1.25rem;">
+            <div class="page-header-copy">
+                <h1 class="page-title">Delete Category: {{ category.name }}</h1>
+            </div>
+        </div>
+
+        <div class="callout callout-danger" style="margin-bottom: 1.25rem;">
+            <p style="margin: 0;">
+                This {{ category.get_category_type_display|lower }} category is attached to
+                <strong class="font-mono tabular-nums">{{ attached_count }}</strong>
+                existing transaction{{ attached_count|pluralize }}.
+                Deleting this category will never alter financial totals or delete transaction history.
+            </p>
+        </div>
+
+        <form method="post" class="flex flex-col gap-4">
+            {% csrf_token %}
+
+            {% if other_categories %}
+            <div>
+                <label class="form-label" for="reassign_to">Optional: Reassign existing transactions to another category</label>
+                <select id="reassign_to" name="reassign_to" class="form-select">
+                    <option value="">Keep Uncategorized (Preserve "{{ category.name }}" snapshot)</option>
+                    {% for cat in other_categories %}
+                    <option value="{{ cat.pk }}">{{ cat.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+
+            <div class="flex flex-wrap gap-2" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
+                <button type="submit" class="btn btn-danger">Confirm Delete</button>
+                <a href="{% url 'finance:categories' %}" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
 </div>
 {% endblock %}

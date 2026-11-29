@@ -4,26 +4,37 @@
 {% block breadcrumb %}Finance / Transaction{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 720px;">
-  <div style="margin-bottom: 1.25rem;">
-    <a href="{% url 'finance:transactions' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Transactions</a>
+<div class="flex flex-col gap-6 form-sheet-narrow" style="max-width: 720px; margin: 0 auto;">
+  <div>
+    <a href="{% url 'finance:transactions' %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to Transactions
+    </a>
   </div>
 
-  <div class="card" style="padding: 1.5rem; border-left: 4px solid {{ tx.effective_category_color }};">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
-      <div>
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+  <div class="card flex flex-col gap-4">
+    <div class="page-header" style="padding-bottom: 1rem;">
+      <div class="page-header-copy">
+        <div class="flex flex-wrap gap-2" style="margin-bottom: 0.5rem;">
           <span class="badge {% if tx.transaction_type == 'INCOME' %}badge-success{% else %}badge-danger{% endif %}">{{ tx.get_transaction_type_display }}</span>
-          <span class="badge" style="background: {{ tx.effective_category_color }}20; color: {{ tx.effective_category_color }};">{{ tx.effective_category_name }}</span>
+          <span class="chip">
+            <span class="chip-dot" style="background-color: {{ tx.effective_category_color }};"></span>
+            {{ tx.effective_category_name }}
+          </span>
           <span class="badge badge-secondary">{{ tx.effective_payment_method }}</span>
         </div>
-        <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem; color: {% if tx.transaction_type == 'INCOME' %}var(--success, #16a34a){% else %}var(--danger, #dc2626){% endif %};">
+        <h1 class="font-mono tabular-nums {% if tx.transaction_type == 'INCOME' %}text-success{% else %}text-danger{% endif %}" style="margin-bottom: 0.35rem;">
           {% if tx.transaction_type == 'INCOME' %}+{% else %}-{% endif %}{{ tx.formatted_amount }}
         </h1>
-        <div class="text-sm text-muted">Date: {{ tx.date|date:"l, M j, Y" }} · Created {{ tx.created_at|date:"M j, Y H:i" }}</div>
+        <div class="flex flex-wrap gap-3 text-sm text-muted">
+          <span>Date: <span class="font-mono tabular-nums">{{ tx.date|date:"l, M j, Y" }}</span></span>
+          <span>Created <span class="font-mono tabular-nums">{{ tx.created_at|date:"M j, Y H:i" }}</span></span>
+        </div>
       </div>
 
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="page-actions">
         <a href="{% url 'finance:transaction_edit' tx.pk %}" class="btn btn-primary btn-sm">Edit</a>
         <form method="post" action="{% url 'finance:transaction_delete' tx.pk %}" onsubmit="return confirm('Move this transaction to Recycle Bin?');" style="margin: 0;">
           {% csrf_token %}
@@ -33,7 +44,7 @@
     </div>
 
     {% if tx.description %}
-    <div style="padding: 1rem; border-radius: var(--radius-sm); background: var(--bg-surface-hover); white-space: pre-wrap; word-break: break-word;">{{ tx.description }}</div>
+    <div class="prose-body text-secondary" style="word-break: break-word;">{{ tx.description }}</div>
     {% endif %}
   </div>
 </div>

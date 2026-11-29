@@ -4,22 +4,27 @@
 {% block breadcrumb %}Finance / {% if is_create %}Record Transaction{% else %}Edit Transaction{% endif %}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 680px;">
-  <div style="margin-bottom: 1.25rem;">
-    <a href="{% url 'finance:transactions' %}" class="text-sm text-muted" style="text-decoration: none;">← Back to Transactions</a>
+<div class="flex flex-col gap-6 form-sheet-wide" style="max-width: 680px; margin: 0 auto;">
+  <div>
+    <a href="{% url 'finance:transactions' %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to Transactions
+    </a>
   </div>
 
-  <div class="card" style="padding: 1.5rem;">
-    <h1 style="font-size: 1.375rem; margin-bottom: 1.25rem;">{% if is_create %}Record Manual Transaction (INR ₹){% else %}Edit Transaction{% endif %}</h1>
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 1.25rem;">{% if is_create %}Record Manual Transaction (INR ₹){% else %}Edit Transaction{% endif %}</h1>
 
     {% if form.non_field_errors %}
-    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
+    <div class="callout callout-danger">{{ form.non_field_errors }}</div>
     {% endif %}
 
     <form method="post">
       {% csrf_token %}
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+      <div class="split-auto" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
         <div class="form-group">
           <label class="form-label" for="{{ form.transaction_type.id_for_label }}">Type</label>
           {{ form.transaction_type }}
@@ -36,7 +41,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.category.id_for_label }}">Category</label>
           {{ form.category }}
@@ -49,12 +54,12 @@
         </div>
       </div>
 
-      <div class="form-group">
+      <div class="form-group" style="margin-bottom: 0;">
         <label class="form-label" for="{{ form.description.id_for_label }}">Description / Notes</label>
         {{ form.description }}
       </div>
 
-      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; flex-wrap: wrap; margin-top: 1.25rem;">
+      <div class="form-footer">
         <a href="{% url 'finance:transactions' %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if is_create %}Save Transaction{% else %}Update Transaction{% endif %}</button>
       </div>

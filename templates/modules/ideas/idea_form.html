@@ -4,34 +4,43 @@
 {% block breadcrumb %}Ideas Management / {% if is_create %}Capture Idea{% else %}Edit Idea{% endif %}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 720px;">
-  <div style="margin-bottom: 1.25rem;">
-    <a href="{% if idea %}{% url 'ideas:detail' idea.pk %}{% else %}{% url 'ideas:pipeline' %}{% endif %}" class="text-sm text-muted">← Back to Ideas</a>
+<div class="flex flex-col gap-6" style="max-width: 720px; margin: 0 auto;">
+  <div>
+    <a href="{% if idea %}{% url 'ideas:detail' idea.pk %}{% else %}{% url 'ideas:pipeline' %}{% endif %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to Ideas
+    </a>
   </div>
 
-  <div class="card" style="padding: 1.5rem;">
-    <h1 style="font-size: 1.375rem; margin-bottom: 0.25rem;">{% if is_create %}Capture New Idea{% else %}Edit Idea{% endif %}</h1>
-    <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">Keep raw brainstorming distinct from execution Tasks, Goals, and long-form Notes.</p>
+  <div class="form-sheet">
+    <div class="page-header" style="margin-bottom: 1.25rem;">
+      <div class="page-header-copy">
+        <h1 class="page-title">{% if is_create %}Capture New Idea{% else %}Edit Idea{% endif %}</h1>
+        <p class="page-subtitle">Keep raw brainstorming distinct from execution Tasks, Goals, and long-form Notes.</p>
+      </div>
+    </div>
 
-    <form method="post">
+    <form method="post" class="flex flex-col gap-4">
       {% csrf_token %}
       {% if form.non_field_errors %}
-        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+        <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
 
-      <div style="margin-bottom: 1rem;">
+      <div>
         <label class="form-label" for="{{ form.title.id_for_label }}">Title *</label>
         {{ form.title }}
-        {% if form.title.errors %}<div class="text-xs text-danger">{{ form.title.errors.0 }}</div>{% endif %}
+        {% if form.title.errors %}<div class="form-error">{{ form.title.errors.0 }}</div>{% endif %}
       </div>
 
-      <div style="margin-bottom: 1rem;">
+      <div>
         <label class="form-label" for="{{ form.description.id_for_label }}">Description &amp; Concept *</label>
         {{ form.description }}
-        {% if form.description.errors %}<div class="text-xs text-danger">{{ form.description.errors.0 }}</div>{% endif %}
+        {% if form.description.errors %}<div class="form-error">{{ form.description.errors.0 }}</div>{% endif %}
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+      <div class="grid grid-cols-3 gap-4">
         <div>
           <label class="form-label" for="{{ form.category.id_for_label }}">Category</label>
           {{ form.category }}
@@ -43,15 +52,15 @@
         <div>
           <label class="form-label" for="{{ form.status.id_for_label }}">Pipeline Stage</label>
           {{ form.status }}
-          {% if form.status.errors %}<div class="text-xs text-danger">{{ form.status.errors.0 }}</div>{% endif %}
+          {% if form.status.errors %}<div class="form-error">{{ form.status.errors.0 }}</div>{% endif %}
         </div>
       </div>
 
-      <div style="margin-bottom: 1rem;">
+      <div>
         <label class="form-label">Existing Tags</label>
-        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; padding: 0.5rem 0;">
+        <div class="option-well flex flex-wrap gap-3">
           {% for checkbox in form.tags %}
-            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.875rem; cursor: pointer;">
+            <label class="flex items-center gap-2 text-sm" style="cursor: pointer;">
               {{ checkbox.tag }} {{ checkbox.choice_label }}
             </label>
           {% empty %}
@@ -60,7 +69,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+      <div class="grid grid-cols-2 gap-4">
         <div>
           <label class="form-label" for="{{ form.new_tags.id_for_label }}">Add New Tags (comma-separated)</label>
           {{ form.new_tags }}
@@ -71,12 +80,14 @@
         </div>
       </div>
 
-      <label style="display: inline-flex; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem; cursor: pointer;">
-        {{ form.is_pinned }}
-        <span class="text-sm font-semibold">Pin idea to top of stage / list</span>
-      </label>
+      <div>
+        <label class="check-row text-sm">
+          {{ form.is_pinned }}
+          <span class="font-semibold">Pin idea to top of stage / list</span>
+        </label>
+      </div>
 
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="flex gap-2 flex-wrap" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
         <button type="submit" class="btn btn-primary">{% if is_create %}Add to Pipeline{% else %}Save Changes{% endif %}</button>
         <a href="{% if idea %}{% url 'ideas:detail' idea.pk %}{% else %}{% url 'ideas:pipeline' %}{% endif %}" class="btn btn-secondary">Cancel</a>
       </div>

@@ -4,20 +4,29 @@
 {% block breadcrumb %}Finance / Budgets / {% if is_create %}New{% else %}Edit{% endif %}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 640px;">
-  <div class="card" style="padding: 1.5rem;">
-    <h1 style="font-size: 1.375rem; margin-bottom: 0.375rem;">{% if is_create %}Create Weekly or Monthly Budget{% else %}Edit Budget{% endif %}</h1>
+<div class="flex flex-col gap-6 form-sheet-narrow" style="max-width: 640px; margin: 0 auto;">
+  <div>
+    <a href="{% url 'finance:budgets' %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to Budgets
+    </a>
+  </div>
+
+  <div class="form-sheet">
+    <h1 class="page-title" style="font-size: 1.5rem; margin-bottom: 0.25rem;">{% if is_create %}Create Weekly or Monthly Budget{% else %}Edit Budget{% endif %}</h1>
     {% if first_day_label %}
     <p class="text-xs text-muted" style="margin-bottom: 1.25rem;">Leave Start/End Dates empty to auto-calculate for the current period (Weekly starts on <strong>{{ first_day_label }}</strong> per your settings).</p>
     {% endif %}
 
     {% if form.non_field_errors %}
-    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
+    <div class="callout callout-danger">{{ form.non_field_errors }}</div>
     {% endif %}
 
     <form method="post">
       {% csrf_token %}
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.category.id_for_label }}">Expense Scope</label>
           {{ form.category }}
@@ -35,7 +44,7 @@
         {% if form.allocated_amount.errors %}<div class="form-error">{{ form.allocated_amount.errors }}</div>{% endif %}
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+      <div class="split-2col">
         <div class="form-group">
           <label class="form-label" for="{{ form.start_date.id_for_label }}">Start Date (Optional auto)</label>
           {{ form.start_date }}
@@ -47,12 +56,12 @@
         </div>
       </div>
 
-      <div class="form-group">
+      <div class="form-group" style="margin-bottom: 0;">
         <label class="form-label" for="{{ form.notes.id_for_label }}">Notes (Optional)</label>
         {{ form.notes }}
       </div>
 
-      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap;">
+      <div class="form-footer">
         <a href="{% url 'finance:budgets' %}" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if is_create %}Save Budget{% else %}Update Budget{% endif %}</button>
       </div>

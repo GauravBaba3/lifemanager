@@ -1,46 +1,69 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 
 {% block title %}{% if is_create %}New Category{% else %}Edit Category{% endif %} - Finance - LifeManager{% endblock %}
 {% block breadcrumb %}Finance / Categories / {% if is_create %}New{% else %}Edit{% endif %}{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 600px;">
-  <div class="card" style="padding: 1.5rem;">
-    <h1 style="font-size: 1.375rem; margin-bottom: 1.25rem;">{% if is_create %}New Financial Category{% else %}Edit Financial Category{% endif %}</h1>
-    {% if form.non_field_errors %}
-    <div class="alert alert-danger" style="margin-bottom: 1rem;"><div>{{ form.non_field_errors }}</div></div>
-    {% endif %}
-    <form method="post">
-      {% csrf_token %}
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
-        <div class="form-group">
-          <label class="form-label" for="{{ form.name.id_for_label }}">Name</label>
-          {{ form.name }}
+<div class="flex flex-col gap-6" style="max-width: 680px; margin: 0 auto;">
+    <div>
+        <a href="{% url 'finance:categories' %}" class="back-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            Back to Categories
+        </a>
+    </div>
+
+    <div class="form-sheet">
+        <div class="page-header" style="margin-bottom: 1.25rem;">
+            <div class="page-header-copy">
+                <h1 class="page-title">{% if is_create %}New Financial Category{% else %}Edit Financial Category{% endif %}</h1>
+            </div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="{{ form.category_type.id_for_label }}">Type</label>
-          {{ form.category_type }}
-        </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="{{ form.description.id_for_label }}">Description</label>
-        {{ form.description }}
-      </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem;">
-        <div class="form-group">
-          <label class="form-label" for="{{ form.color.id_for_label }}">Color</label>
-          {{ form.color }}
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="{{ form.icon.id_for_label }}">Icon</label>
-          {{ form.icon }}
-        </div>
-      </div>
-      <div style="display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.25rem;">
-        <a href="{% url 'finance:categories' %}" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary">{% if is_create %}Create Category{% else %}Save Changes{% endif %}</button>
-      </div>
-    </form>
-  </div>
+
+        <form method="post" novalidate class="flex flex-col gap-4">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+            <div class="callout callout-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div>
+                <label class="form-label" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+                {{ form.name }}
+                {% if form.name.errors %}<div class="form-error">{{ form.name.errors }}</div>{% endif %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.category_type.id_for_label }}">{{ form.category_type.label }}</label>
+                {{ form.category_type }}
+                {% if form.category_type.errors %}<div class="form-error">{{ form.category_type.errors }}</div>{% endif %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
+                {{ form.description }}
+                {% if form.description.errors %}<div class="form-error">{{ form.description.errors }}</div>{% endif %}
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="form-label" for="{{ form.color.id_for_label }}">{{ form.color.label }}</label>
+                    {{ form.color }}
+                    {% if form.color.errors %}<div class="form-error">{{ form.color.errors }}</div>{% endif %}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.icon.id_for_label }}">{{ form.icon.label }}</label>
+                    {{ form.icon }}
+                    {% if form.icon.errors %}<div class="form-error">{{ form.icon.errors }}</div>{% endif %}
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
+                <button type="submit" class="btn btn-primary">{% if is_create %}Create Category{% else %}Save Changes{% endif %}</button>
+                <a href="{% url 'finance:categories' %}" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
 </div>
 {% endblock %}

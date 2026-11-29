@@ -4,21 +4,30 @@
 {% block breadcrumb %}Study Management / {{ subject.name }} / Edit Topic{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 600px;">
-  <div style="margin-bottom: 1.25rem;">
-    <a href="{% url 'study:subject_detail' subject.pk %}" class="text-sm text-muted">← Back to {{ subject.name }}</a>
+<div class="flex flex-col gap-6" style="max-width: 620px; margin: 0 auto;">
+  <div>
+    <a href="{% url 'study:subject_detail' subject.pk %}" class="back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+      Back to {{ subject.name }}
+    </a>
   </div>
 
-  <div class="card" style="padding: 1.5rem;">
-    <h1 style="font-size: 1.375rem; margin-bottom: 1rem;">Edit Topic</h1>
+  <div class="form-sheet">
+    <div class="page-header" style="margin-bottom: 1.25rem;">
+      <div class="page-header-copy">
+        <h1 class="page-title">Edit Topic</h1>
+      </div>
+    </div>
 
-    <form method="post">
+    <form method="post" class="flex flex-col gap-4">
       {% csrf_token %}
       {% if form.non_field_errors %}
-        <div class="alert alert-danger" style="margin-bottom: 1rem;">{{ form.non_field_errors }}</div>
+        <div class="callout callout-danger">{{ form.non_field_errors }}</div>
       {% endif %}
-      <div style="display: grid; grid-template-columns: 1fr 100px; gap: 0.75rem; margin-bottom: 1rem;">
-        <div>
+      <div class="grid grid-cols-3 gap-4">
+        <div style="grid-column: span 2;">
           <label class="form-label" for="{{ form.name.id_for_label }}">Topic Name *</label>
           {{ form.name }}
         </div>
@@ -27,11 +36,11 @@
           {{ form.order }}
         </div>
       </div>
-      <div style="margin-bottom: 1.25rem;">
+      <div>
         <label class="form-label" for="{{ form.description.id_for_label }}">Topic Description</label>
         {{ form.description }}
       </div>
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="flex gap-2 flex-wrap" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
         <button type="submit" class="btn btn-primary">Save Topic</button>
         <a href="{% url 'study:subject_detail' subject.pk %}" class="btn btn-secondary">Cancel</a>
       </div>

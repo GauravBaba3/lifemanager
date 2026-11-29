@@ -79,15 +79,6 @@
   /* Motion */
   --transition-fast: 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --transition-normal: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  /* shortcut: legacy alias bridge for unmigrated Milestone B/C templates, remove at end of Milestone C */
-  --primary: var(--color-primary);
-  --success: var(--color-success);
-  --warning: var(--color-warning);
-  --danger: var(--color-danger);
-  --bg-card: var(--bg-surface);
-  --text-primary: var(--text-main);
-  --text-color: var(--text-main);
 }
 
 [data-theme="dark"] {
@@ -139,14 +130,6 @@
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
   --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.35);
   --shadow-lg: 0 16px 36px -8px rgb(0 0 0 / 0.48);
-
-  --primary: var(--color-primary);
-  --success: var(--color-success);
-  --warning: var(--color-warning);
-  --danger: var(--color-danger);
-  --bg-card: var(--bg-surface);
-  --text-primary: var(--text-main);
-  --text-color: var(--text-main);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -199,13 +182,5 @@
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
     --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.35);
     --shadow-lg: 0 16px 36px -8px rgb(0 0 0 / 0.48);
-
-    --primary: var(--color-primary);
-    --success: var(--color-success);
-    --warning: var(--color-warning);
-    --danger: var(--color-danger);
-    --bg-card: var(--bg-surface);
-    --text-primary: var(--text-main);
-    --text-color: var(--text-main);
   }
 }
