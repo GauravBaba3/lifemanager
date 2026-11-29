@@ -1,15 +1,25 @@
+import logging
+import os
+import subprocess
+import sys
 import uuid
 from datetime import timedelta
 from io import StringIO
+from unittest.mock import patch
 
 from django import forms
-from django.test import TestCase, Client
+from django.conf import settings
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.core.exceptions import ValidationError
+
+from config.logging_utils import SecretRedactingFormatter, redact_secrets
+from config.settings.database import build_postgres_config, inspect_postgres_url
 
 from apps.common.models import (
     ModuleRetentionPolicy,
@@ -1074,3 +1084,228 @@ class CommonViewsTestCase(TestCase):
         # Verify no keyboard shortcuts are rendered in the template
         self.assertNotContains(res, 'Ctrl+K')
         self.assertNotContains(res, 'Cmd+K')
+
+
+class RuntimeEnvAndHardeningTests(TestCase):
+    def _run_settings_probe(self, script, extra_env=None):
+        env = os.environ.copy()
+        for key in ('DATABASE_URL', 'DIRECT_DATABASE_URL', 'TEST_DATABASE_URL', 'CLOUDINARY_URL', 'SECRET_KEY', 'DEBUG'):
+            env[key] = ''
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [sys.executable, '-c', script],
+            cwd=str(settings.BASE_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_check_runtime_env_local_sqlite_fallback_without_secrets(self):
+        out = StringIO()
+        err = StringIO()
+        env_patch = {
+            'DATABASE_URL': '',
+            'DIRECT_DATABASE_URL': '',
+            'TEST_DATABASE_URL': '',
+            'CLOUDINARY_URL': '',
+        }
+        with patch.dict(os.environ, env_patch, clear=False):
+            call_command('check_runtime_env', stdout=out, stderr=err)
+
+        output = out.getvalue()
+        self.assertIn('DATABASE_URL: NOT CONFIGURED', output)
+        self.assertIn('Local SQLite fallback is ACTIVE', output)
+        self.assertIn('Cloudinary status: OPTIONAL / NOT YET CONFIGURED', output)
+        self.assertIn('Production SQLite fallback: DISABLED', output)
+        self.assertIn('Result: CONFIGURATION CHECK COMPLETED', output)
+        self.assertNotIn(settings.SECRET_KEY, output)
+        self.assertEqual(err.getvalue(), '')
+
+    def test_check_runtime_env_mocked_neondb_and_cloudinary_masks_credentials(self):
+        secret_db_pw = 'Sup3rS3cretNeonPw99'
+        secret_direct_pw = 'D1r3ctNeonSecret88'
+        secret_test_pw = 'T3stNeonSecret77'
+        secret_cloud_key = 'CloudSecretXYZ66'
+        secret_app_key = 'mock-production-app-secret-value-123456'
+
+        pooled_url = f'postgresql://neon_owner:{secret_db_pw}@ep-cool-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require'
+        direct_url = f'postgresql://neon_owner:{secret_direct_pw}@ep-cool.us-east-2.aws.neon.tech/neondb?sslmode=require'
+        test_url = f'postgresql://test_owner:{secret_test_pw}@ep-test.us-east-2.aws.neon.tech/testdb?sslmode=require'
+        cloud_url = f'cloudinary://987654321:{secret_cloud_key}@demo-cloud-name'
+
+        out = StringIO()
+        err = StringIO()
+        with override_settings(
+            SECRET_KEY=secret_app_key,
+            DEBUG=False,
+            ALLOWED_HOSTS=['app.example.com'],
+            CSRF_COOKIE_HTTPONLY=True,
+        ):
+            with patch.dict(
+                settings.DATABASES,
+                {'default': build_postgres_config(pooled_url)},
+            ):
+                with patch.dict(
+                    os.environ,
+                    {
+                        'DATABASE_URL': pooled_url,
+                        'DIRECT_DATABASE_URL': direct_url,
+                        'TEST_DATABASE_URL': test_url,
+                        'CLOUDINARY_URL': cloud_url,
+                    },
+                    clear=False,
+                ):
+                    call_command('check_runtime_env', stdout=out, stderr=err)
+
+        output = out.getvalue() + err.getvalue()
+        self.assertIn('DATABASE_URL: CONFIGURED', output)
+        self.assertIn('Database provider: NeonDB', output)
+        self.assertIn('Pooled (-pooler)', output)
+        self.assertIn('SSL configuration: ENABLED (require)', output)
+        self.assertIn('CONN_MAX_AGE=0, CONN_HEALTH_CHECKS=True', output)
+        self.assertIn('DIRECT_DATABASE_URL: CONFIGURED', output)
+        self.assertIn('ISOLATED POSTGRES (TEST_DATABASE_URL)', output)
+        self.assertIn('CLOUDINARY_URL: CONFIGURED', output)
+        self.assertIn('Production CSRF HttpOnly cookie: ENABLED', output)
+        self.assertIn('Result: CONFIGURATION CHECK COMPLETED', output)
+
+        for secret_val in (
+            secret_db_pw,
+            secret_direct_pw,
+            secret_test_pw,
+            secret_cloud_key,
+            secret_app_key,
+            'neon_owner',
+            'test_owner',
+            '987654321',
+            'demo-cloud-name',
+            'ep-cool-pooler',
+            pooled_url,
+            direct_url,
+            test_url,
+            cloud_url,
+        ):
+            self.assertNotIn(secret_val, output)
+
+    def test_check_runtime_env_rejects_invalid_urls_and_shared_test_db(self):
+        fake_url = 'postgresql://u:NeverPrintMe@ep-x.neon.tech/db?sslmode=require'
+        for bad_env in (
+            {'DATABASE_URL': 'sqlite:///db.sqlite3', 'CLOUDINARY_URL': ''},
+            {'DATABASE_URL': fake_url, 'CLOUDINARY_URL': 'https://not-cloudinary/key'},
+            {'DATABASE_URL': fake_url, 'TEST_DATABASE_URL': fake_url, 'CLOUDINARY_URL': ''},
+        ):
+            out = StringIO()
+            err = StringIO()
+            with patch.dict(os.environ, bad_env, clear=False):
+                with self.assertRaises(CommandError):
+                    call_command('check_runtime_env', stdout=out, stderr=err)
+            self.assertNotIn('NeverPrintMe', out.getvalue() + err.getvalue())
+
+    def test_build_postgres_config_and_url_inspector(self):
+        cfg = build_postgres_config('postgresql://dbuser:dbpass@ep-green-pooler.us-east-2.aws.neon.tech/appdb')
+        self.assertEqual(cfg['ENGINE'], 'django.db.backends.postgresql')
+        self.assertEqual(cfg['NAME'], 'appdb')
+        self.assertEqual(cfg['HOST'], 'ep-green-pooler.us-east-2.aws.neon.tech')
+        self.assertEqual(cfg['CONN_MAX_AGE'], 0)
+        self.assertTrue(cfg['CONN_HEALTH_CHECKS'])
+        self.assertEqual(cfg['OPTIONS'].get('sslmode'), 'require')
+
+        meta = inspect_postgres_url('postgresql://dbuser:dbpass@ep-green.us-east-2.aws.neon.tech/appdb?sslmode=require')
+        self.assertTrue(meta['is_neon'])
+        self.assertFalse(meta['is_pooled'])
+        self.assertTrue(meta['has_explicit_ssl_require'])
+
+        with self.assertRaises(ValueError):
+            inspect_postgres_url('sqlite:///db.sqlite3')
+
+    def test_secret_redacting_log_formatter_masks_sensitive_data(self):
+        formatter = SecretRedactingFormatter('%(levelname)s %(message)s')
+        record = logging.LogRecord(
+            name='apps',
+            level=logging.ERROR,
+            pathname=__file__,
+            lineno=1,
+            msg='Failed connect postgresql://u:SecretPass42@ep-a.neon.tech/db?sslmode=require cloudinary://111:CloudSec@cld Bearer TokenSecret123456 password=InlineSecret99',
+            args=(),
+            exc_info=None,
+        )
+        formatted = formatter.format(record)
+        self.assertNotIn('SecretPass42', formatted)
+        self.assertNotIn('CloudSec', formatted)
+        self.assertNotIn('TokenSecret123456', formatted)
+        self.assertNotIn('InlineSecret99', formatted)
+        self.assertIn('postgresql://***:***@ep-a.neon.tech/db', formatted)
+        self.assertIn('cloudinary://***:***@cld', formatted)
+        self.assertEqual(redact_secrets('clean text'), 'clean text')
+
+    def test_production_and_local_settings_db_guards(self):
+        # 1. Production refuses missing DATABASE_URL
+        res_missing = self._run_settings_probe(
+            "import importlib; importlib.import_module('config.settings.production')",
+            extra_env={'SECRET_KEY': 'strong-prod-key-abc'},
+        )
+        self.assertNotEqual(res_missing.returncode, 0)
+        self.assertIn('DATABASE_URL', res_missing.stderr)
+
+        # 2. Production refuses SQLite URL
+        res_sqlite = self._run_settings_probe(
+            "import importlib; importlib.import_module('config.settings.production')",
+            extra_env={'SECRET_KEY': 'strong-prod-key-abc', 'DATABASE_URL': 'sqlite:///db.sqlite3'},
+        )
+        self.assertNotEqual(res_sqlite.returncode, 0)
+
+        # 3. Production refuses insecure SECRET_KEY outside collectstatic
+        res_weak_key = self._run_settings_probe(
+            "import importlib; importlib.import_module('config.settings.production')",
+            extra_env={
+                'SECRET_KEY': 'insecure-test-key',
+                'DATABASE_URL': 'postgresql://u:p@ep-a-pooler.neon.tech/db?sslmode=require',
+            },
+        )
+        self.assertNotEqual(res_weak_key.returncode, 0)
+
+        # 4. Production refuses test runner without isolated TEST_DATABASE_URL
+        res_unisolated_test = self._run_settings_probe(
+            "import sys, importlib; sys.argv=['manage.py','test']; importlib.import_module('config.settings.production')",
+            extra_env={
+                'SECRET_KEY': 'strong-prod-key-abc',
+                'DATABASE_URL': 'postgresql://u:p@ep-a-pooler.neon.tech/db?sslmode=require',
+            },
+        )
+        self.assertNotEqual(res_unisolated_test.returncode, 0)
+
+        # 5. Production valid runtime + migrate DIRECT_DATABASE_URL + CSRF_COOKIE_HTTPONLY=True
+        res_valid = self._run_settings_probe(
+            "import sys, json; sys.argv=['manage.py','migrate']; "
+            "from config.settings import production as p; "
+            "print(json.dumps({'debug': p.DEBUG, 'httpOnly': p.CSRF_COOKIE_HTTPONLY, "
+            "'host': p.DATABASES['default']['HOST'], 'max_age': p.DATABASES['default']['CONN_MAX_AGE'], "
+            "'health': p.DATABASES['default']['CONN_HEALTH_CHECKS'], "
+            "'ssl': p.DATABASES['default']['OPTIONS'].get('sslmode')}))",
+            extra_env={
+                'SECRET_KEY': 'strong-prod-key-abc',
+                'DATABASE_URL': 'postgresql://u:p@ep-a-pooler.neon.tech/db?sslmode=require',
+                'DIRECT_DATABASE_URL': 'postgresql://u:p@ep-a.neon.tech/db?sslmode=require',
+            },
+        )
+        self.assertEqual(res_valid.returncode, 0, msg=res_valid.stderr)
+        self.assertIn('"debug": false', res_valid.stdout)
+        self.assertIn('"httpOnly": true', res_valid.stdout)
+        self.assertIn('"host": "ep-a.neon.tech"', res_valid.stdout)
+        self.assertIn('"max_age": 0', res_valid.stdout)
+        self.assertIn('"health": true', res_valid.stdout)
+        self.assertIn('"ssl": "require"', res_valid.stdout)
+
+        # 6. Local test mode isolates away from DATABASE_URL to local SQLite
+        res_local_test = self._run_settings_probe(
+            "import sys; sys.argv=['manage.py','test']; "
+            "from config.settings import local as l; "
+            "print(l.DATABASES['default']['ENGINE'])",
+            extra_env={
+                'SECRET_KEY': 'local-key',
+                'DATABASE_URL': 'postgresql://u:p@ep-a-pooler.neon.tech/db?sslmode=require',
+            },
+        )
+        self.assertEqual(res_local_test.returncode, 0, msg=res_local_test.stderr)
+        self.assertIn('django.db.backends.sqlite3', res_local_test.stdout)

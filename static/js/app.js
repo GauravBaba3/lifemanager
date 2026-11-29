@@ -32,7 +32,7 @@ function initThemeEngine() {
     localStorage.setItem('life_manager_theme', theme);
 
     // If user is authenticated, persist to server
-    const csrfToken = getCookie('csrftoken');
+    const csrfToken = getCsrfToken();
     if (csrfToken) {
       fetch('/accounts/api/theme-toggle/', {
         method: 'POST',
@@ -40,6 +40,7 @@ function initThemeEngine() {
           'Content-Type': 'application/json',
           'X-CSRFToken': csrfToken
         },
+        credentials: 'same-origin',
         body: JSON.stringify({ theme: theme })
       }).catch(err => console.debug('Theme sync error:', err));
     }
@@ -166,21 +167,20 @@ function initQuickActionsModal() {
 }
 
 /**
- * Helper: Read cookie value by name (for CSRF)
+ * Helper: Read masked CSRF token from meta tag (compatible with CSRF_COOKIE_HTTPONLY = True)
  */
-function getCookie(name) {
-  let cookieValue = null;
-  if (document.cookie && document.cookie !== '') {
-    const cookies = document.cookie.split(';');
-    for (let i = 0; i < cookies.length; i++) {
-      const cookie = cookies[i].trim();
-      if (cookie.substring(0, name.length + 1) === (name + '=')) {
-        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-        break;
-      }
-    }
+function getCsrfToken() {
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  const metaToken = meta ? (meta.getAttribute('content') || '').trim() : '';
+  if (metaToken && metaToken !== 'NOTPROVIDED' && metaToken !== 'undefined' && metaToken !== 'null') {
+    return metaToken;
   }
-  return cookieValue;
+  const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+  const inputToken = input ? (input.value || '').trim() : '';
+  if (inputToken && inputToken !== 'NOTPROVIDED' && inputToken !== 'undefined' && inputToken !== 'null') {
+    return inputToken;
+  }
+  return null;
 }
 
 /**
@@ -307,7 +307,7 @@ function initEventNotifications() {
     if (!window.TIMER_BROWSER_NOTIFICATIONS) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
-    const csrfToken = getCookie('csrftoken');
+    const csrfToken = getCsrfToken();
     items.forEach((item) => {
       if (!item || !item.id || !item.should_notify_browser) return;
       const dedupKey = 'event_rem_notified_' + item.id;
@@ -432,7 +432,7 @@ function initEventNotifications() {
       e.preventDefault();
       e.stopPropagation();
       const ackUrl = btn.getAttribute('data-ack-url');
-      const csrfToken = getCookie('csrftoken');
+      const csrfToken = getCsrfToken();
       if (!ackUrl || !csrfToken) return;
       try {
         const resp = await fetch(ackUrl, {

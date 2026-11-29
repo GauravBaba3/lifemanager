@@ -759,3 +759,112 @@ class TimeTrackingViewsAndNotificationFoundationTests(TestCase, TimeTrackingBase
         self.assertTrue(
             RecycleBinItem.objects.filter(user=self.user, record_id=parent_entry.pk, module_name='time_tracking').exists()
         )
+
+
+class WeeklyAnalyticsFirstDayAndTimezoneTests(TestCase, TimeTrackingBaseMixin):
+    def setUp(self):
+        self.create_test_users_and_targets()
+        self.client = Client()
+
+    def test_weekly_analytics_respects_first_day_of_week_monday_saturday_sunday_and_boundaries(self):
+        # Entries bracketing week of Wed 2026-12-02 across Nov -> Dec transition
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 11, 27), duration_minutes=10)
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 11, 28), duration_minutes=15)  # Sat
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 11, 29), duration_minutes=20)  # Sun
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 11, 30), duration_minutes=30)  # Mon
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 12, 4), duration_minutes=25)   # Fri
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 12, 5), duration_minutes=35)   # Sat
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 12, 6), duration_minutes=40)   # Sun
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 12, 7), duration_minutes=50)   # Mon next
+
+        ref = date(2026, 12, 2)  # Wednesday
+
+        # first_day_of_week = 0 (Monday): 2026-11-30 .. 2026-12-06 -> 30+25+35+40 = 130m = 7800s
+        self.user.settings.first_day_of_week = 0
+        self.user.settings.save()
+        mon_res = TimeTrackingService.get_weekly_analytics(self.user, reference_date=ref)
+        self.assertEqual(mon_res['start_date'], date(2026, 11, 30))
+        self.assertEqual(mon_res['end_date'], date(2026, 12, 6))
+        self.assertEqual(mon_res['net_total_seconds'], 130 * 60)
+        self.assertEqual(len(mon_res['daily_breakdown']), 7)
+        self.assertEqual(mon_res['daily_breakdown'][0]['date'], date(2026, 11, 30))
+        self.assertEqual(mon_res['daily_breakdown'][-1]['date'], date(2026, 12, 6))
+
+        # first_day_of_week = 5 (Saturday): 2026-11-28 .. 2026-12-04 -> 15+20+30+25 = 90m = 5400s
+        self.user.settings.first_day_of_week = 5
+        self.user.settings.save()
+        sat_res = TimeTrackingService.get_weekly_analytics(self.user, reference_date=ref)
+        self.assertEqual(sat_res['start_date'], date(2026, 11, 28))
+        self.assertEqual(sat_res['end_date'], date(2026, 12, 4))
+        self.assertEqual(sat_res['net_total_seconds'], 90 * 60)
+        self.assertEqual(sat_res['daily_breakdown'][0]['date'], date(2026, 11, 28))
+        self.assertEqual(sat_res['daily_breakdown'][-1]['date'], date(2026, 12, 4))
+
+        # first_day_of_week = 6 (Sunday): 2026-11-29 .. 2026-12-05 -> 20+30+25+35 = 110m = 6600s
+        self.user.settings.first_day_of_week = 6
+        self.user.settings.save()
+        sun_res = TimeTrackingService.get_weekly_analytics(self.user, reference_date=ref)
+        self.assertEqual(sun_res['start_date'], date(2026, 11, 29))
+        self.assertEqual(sun_res['end_date'], date(2026, 12, 5))
+        self.assertEqual(sun_res['net_total_seconds'], 110 * 60)
+        self.assertEqual(sun_res['daily_breakdown'][0]['date'], date(2026, 11, 29))
+        self.assertEqual(sun_res['daily_breakdown'][-1]['date'], date(2026, 12, 5))
+
+    def test_weekly_analytics_year_transition_boundaries(self):
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 12, 27), duration_minutes=15)  # Sun
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2026, 12, 28), duration_minutes=20)  # Mon
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2027, 1, 2), duration_minutes=25)    # Sat
+        TimeTrackingService.create_manual_entry(self.user, task=self.task, entry_date=date(2027, 1, 3), duration_minutes=30)    # Sun
+
+        ref = date(2026, 12, 31)  # Thursday
+        self.user.settings.first_day_of_week = 0
+        self.user.settings.save()
+        res_mon = TimeTrackingService.get_weekly_analytics(self.user, reference_date=ref)
+        self.assertEqual(res_mon['start_date'], date(2026, 12, 28))
+        self.assertEqual(res_mon['end_date'], date(2027, 1, 3))
+        self.assertEqual(res_mon['net_total_seconds'], (20 + 25 + 30) * 60)
+
+        self.user.settings.first_day_of_week = 6
+        self.user.settings.save()
+        res_sun = TimeTrackingService.get_weekly_analytics(self.user, reference_date=ref)
+        self.assertEqual(res_sun['start_date'], date(2026, 12, 27))
+        self.assertEqual(res_sun['end_date'], date(2027, 1, 2))
+        self.assertEqual(res_sun['net_total_seconds'], (15 + 20 + 25) * 60)
+
+    def test_weekly_analytics_uses_user_timezone_when_reference_date_omitted(self):
+        # 2026-11-29 19:00 UTC is 2026-11-30 00:30 IST (Monday, not Sunday!)
+        ist_monday_in_utc = datetime(2026, 11, 29, 19, 0, tzinfo=UTC)
+        self.user.settings.first_day_of_week = 0
+        self.user.settings.timezone = 'Asia/Kolkata'
+        self.user.settings.save()
+
+        with patch('django.utils.timezone.now', return_value=ist_monday_in_utc):
+            res = TimeTrackingService.get_weekly_analytics(self.user)
+
+        self.assertEqual(res['start_date'], date(2026, 11, 30))
+        self.assertEqual(res['end_date'], date(2026, 12, 6))
+
+    def test_weekly_analytics_empty_period_and_timer_plus_manual_regression(self):
+        empty = TimeTrackingService.get_weekly_analytics(self.user, reference_date=date(2026, 8, 12))
+        self.assertEqual(empty['net_total_seconds'], 0)
+        self.assertEqual(empty['entry_count'], 0)
+        self.assertEqual(len(empty['daily_breakdown']), 7)
+
+        # Combine stopped timer (45m on 2026-11-30 IST) + manual entry (30m on 2026-12-03)
+        self.user.settings.first_day_of_week = 0
+        self.user.settings.save()
+        t_start = datetime(2026, 11, 30, 4, 30, tzinfo=UTC)  # 10:00 IST
+        t_stop = datetime(2026, 11, 30, 5, 15, tzinfo=UTC)   # 10:45 IST (45m)
+        session = TimeTrackingService.start_timer(self.user, task=self.task, reference_now=t_start)
+        TimeTrackingService.stop_timer(self.user, session, reference_now=t_stop)
+        TimeTrackingService.create_manual_entry(self.user, task=self.subtask, entry_date=date(2026, 12, 3), duration_minutes=30)
+
+        weekly = TimeTrackingService.get_weekly_analytics(self.user, reference_date=date(2026, 12, 2))
+        self.assertEqual(weekly['start_date'], date(2026, 11, 30))
+        self.assertEqual(weekly['end_date'], date(2026, 12, 6))
+        self.assertEqual(weekly['net_total_seconds'], (45 + 30) * 60)
+        self.assertEqual(weekly['entry_count'], 2)
+
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse('time_tracking:analytics'), {'period': 'week', 'date': '2026-12-02'})
+        self.assertEqual(resp.status_code, 200)

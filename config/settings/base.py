@@ -146,6 +146,7 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'standard': {
+            '()': 'config.logging_utils.SecretRedactingFormatter',
             'format': '[%(asctime)s] %(levelname)s in %(name)s: %(message)s',
             'datefmt': '%Y-%m-%d %H:%M:%S',
         },

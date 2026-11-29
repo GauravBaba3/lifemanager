@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.common.models import RecycleBinItem
 from apps.common.services import ActivityLogger, RecycleBinService
+from apps.finance.utils import get_user_first_day_of_week, get_week_bounds
 from apps.habits.services import get_user_today, get_user_timezone
 
 from .models import TimeEntry, TimerInterval, TimerSession, format_duration_seconds
@@ -1328,13 +1329,7 @@ class TimeTrackingService:
     @classmethod
     def get_weekly_analytics(cls, user, reference_date=None):
         ref = reference_date or get_user_today(user)
-        first_day_setting = getattr(getattr(user, 'settings', None), 'first_day_of_week', 'MONDAY')
-        if first_day_setting == 'SUNDAY':
-            offset = (ref.weekday() + 1) % 7
-        else:
-            offset = ref.weekday()
-        week_start = ref - timedelta(days=offset)
-        week_end = week_start + timedelta(days=6)
+        week_start, week_end = get_week_bounds(ref, get_user_first_day_of_week(user))
         data = cls.get_range_analytics(user, week_start, week_end)
         data['week_start'] = week_start
         data['week_end'] = week_end
