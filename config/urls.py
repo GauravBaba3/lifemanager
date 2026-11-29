@@ -4,7 +4,7 @@ from django.shortcuts import redirect
 
 def root_redirect(request):
     if request.user.is_authenticated:
-        return redirect('routines:planner')
+        return redirect('dashboard:index')
     return redirect('accounts:login')
 
 urlpatterns = [
@@ -26,4 +26,5 @@ urlpatterns = [
     path('steps/', include('apps.steps.urls', namespace='steps')),
     path('vault/', include('apps.vault.urls', namespace='vault')),
     path('calendar/', include('apps.calendarapp.urls', namespace='calendarapp')),
+    path('dashboard/', include('apps.dashboard.urls', namespace='dashboard')),
 ]

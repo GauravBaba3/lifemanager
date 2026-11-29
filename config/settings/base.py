@@ -55,6 +55,8 @@ INSTALLED_APPS = [
     'apps.vault',
     # Workstream D (M1): Unified Multi-Module Calendar
     'apps.calendarapp',
+    # Workstream B (M2): Customizable Modular Dashboard
+    'apps.dashboard',
 ]
 
 MIDDLEWARE = [

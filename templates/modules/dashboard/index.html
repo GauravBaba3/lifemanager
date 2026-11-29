@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Dashboard — LifeManager{% endblock %}
+{% block breadcrumb %}Daily Flow / Dashboard{% endblock %}
+
+{% block content %}
+<div
+  id="dashboard-workspace"
+  class="dashboard-workspace flex flex-col gap-5"
+  data-save-url="{% url 'dashboard:api_layout' %}"
+  data-reset-url="{% url 'dashboard:api_reset' %}"
+>
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Command Dashboard</h1>
+      <p class="page-subtitle">Live personal snapshot across every module for {{ today|date:"l, M j, Y" }}.</p>
+    </div>
+
+    <div class="page-actions">
+      <div class="dashboard-view-controls flex items-center gap-2 flex-wrap">
+        <a href="{% url 'calendarapp:view' %}" class="btn btn-secondary btn-sm">Unified Calendar</a>
+        <button
+          type="button"
+          id="dashboard-edit-toggle"
+          class="btn btn-primary btn-sm"
+          aria-expanded="false"
+        >
+          Customize Layout
+        </button>
+      </div>
+
+      <div class="dashboard-edit-controls">
+        <button type="button" id="dashboard-save-btn" class="btn btn-primary btn-sm">Save Layout</button>
+        <button type="button" id="dashboard-cancel-btn" class="btn btn-secondary btn-sm">Cancel</button>
+        <button type="button" id="dashboard-reset-btn" class="btn btn-danger btn-sm">Restore Defaults</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dashboard-live-status" class="text-xs text-muted" aria-live="polite"></div>
+
+  <section class="dashboard-customize-panel" aria-label="Customize Dashboard Widgets">
+    <div class="flex items-center justify-between gap-3 flex-wrap">
+      <div>
+        <strong class="text-sm">Layout Customizer</strong>
+        <p class="text-xs text-muted" style="margin: 0.15rem 0 0;">
+          Drag cards or use Up / Down buttons to reorder, toggle 6 or 12 columns, or show and hide widgets before saving.
+        </p>
+      </div>
+    </div>
+    <div class="dashboard-visibility-grid">
+      {% for w in widgets %}
+      <label class="check-row" style="padding: 0.45rem 0.65rem;">
+        <input
+          type="checkbox"
+          class="form-checkbox"
+          data-widget-toggle="{{ w.key }}"
+          {% if w.visible %}checked{% endif %}
+        >
+        <span class="text-xs font-medium">{{ w.title }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div id="dashboard-grid" class="dashboard-grid">
+    {% for w in widgets %}
+      {% include 'modules/dashboard/_widget_card.html' with w=w %}
+    {% endfor %}
+  </div>
+</div>
+
+{{ layout_config|json_script:"dashboard-layout-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/dashboard-layout.js' %}"></script>
+{% endblock %}

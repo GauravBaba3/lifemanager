@@ -1487,3 +1487,224 @@ a.mini-row:hover {
     display: block;
   }
 }
+
+/* --- Customizable Dashboard Grid & Edit Mode --- */
+.dashboard-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.dashboard-edit-controls {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dashboard-workspace.is-editing .dashboard-edit-controls {
+  display: inline-flex;
+}
+
+.dashboard-workspace.is-editing .dashboard-view-controls {
+  display: none;
+}
+
+.dashboard-customize-panel {
+  display: none;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.125rem;
+  box-shadow: var(--shadow-xs);
+}
+
+.dashboard-workspace.is-editing .dashboard-customize-panel {
+  display: block;
+}
+
+.dashboard-visibility-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.125rem;
+  align-items: stretch;
+}
+
+.dash-widget {
+  grid-column: span 6;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.dash-widget[data-width="12"] {
+  grid-column: span 12;
+}
+
+.dash-widget.is-hidden-widget {
+  display: none;
+}
+
+.dashboard-workspace.is-editing .dash-widget {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+
+.dashboard-workspace.is-editing .dash-widget.is-hidden-widget {
+  display: flex;
+  opacity: 0.58;
+  background-color: var(--bg-subtle);
+}
+
+.dash-widget.is-dragging {
+  opacity: 0.45;
+}
+
+.dash-widget.is-drop-target {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.dash-widget-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.95rem 1.125rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dash-widget-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.dash-drag-handle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.dashboard-workspace.is-editing .dash-drag-handle {
+  display: inline-flex;
+}
+
+.dash-widget-actions {
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.dashboard-workspace.is-editing .dash-widget-actions {
+  display: inline-flex;
+}
+
+.dashboard-workspace.is-editing .dash-widget-cta {
+  display: none;
+}
+
+.dash-widget-body {
+  padding: 0.95rem 1.125rem 1.1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.dash-stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0.6rem;
+}
+
+.dash-stat-box {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.7rem;
+  min-width: 0;
+}
+
+.dash-stat-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dash-stat-value {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-top: 0.15rem;
+}
+
+.dash-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.dash-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-app);
+  text-decoration: none;
+  color: var(--text-main);
+  min-width: 0;
+}
+
+.dash-mini-row:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-hover);
+}
+
+.dash-mini-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.84rem;
+  font-weight: 500;
+  min-width: 0;
+  flex: 1;
+}
+
+@media (max-width: 960px) {
+  .dash-widget,
+  .dash-widget[data-width="12"] {
+    grid-column: span 12;
+  }
+}
+

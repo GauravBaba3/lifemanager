@@ -1,0 +1,384 @@
+<article
+  class="dash-widget {% if not w.visible %}is-hidden-widget{% endif %}"
+  data-widget-key="{{ w.key }}"
+  data-widget-title="{{ w.title }}"
+  data-visible="{{ w.visible|yesno:'true,false' }}"
+  data-width="{{ w.width }}"
+>
+  <header class="dash-widget-head">
+    <div class="dash-widget-title-wrap">
+      <button
+        type="button"
+        class="dash-drag-handle"
+        title="Drag to reorder"
+        aria-label="Drag {{ w.title }} to reorder"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="9" cy="6" r="1"></circle>
+          <circle cx="15" cy="6" r="1"></circle>
+          <circle cx="9" cy="12" r="1"></circle>
+          <circle cx="15" cy="12" r="1"></circle>
+          <circle cx="9" cy="18" r="1"></circle>
+          <circle cx="15" cy="18" r="1"></circle>
+        </svg>
+      </button>
+      <div style="min-width: 0;">
+        <h2 style="font-size: 1rem; font-weight: 600; margin: 0;">{{ w.title }}</h2>
+        <p class="text-xs text-muted" style="margin: 0.12rem 0 0;">{{ w.subtitle }}</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <a href="{{ w.cta_url }}" class="btn btn-secondary btn-xs dash-widget-cta">{{ w.cta_label }}</a>
+      <div class="dash-widget-actions">
+        <button type="button" class="btn btn-secondary btn-xs dash-move-up" aria-label="Move {{ w.title }} up">Up</button>
+        <button type="button" class="btn btn-secondary btn-xs dash-move-down" aria-label="Move {{ w.title }} down">Down</button>
+        <button type="button" class="btn btn-secondary btn-xs dash-resize-btn">
+          {% if w.width == 12 %}Full (12) -> Half (6){% else %}Half (6) -> Full (12){% endif %}
+        </button>
+        <button type="button" class="btn btn-secondary btn-xs dash-hide-btn" aria-pressed="{{ w.visible|yesno:'false,true' }}">
+          {% if w.visible %}Hide{% else %}Show{% endif %}
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="dash-widget-body">
+    {% if w.key == 'routines_today' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Scheduled Today</div>
+          <div class="dash-stat-value">{{ w.data.total }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Completed</div>
+          <div class="dash-stat-value">{{ w.data.completed }}</div>
+        </div>
+      </div>
+      {% if w.data.items %}
+        <div class="dash-mini-list">
+          {% for item in w.data.items %}
+            <a href="{{ item.detail_url }}" class="dash-mini-row">
+              <span class="chip-dot" style="background-color: {{ item.color }};"></span>
+              <span class="dash-mini-title">{{ item.title }}</span>
+              <span class="text-xs text-mono text-muted">{{ item.subtitle }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No routine activities scheduled for today.</p>
+      {% endif %}
+
+    {% elif w.key == 'tasks_pending' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Open Tasks</div>
+          <div class="dash-stat-value">{{ w.data.pending_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Overdue</div>
+          <div class="dash-stat-value">{{ w.data.overdue_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">High Priority</div>
+          <div class="dash-stat-value">{{ w.data.high_priority_count }}</div>
+        </div>
+      </div>
+      {% if w.data.items %}
+        <div class="dash-mini-list">
+          {% for t in w.data.items %}
+            <a href="{% url 'tasks:detail' t.pk %}" class="dash-mini-row">
+              <span class="dash-mini-title">{{ t.title }}</span>
+              <span class="badge">{{ t.get_priority_display }}</span>
+              {% if t.due_date %}<span class="text-xs text-mono text-muted">{{ t.due_date|date:"M d" }}</span>{% endif %}
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">All active tasks are complete.</p>
+      {% endif %}
+
+    {% elif w.key == 'habits_today' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Due Today</div>
+          <div class="dash-stat-value">{{ w.data.scheduled_today_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Completed</div>
+          <div class="dash-stat-value">{{ w.data.completed_today_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Pending</div>
+          <div class="dash-stat-value">{{ w.data.pending_today_count }}</div>
+        </div>
+      </div>
+      {% if w.data.pending_habits %}
+        <div class="dash-mini-list">
+          {% for h_item in w.data.pending_habits|slice:":4" %}
+            <a href="{% url 'habits:detail' h_item.habit.pk %}" class="dash-mini-row">
+              <span class="dash-mini-title">{{ h_item.habit.title }}</span>
+              <span class="text-xs text-mono text-muted">{{ h_item.current_streak }}d streak</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% elif w.data.scheduled_today_count %}
+        <p class="text-xs text-muted" style="margin: 0;">Every scheduled habit for today is checked off.</p>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No habits due today.</p>
+      {% endif %}
+
+    {% elif w.key == 'events_upcoming' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Next 7 Days</div>
+          <div class="dash-stat-value">{{ w.data.events_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Unread Alerts</div>
+          <div class="dash-stat-value">{{ w.data.unread_count }}</div>
+        </div>
+      </div>
+      {% if w.data.events %}
+        <div class="dash-mini-list">
+          {% for ev in w.data.events %}
+            <a href="{{ ev.url }}" class="dash-mini-row">
+              <span class="dash-mini-title">{{ ev.title }}</span>
+              <span class="text-xs text-mono text-muted">
+                {{ ev.date|date:"M d" }}{% if ev.time %} · {{ ev.time|time:"H:i" }}{% endif %}
+              </span>
+            </a>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% if w.data.reminders %}
+        <div class="dash-mini-list">
+          {% for rem in w.data.reminders|slice:":3" %}
+            <a href="{% url 'events:notifications' %}" class="dash-mini-row">
+              <span class="badge">{{ rem.get_status_display }}</span>
+              <span class="dash-mini-title">{{ rem.display_title }}</span>
+              <span class="text-xs text-mono text-muted">{{ rem.local_dt|date:"M d H:i" }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% elif not w.data.events %}
+        <p class="text-xs text-muted" style="margin: 0;">No upcoming events or reminders scheduled this week.</p>
+      {% endif %}
+
+    {% elif w.key == 'goals_active' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Active Goals</div>
+          <div class="dash-stat-value">{{ w.data.active_goals_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Avg Progress</div>
+          <div class="dash-stat-value">{{ w.data.average_progress }}%</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Completed</div>
+          <div class="dash-stat-value">{{ w.data.completed_goals_count }}</div>
+        </div>
+      </div>
+      {% if w.data.active_goals %}
+        <div class="dash-mini-list">
+          {% for g in w.data.active_goals|slice:":4" %}
+            <a href="{% url 'goals:detail' g.pk %}" class="dash-mini-row">
+              <span class="dash-mini-title">{{ g.title }}</span>
+              <span class="text-xs text-mono text-muted">{{ g.progress }}%</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No active goals recorded yet.</p>
+      {% endif %}
+
+    {% elif w.key == 'time_tracking_summary' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Today Net Focus</div>
+          <div class="dash-stat-value">{{ w.data.daily.formatted_net_total }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">This Week</div>
+          <div class="dash-stat-value">{{ w.data.weekly.formatted_net_total }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Entries</div>
+          <div class="dash-stat-value">{{ w.data.weekly.entry_count }}</div>
+        </div>
+      </div>
+      {% if w.data.active_timer %}
+        <a href="{% url 'time_tracking:workspace' %}" class="dash-mini-row">
+          <span class="badge">{{ w.data.active_timer.get_status_display }}</span>
+          <span class="dash-mini-title">{{ w.data.active_timer.target_title_snapshot }}</span>
+        </a>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No timer currently running or paused.</p>
+      {% endif %}
+
+    {% elif w.key == 'calendar_preview' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Due Today</div>
+          <div class="dash-stat-value">{{ w.data.today_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">7-Day Total Items</div>
+          <div class="dash-stat-value">{{ w.data.week_count }}</div>
+        </div>
+      </div>
+      {% if w.data.items %}
+        <div class="dash-mini-list">
+          {% for c_item in w.data.items %}
+            <a href="{{ c_item.detail_url }}" class="dash-mini-row">
+              <span class="chip-dot" style="background-color: {{ c_item.color }};"></span>
+              <span class="badge">{{ c_item.source_label }}</span>
+              <span class="dash-mini-title">{{ c_item.title }}</span>
+              <span class="text-xs text-mono text-muted">{{ c_item.date|date:"M d" }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">Next 7 days across connected modules are open.</p>
+      {% endif %}
+
+    {% elif w.key == 'study_hours' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Week Logged</div>
+          <div class="dash-stat-value">{{ w.data.week.formatted_total }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Month Logged</div>
+          <div class="dash-stat-value">{{ w.data.month.formatted_total }}</div>
+        </div>
+      </div>
+      {% if w.data.today_blocks %}
+        <div class="dash-mini-list">
+          {% for blk in w.data.today_blocks %}
+            <a href="{% url 'study:planner' %}" class="dash-mini-row">
+              <span class="dash-mini-title">{{ blk.effective_subject_name }}</span>
+              <span class="text-xs text-mono text-muted">{{ blk.allocated_minutes }}m</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No study blocks scheduled today.</p>
+      {% endif %}
+
+    {% elif w.key == 'finance_summary' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Income (MTD)</div>
+          <div class="dash-stat-value">{{ w.data.formatted_income }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Expenses (MTD)</div>
+          <div class="dash-stat-value">{{ w.data.formatted_expenses }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Net Cash Flow</div>
+          <div class="dash-stat-value">{{ w.data.formatted_net }}</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span>Total Saved: <strong class="text-mono">{{ w.data.formatted_total_saved_all }}</strong></span>
+        <span>Lent: <strong class="text-mono">{{ w.data.formatted_lent_outstanding }}</strong> · Borrowed: <strong class="text-mono">{{ w.data.formatted_borrowed_outstanding }}</strong></span>
+      </div>
+
+    {% elif w.key == 'notes_recent' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Total Notes</div>
+          <div class="dash-stat-value">{{ w.data.total }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Pinned</div>
+          <div class="dash-stat-value">{{ w.data.pinned_count }}</div>
+        </div>
+      </div>
+      {% if w.data.items %}
+        <div class="dash-mini-list">
+          {% for note in w.data.items %}
+            <a href="{% url 'notes:detail' note.pk %}" class="dash-mini-row">
+              <span class="dash-mini-title">{% if note.is_pinned %}[Pinned] {% endif %}{{ note.title }}</span>
+              <span class="text-xs text-mono text-muted">{{ note.updated_at|date:"M d" }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No notes captured yet.</p>
+      {% endif %}
+
+    {% elif w.key == 'ideas_progress' %}
+      <div class="dash-stat-row">
+        {% for st in w.data.stages %}
+          {% if forloop.counter <= 4 %}
+            <div class="dash-stat-box">
+              <div class="dash-stat-label">{{ st.label }}</div>
+              <div class="dash-stat-value">{{ st.count }}</div>
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if w.data.items %}
+        <div class="dash-mini-list">
+          {% for idea in w.data.items %}
+            <a href="{% url 'ideas:detail' idea.pk %}" class="dash-mini-row">
+              <span class="dash-mini-title">{{ idea.title }}</span>
+              <span class="badge">{{ idea.get_status_display }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No active ideas in your pipeline yet.</p>
+      {% endif %}
+
+    {% elif w.key == 'journal_snapshot' %}
+      <div class="dash-stat-row">
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">This Month</div>
+          <div class="dash-stat-value">{{ w.data.metrics.month_count }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Total Entries</div>
+          <div class="dash-stat-value">{{ w.data.metrics.total_entries }}</div>
+        </div>
+        <div class="dash-stat-box">
+          <div class="dash-stat-label">Unique Days</div>
+          <div class="dash-stat-value">{{ w.data.metrics.unique_days }}</div>
+        </div>
+      </div>
+      {% if w.data.recent %}
+        <div class="dash-mini-list">
+          {% for je in w.data.recent %}
+            <a href="{% url 'journal:detail' je.pk %}" class="dash-mini-row">
+              <span class="dash-mini-title">{{ je.display_label }}</span>
+              <span class="text-xs text-mono text-muted">{{ je.date|date:"M d" }}</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-xs text-muted" style="margin: 0;">No journal reflections recorded yet.</p>
+      {% endif %}
+
+    {% elif w.key == 'steps_progress' %}
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="badge">{{ w.data.gate_status }}</span>
+          <p class="text-xs text-muted" style="margin: 0.45rem 0 0;">
+            Full step history, daily targets, and rewards stay locked behind physical smartphone accelerometer validation.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-3 text-xs text-mono">
+          <span>Stride: <strong>{{ w.data.stride_length_cm|floatformat:1 }} cm</strong></span>
+          {% if w.data.body_weight_kg %}
+            <span>Weight: <strong>{{ w.data.body_weight_kg|floatformat:1 }} kg</strong></span>
+          {% endif %}
+          <span>Wake Lock: <strong>{{ w.data.wake_lock_default|yesno:"On,Off" }}</strong></span>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</article>
