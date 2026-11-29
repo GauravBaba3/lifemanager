@@ -1,0 +1,51 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offline — LifeManager</title>
+  <link rel="manifest" href="{% url 'pwa_manifest' %}">
+  <link rel="stylesheet" href="{% static 'css/fonts.css' %}">
+  <link rel="stylesheet" href="{% static 'css/theme.css' %}">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components.css' %}">
+</head>
+<body>
+  <main style="min-height: 100vh; display: grid; place-items: center; padding: 1.5rem;">
+    <section class="panel" style="max-width: 520px; width: 100%; padding: 2rem;">
+      <div class="badge" style="margin-bottom: 0.75rem;">Offline Shell</div>
+      <h1 class="page-title" style="margin-bottom: 0.5rem;">You are currently offline</h1>
+      <p class="text-sm text-muted" style="margin-bottom: 1.25rem;">
+        LifeManager keeps private notes, journal prose, finance entries, and vault files out of shared browser cache for account security.
+        Reconnect to refresh your live workspace or finish syncing queued changes (retained locally up to {{ offline_ttl_days }} days).
+      </p>
+
+      <div id="offline-shell-status" class="callout callout-info" style="margin-bottom: 1.25rem;">
+        Checking network state...
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="/dashboard/" class="btn btn-primary btn-sm">Retry Dashboard</a>
+        <button type="button" id="offline-reload-btn" class="btn btn-secondary btn-sm">Reload Page</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    (function () {
+      const statusEl = document.getElementById('offline-shell-status');
+      const reloadBtn = document.getElementById('offline-reload-btn');
+      function updateState() {
+        if (!statusEl) return;
+        statusEl.textContent = navigator.onLine
+          ? 'Connection restored. Click Retry Dashboard or Reload Page to continue.'
+          : 'No internet connection detected. Waiting for connectivity.';
+      }
+      reloadBtn?.addEventListener('click', () => window.location.reload());
+      window.addEventListener('online', updateState);
+      window.addEventListener('offline', updateState);
+      updateState();
+    })();
+  </script>
+</body>
+</html>

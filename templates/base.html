@@ -5,6 +5,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="theme-color" content="#1F4D3A">
+  {% if request.user.is_authenticated %}
+  <meta name="lm-auth-user" content="{{ request.user.pk }}">
+  {% endif %}
+  <link rel="manifest" href="{% url 'pwa_manifest' %}">
+  <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
   <title>{% block title %}LifeManager — Personal Management Platform{% endblock %}</title>
 
   <!-- Early Theme Detector (Prevents FOUC) -->
@@ -50,6 +56,10 @@
         </header>
 
         <main class="content-body">
+          <div id="pwa-offline-banner" class="callout callout-warning mb-4" style="display: none; align-items: center; justify-content: space-between; gap: 0.75rem;">
+            <span id="pwa-offline-text" class="text-xs font-medium"></span>
+            <button type="button" id="pwa-sync-now-btn" class="btn btn-primary btn-xs" style="display: none;">Sync Now</button>
+          </div>
           {% include 'includes/messages.html' %}
           {% block content %}{% endblock %}
         </main>
@@ -76,6 +86,8 @@
     </script>
   {% endif %}
   <script src="{% static 'js/app.js' %}"></script>
+  <script src="{% static 'js/offline-sync.js' %}"></script>
+  <script src="{% static 'js/pwa-register.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

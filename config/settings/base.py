@@ -57,6 +57,8 @@ INSTALLED_APPS = [
     'apps.calendarapp',
     # Workstream B (M2): Customizable Modular Dashboard
     'apps.dashboard',
+    # Workstream C (M5): Progressive Web App & Offline Sync
+    'apps.pwa',
 ]
 
 MIDDLEWARE = [
