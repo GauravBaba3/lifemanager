@@ -1,5 +1,6 @@
 from datetime import date, datetime, time, timedelta
 from io import StringIO
+from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
@@ -553,3 +554,31 @@ class ReminderDeliveryPushPrivacyRecycleSearchTests(TestCase, EventsBaseMixin):
         self.assertEqual(r_unsub.status_code, 200)
         self.assertEqual(r_unsub.json()['deactivated'], 1)
         self.assertEqual(PushSubscription.objects.filter(user=self.user, is_active=True).count(), 0)
+
+    def test_notifications_center_push_ui_gates_and_never_exposes_private_secrets(self):
+        client = Client()
+        client.force_login(self.user)
+
+        # Default unconfigured environment keeps Push button hidden & shows Unavailable Here
+        resp_unconf = client.get(reverse('events:notifications'))
+        self.assertEqual(resp_unconf.status_code, 200)
+        html_unconf = resp_unconf.content.decode('utf-8')
+        self.assertIn('Unavailable Here', html_unconf)
+        self.assertNotIn('nc-push-subscribe-btn', html_unconf)
+
+        # Simulated configured environment renders subscribe/unsubscribe controls & public key ONLY
+        self.user.settings.enable_browser_notifications = True
+        self.user.settings.save(update_fields=['enable_browser_notifications'])
+        with override_settings(
+            VAPID_PUBLIC_KEY='BElFakePublicVapidKey123456',
+            VAPID_PRIVATE_KEY='SUPER_SECRET_VAPID_PRIVATE_KEY_NEVER_LEAK',
+            INTERNAL_CRON_TOKEN='SUPER_SECRET_CRON_TOKEN_NEVER_LEAK',
+        ), patch.dict('sys.modules', {'pywebpush': MagicMock()}):
+            resp_conf = client.get(reverse('events:notifications'))
+            self.assertEqual(resp_conf.status_code, 200)
+            html_conf = resp_conf.content.decode('utf-8')
+            self.assertIn('nc-push-subscribe-btn', html_conf)
+            self.assertIn('nc-push-unsubscribe-btn', html_conf)
+            self.assertIn('BElFakePublicVapidKey123456', html_conf)
+            self.assertNotIn('SUPER_SECRET_VAPID_PRIVATE_KEY_NEVER_LEAK', html_conf)
+            self.assertNotIn('SUPER_SECRET_CRON_TOKEN_NEVER_LEAK', html_conf)
