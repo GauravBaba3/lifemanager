@@ -1,0 +1,9 @@
+<a href="{{ item.detail_url }}" class="cal-entry-pill" title="{{ item.source_label }}: {{ item.title }}">
+  <span class="chip-dot" style="background-color: {{ item.color }};"></span>
+  <span class="cal-entry-title">
+    {% if not item.is_all_day and item.start_time %}
+      <span style="font-family: var(--font-mono); opacity: 0.8;">{{ item.start_time|time:"H:i" }}</span>
+    {% endif %}
+    {{ item.title }}
+  </span>
+</a>

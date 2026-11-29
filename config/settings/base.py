@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     'apps.steps',
     # Milestone R1: Private Document Vault
     'apps.vault',
+    # Workstream D (M1): Unified Multi-Module Calendar
+    'apps.calendarapp',
 ]
 
 MIDDLEWARE = [

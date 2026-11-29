@@ -25,4 +25,5 @@ urlpatterns = [
     path('events/', include('apps.events.urls', namespace='events')),
     path('steps/', include('apps.steps.urls', namespace='steps')),
     path('vault/', include('apps.vault.urls', namespace='vault')),
+    path('calendar/', include('apps.calendarapp.urls', namespace='calendarapp')),
 ]
