@@ -75,9 +75,11 @@
         {% if push_status.closed_browser_ready and browser_notifications_enabled %}
           <div class="flex flex-wrap gap-2 items-center" style="margin-top: 0.25rem;">
             <button type="button" id="nc-push-subscribe-btn" class="btn btn-primary btn-sm" style="display: none;">Enable Device Push</button>
+            <button type="button" id="nc-push-test-btn" class="btn btn-secondary btn-sm" style="display: none;">Send Test Web Push</button>
             <button type="button" id="nc-push-unsubscribe-btn" class="btn btn-secondary btn-sm" style="display: none;">Unsubscribe Device</button>
             <span class="text-xs text-muted" id="nc-push-state">Checking Push subscription...</span>
           </div>
+          <div class="text-xs text-muted font-mono" id="nc-push-device-count">Registered devices: {{ active_subscriptions|length }}</div>
         {% elif push_status.closed_browser_ready %}
           <a href="{% url 'accounts:settings' %}" class="text-xs font-semibold">Enable Browser Notifications in Settings first</a>
         {% endif %}
@@ -279,8 +281,10 @@
 
   async function initClosedBrowserPushUi() {
     const subBtn = document.getElementById('nc-push-subscribe-btn');
+    const testPushBtn = document.getElementById('nc-push-test-btn');
     const unsubBtn = document.getElementById('nc-push-unsubscribe-btn');
     const stateEl = document.getElementById('nc-push-state');
+    const countEl = document.getElementById('nc-push-device-count');
     if (!subBtn || !unsubBtn || !stateEl) return;
 
     const vapidPublicKey = "{{ push_status.vapid_public_key|default:''|escapejs }}";
@@ -290,24 +294,37 @@
     }
 
     const csrfToken = typeof window.getCsrfToken === 'function' ? window.getCsrfToken() : '';
+    try {
+      await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    } catch (_regErr) {}
     const reg = await navigator.serviceWorker.ready;
 
-    async function refreshPushBtns() {
+    async function refreshPushBtns(customMsg) {
       const existing = await reg.pushManager.getSubscription();
       if (existing) {
         subBtn.style.display = 'none';
+        if (testPushBtn) testPushBtn.style.display = 'inline-flex';
         unsubBtn.style.display = 'inline-flex';
-        stateEl.textContent = 'Device subscribed to Web Push.';
+        stateEl.textContent = customMsg || 'Device subscribed to Web Push.';
       } else {
         subBtn.style.display = 'inline-flex';
+        if (testPushBtn) testPushBtn.style.display = 'none';
         unsubBtn.style.display = 'none';
-        stateEl.textContent = 'Device not subscribed.';
+        stateEl.textContent = customMsg || 'Device not subscribed.';
       }
+      updateEventPermissionUi();
     }
 
     subBtn.addEventListener('click', async () => {
       subBtn.disabled = true;
       try {
+        if ('Notification' in window && Notification.permission === 'default') {
+          await Notification.requestPermission();
+        }
+        if ('Notification' in window && Notification.permission !== 'granted') {
+          await refreshPushBtns('Browser notification permission denied.');
+          return;
+        }
         const sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
@@ -322,12 +339,39 @@
             keys: jsonSub.keys || {},
           }),
         });
-        stateEl.textContent = resp.ok ? 'Device subscribed to Web Push.' : 'Subscription save failed.';
-        await refreshPushBtns();
-      } catch (_err) {
-        stateEl.textContent = 'Push permission denied or subscription failed.';
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && countEl && typeof data.active_subscription_count === 'number') {
+          countEl.textContent = 'Registered devices: ' + data.active_subscription_count;
+        }
+        await refreshPushBtns(resp.ok ? 'Device subscribed to Web Push.' : (data.message || 'Subscription save failed.'));
+      } catch (err) {
+        const msg = err && err.message ? err.message : 'Permission denied or push service unavailable.';
+        stateEl.textContent = 'Push subscription failed: ' + msg;
       } finally {
         subBtn.disabled = false;
+      }
+    });
+
+    testPushBtn?.addEventListener('click', async () => {
+      testPushBtn.disabled = true;
+      stateEl.textContent = 'Dispatching encrypted Web Push test...';
+      try {
+        const resp = await fetch("{% url 'events:api_push_test' %}", {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+          credentials: 'same-origin',
+          body: '{}',
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.sent > 0) {
+          stateEl.textContent = `Test Web Push delivered to ${data.sent} device(s).`;
+        } else {
+          stateEl.textContent = data.last_error || data.reason || 'Test push could not be delivered.';
+        }
+      } catch (_err) {
+        stateEl.textContent = 'Network error sending test Web Push.';
+      } finally {
+        testPushBtn.disabled = false;
       }
     });
 
@@ -338,14 +382,18 @@
         if (sub) {
           const endpoint = sub.endpoint;
           await sub.unsubscribe();
-          await fetch("{% url 'events:api_push_unsubscribe' %}", {
+          const resp = await fetch("{% url 'events:api_push_unsubscribe' %}", {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             credentials: 'same-origin',
             body: JSON.stringify({ endpoint }),
           });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && countEl && typeof data.active_subscription_count === 'number') {
+            countEl.textContent = 'Registered devices: ' + data.active_subscription_count;
+          }
         }
-        await refreshPushBtns();
+        await refreshPushBtns('Device unsubscribed.');
       } finally {
         unsubBtn.disabled = false;
       }

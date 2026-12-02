@@ -451,6 +451,8 @@ class PushSubscription(TimeStampedModel, UserScopedModel):
             self.endpoint = self.endpoint.strip()
         if not self.endpoint:
             raise ValidationError({'endpoint': _("Push subscription endpoint is required.")})
+        if not self.endpoint.lower().startswith('https://'):
+            raise ValidationError({'endpoint': _("Push subscription endpoint must use HTTPS.")})
         if not self.p256dh_key or not self.auth_key:
             raise ValidationError({'p256dh_key': _("Valid p256dh and auth keys are required.")})
         self.endpoint_hash = hashlib.sha256(self.endpoint.encode('utf-8')).hexdigest()

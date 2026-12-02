@@ -273,30 +273,33 @@ class ReminderDeliveryPushPrivacyRecycleSearchTests(TestCase, EventsBaseMixin):
         EventReminder.objects.filter(pk=rem.pk).update(scheduled_for=due_dt)
 
         # Without VAPID/cron env configured, honest environment status says closed_browser_ready=False
-        env_status = PushDeliveryService.get_environment_status()
-        self.assertFalse(env_status['closed_browser_ready'])
+        with override_settings(
+            VAPID_PUBLIC_KEY='', VAPID_PRIVATE_KEY='', VAPID_SUBJECT='', INTERNAL_CRON_TOKEN=''
+        ):
+            env_status = PushDeliveryService.get_environment_status()
+            self.assertFalse(env_status['closed_browser_ready'])
 
-        # Unconfigured cron endpoint fails closed (503)
-        client = Client()
-        r_unconf = client.post(reverse('events:api_internal_dispatch'))
-        self.assertEqual(r_unconf.status_code, 503)
+            # Unconfigured cron endpoint fails closed (503)
+            client = Client()
+            r_unconf = client.post(reverse('events:api_internal_dispatch'))
+            self.assertEqual(r_unconf.status_code, 503)
 
-        # Wrong token returns 403; valid token dispatches idempotently
-        with override_settings(INTERNAL_CRON_TOKEN='super-secret-cron-token-123'):
-            r_bad = client.post(
-                reverse('events:api_internal_dispatch'),
-                HTTP_AUTHORIZATION='Bearer wrong-token',
-            )
-            self.assertEqual(r_bad.status_code, 403)
+            # Wrong token returns 403; valid token dispatches idempotently
+            with override_settings(INTERNAL_CRON_TOKEN='super-secret-cron-token-123'):
+                r_bad = client.post(
+                    reverse('events:api_internal_dispatch'),
+                    HTTP_AUTHORIZATION='Bearer wrong-token',
+                )
+                self.assertEqual(r_bad.status_code, 403)
 
-            r_ok = client.post(
-                reverse('events:api_internal_dispatch'),
-                HTTP_AUTHORIZATION='Bearer super-secret-cron-token-123',
-            )
-            self.assertEqual(r_ok.status_code, 200)
-            payload = r_ok.json()
-            self.assertEqual(payload['dispatched_count'], 1)
-            self.assertFalse(payload['closed_browser_ready'])
+                r_ok = client.post(
+                    reverse('events:api_internal_dispatch'),
+                    HTTP_AUTHORIZATION='Bearer super-secret-cron-token-123',
+                )
+                self.assertEqual(r_ok.status_code, 200)
+                payload = r_ok.json()
+                self.assertEqual(payload['dispatched_count'], 1)
+                self.assertFalse(payload['closed_browser_ready'])
 
         # Test dry-run & live management command cleanly
         out = StringIO()
@@ -534,51 +537,246 @@ class ReminderDeliveryPushPrivacyRecycleSearchTests(TestCase, EventsBaseMixin):
         self.assertEqual(stand_rem.status, 'CANCELLED')
 
         # Push subscribe / unsubscribe JSON endpoints
-        r_sub = client.post(
-            reverse('events:api_push_subscribe'),
-            data=json.dumps({
-                'endpoint': 'https://push.example/device-1',
-                'keys': {'p256dh': 'p256dh-val', 'auth': 'auth-val'},
-            }),
-            content_type='application/json',
-        )
-        self.assertEqual(r_sub.status_code, 200)
-        self.assertTrue(r_sub.json()['subscription_id'])
-        self.assertFalse(r_sub.json()['closed_browser_ready'])
+        with override_settings(
+            VAPID_PUBLIC_KEY='', VAPID_PRIVATE_KEY='', VAPID_SUBJECT='', INTERNAL_CRON_TOKEN=''
+        ):
+            r_sub = client.post(
+                reverse('events:api_push_subscribe'),
+                data=json.dumps({
+                    'endpoint': 'https://push.example/device-1',
+                    'keys': {'p256dh': 'p256dh-val', 'auth': 'auth-val'},
+                }),
+                content_type='application/json',
+            )
+            self.assertEqual(r_sub.status_code, 200)
+            self.assertTrue(r_sub.json()['subscription_id'])
+            self.assertEqual(r_sub.json()['active_subscription_count'], 1)
+            self.assertFalse(r_sub.json()['closed_browser_ready'])
 
-        r_unsub = client.post(
-            reverse('events:api_push_unsubscribe'),
-            data=json.dumps({'endpoint': 'https://push.example/device-1'}),
-            content_type='application/json',
-        )
-        self.assertEqual(r_unsub.status_code, 200)
-        self.assertEqual(r_unsub.json()['deactivated'], 1)
-        self.assertEqual(PushSubscription.objects.filter(user=self.user, is_active=True).count(), 0)
+            r_unsub = client.post(
+                reverse('events:api_push_unsubscribe'),
+                data=json.dumps({'endpoint': 'https://push.example/device-1'}),
+                content_type='application/json',
+            )
+            self.assertEqual(r_unsub.status_code, 200)
+            self.assertEqual(r_unsub.json()['deactivated'], 1)
+            self.assertEqual(PushSubscription.objects.filter(user=self.user, is_active=True).count(), 0)
 
     def test_notifications_center_push_ui_gates_and_never_exposes_private_secrets(self):
         client = Client()
         client.force_login(self.user)
 
-        # Default unconfigured environment keeps Push button hidden & shows Unavailable Here
-        resp_unconf = client.get(reverse('events:notifications'))
-        self.assertEqual(resp_unconf.status_code, 200)
-        html_unconf = resp_unconf.content.decode('utf-8')
-        self.assertIn('Unavailable Here', html_unconf)
-        self.assertNotIn('nc-push-subscribe-btn', html_unconf)
+        # Unconfigured environment keeps Push button hidden & shows Unavailable Here
+        with override_settings(
+            VAPID_PUBLIC_KEY='', VAPID_PRIVATE_KEY='', VAPID_SUBJECT='', INTERNAL_CRON_TOKEN=''
+        ):
+            resp_unconf = client.get(reverse('events:notifications'))
+            self.assertEqual(resp_unconf.status_code, 200)
+            html_unconf = resp_unconf.content.decode('utf-8')
+            self.assertIn('Unavailable Here', html_unconf)
+            self.assertNotIn('nc-push-subscribe-btn', html_unconf)
 
-        # Simulated configured environment renders subscribe/unsubscribe controls & public key ONLY
+        # Simulated configured environment renders subscribe/unsubscribe/test controls & public key ONLY
         self.user.settings.enable_browser_notifications = True
         self.user.settings.save(update_fields=['enable_browser_notifications'])
         with override_settings(
             VAPID_PUBLIC_KEY='BElFakePublicVapidKey123456',
             VAPID_PRIVATE_KEY='SUPER_SECRET_VAPID_PRIVATE_KEY_NEVER_LEAK',
+            VAPID_SUBJECT='mailto:contact@example.com',
             INTERNAL_CRON_TOKEN='SUPER_SECRET_CRON_TOKEN_NEVER_LEAK',
         ), patch.dict('sys.modules', {'pywebpush': MagicMock()}):
             resp_conf = client.get(reverse('events:notifications'))
             self.assertEqual(resp_conf.status_code, 200)
             html_conf = resp_conf.content.decode('utf-8')
             self.assertIn('nc-push-subscribe-btn', html_conf)
+            self.assertIn('nc-push-test-btn', html_conf)
             self.assertIn('nc-push-unsubscribe-btn', html_conf)
             self.assertIn('BElFakePublicVapidKey123456', html_conf)
             self.assertNotIn('SUPER_SECRET_VAPID_PRIVATE_KEY_NEVER_LEAK', html_conf)
             self.assertNotIn('SUPER_SECRET_CRON_TOKEN_NEVER_LEAK', html_conf)
+
+    def test_vapid_pywebpush_delivery_temporary_failure_preserves_in_app_and_user_isolation(self):
+        import json
+        from config.logging_utils import redact_secrets
+
+        # 1. Endpoint validation rejects insecure non-HTTPS URLs
+        with self.assertRaises(ValidationError):
+            PushDeliveryService.register_subscription(
+                self.user, 'http://insecure.push.example/dev', 'p256dh-secret', 'auth-secret'
+            )
+
+        # 2. Local .env VAPID keypair + pywebpush installed status & secret redaction checks
+        env = PushDeliveryService.get_environment_status()
+        self.assertTrue(env['pywebpush_installed'])
+        self.assertIn('vapid_subject_configured', env)
+        masked = redact_secrets(
+            'vapid_private_key=my_priv_secret internal_cron_token=tok123 p256dh=p256_sec auth=auth_sec Bearer abcdef12345'
+        )
+        self.assertNotIn('my_priv_secret', masked)
+        self.assertNotIn('tok123', masked)
+        self.assertNotIn('p256_sec', masked)
+        self.assertNotIn('auth_sec', masked)
+        self.assertNotIn('abcdef12345', masked)
+
+        # 3. Real pywebpush call path tested via patched pywebpush.webpush + user isolation
+        self.user.settings.enable_browser_notifications = True
+        self.user.settings.save(update_fields=['enable_browser_notifications'])
+        self.other.settings.enable_browser_notifications = True
+        self.other.settings.save(update_fields=['enable_browser_notifications'])
+
+        sub_owner = PushDeliveryService.register_subscription(
+            self.user, 'https://fcm.googleapis.com/fcm/send/owner-token', 'owner-p256dh', 'owner-auth'
+        )
+        sub_other = PushDeliveryService.register_subscription(
+            self.other, 'https://fcm.googleapis.com/fcm/send/other-token', 'other-p256dh', 'other-auth'
+        )
+
+        # Other user cannot deactivate owner subscription
+        self.assertEqual(
+            PushDeliveryService.deactivate_subscription(self.other, 'https://fcm.googleapis.com/fcm/send/owner-token'),
+            0,
+        )
+        sub_owner.refresh_from_db()
+        self.assertTrue(sub_owner.is_active)
+
+        with override_settings(
+            VAPID_PUBLIC_KEY='PublicKeyCheckOnly123',
+            VAPID_PRIVATE_KEY='PrivateKeyCheckOnly123',
+            VAPID_SUBJECT='mailto:contact@example.com',
+            INTERNAL_CRON_TOKEN='CronTokenCheckOnly123',
+        ), patch('pywebpush.webpush') as mock_webpush:
+            mock_webpush.return_value = MagicMock(status_code=201)
+            client = Client()
+            client.force_login(self.user)
+            r_test = client.post(reverse('events:api_push_test'), data='{}', content_type='application/json')
+            self.assertEqual(r_test.status_code, 200)
+            self.assertEqual(r_test.json()['sent'], 1)
+            # Only owner endpoint was invoked (never other user's subscription)
+            self.assertEqual(mock_webpush.call_count, 1)
+            kwargs = mock_webpush.call_args.kwargs
+            self.assertEqual(kwargs['subscription_info']['endpoint'], sub_owner.endpoint)
+            self.assertEqual(kwargs['vapid_private_key'], 'PrivateKeyCheckOnly123')
+            self.assertEqual(kwargs['vapid_claims']['sub'], 'mailto:contact@example.com')
+            sent_payload = json.loads(kwargs['data'])
+            self.assertIn('title', sent_payload)
+            self.assertIn('body', sent_payload)
+            self.assertEqual(sent_payload['url'], '/events/notifications/')
+            self.assertNotIn('PrivateKeyCheckOnly123', r_test.content.decode('utf-8'))
+            self.assertNotIn('CronTokenCheckOnly123', r_test.content.decode('utf-8'))
+
+        # 4. Temporary push failure preserves in-app DISPATCHED status & increments retry_count safely
+        now = timezone.now()
+        due_dt = now - timedelta(minutes=2)
+        local_due = due_dt.astimezone(IST)
+        rem_temp = EventReminderService.create_standalone_reminder(
+            user=self.user,
+            title='Temp Failure Fallback Test',
+            scheduled_date=local_due.date(),
+            scheduled_time=local_due.time().replace(second=0, microsecond=0),
+            reference_now=due_dt - timedelta(minutes=5),
+        )
+        EventReminder.objects.filter(pk=rem_temp.pk).update(scheduled_for=due_dt)
+
+        def temp_fail_transport(sub, payload_json):
+            return 503, 'Temporary outage with auth=leaked_secret_val'
+
+        res_temp = EventReminderService.process_due_reminders(
+            user=self.user, reference_now=now, send_push=True, transport=temp_fail_transport
+        )
+        self.assertEqual(len(res_temp['dispatched']), 1)
+        self.assertEqual(res_temp['push_failed'], 1)
+        rem_temp.refresh_from_db()
+        sub_owner.refresh_from_db()
+        self.assertEqual(rem_temp.status, 'DISPATCHED')  # In-app notification remains visible & unread!
+        self.assertEqual(rem_temp.retry_count, 1)
+        self.assertNotIn('leaked_secret_val', rem_temp.last_error)
+        self.assertNotIn('leaked_secret_val', sub_owner.last_error)
+        self.assertTrue(sub_owner.is_active)
+
+        # Duplicate invocation does not re-dispatch or double-send push
+        res_dup = EventReminderService.process_due_reminders(
+            user=self.user, reference_now=now, send_push=True, transport=temp_fail_transport
+        )
+        self.assertEqual(res_dup['evaluated'], 0)
+        self.assertEqual(res_dup['push_failed'], 0)
+
+        # 404 stale endpoint also deactivates cleanly
+        def not_found_transport(sub, payload_json):
+            return 404, 'Not found'
+
+        rem_temp2 = EventReminderService.create_standalone_reminder(
+            user=self.user,
+            title='404 Stale Deactivate Test',
+            scheduled_date=(now + timedelta(minutes=10)).astimezone(IST).date(),
+            scheduled_time=(now + timedelta(minutes=10)).astimezone(IST).time().replace(second=0, microsecond=0),
+            reference_now=now,
+        )
+        res_404 = PushDeliveryService.send_push_for_reminder(rem_temp2, transport=not_found_transport)
+        self.assertEqual(res_404['deactivated'], 1)
+        sub_owner.refresh_from_db()
+        self.assertFalse(sub_owner.is_active)
+        sub_other.refresh_from_db()
+        self.assertTrue(sub_other.is_active)
+
+    def test_real_pywebpush_encryption_and_vapid_signing_with_local_keys(self):
+        import base64
+        import os
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from django.conf import settings as dj_settings
+        from py_vapid import Vapid
+
+        # Derive valid subscriber p256dh + auth keys using real EC P-256 math
+        sub_key = ec.generate_private_key(ec.SECP256R1())
+        pub_bytes = sub_key.public_key().public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        p256dh_b64 = base64.urlsafe_b64encode(pub_bytes).rstrip(b'=').decode('ascii')
+        auth_b64 = base64.urlsafe_b64encode(os.urandom(16)).rstrip(b'=').decode('ascii')
+
+        # Use configured .env VAPID keypair when available, or generate an EC P-256 test keypair
+        vapid_priv = (getattr(dj_settings, 'VAPID_PRIVATE_KEY', '') or '').strip()
+        vapid_pub = (getattr(dj_settings, 'VAPID_PUBLIC_KEY', '') or '').strip()
+        if not (vapid_priv and vapid_pub):
+            v = Vapid()
+            v.generate_keys()
+            priv_num = v.private_key.private_numbers().private_value.to_bytes(32, 'big')
+            vapid_priv = base64.urlsafe_b64encode(priv_num).rstrip(b'=').decode('ascii')
+            vapid_pub = base64.urlsafe_b64encode(
+                v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+            ).rstrip(b'=').decode('ascii')
+
+        self.user.settings.enable_browser_notifications = True
+        self.user.settings.save(update_fields=['enable_browser_notifications'])
+        PushDeliveryService.register_subscription(
+            self.user, 'https://fcm.googleapis.com/fcm/send/crypto-verify', p256dh_b64, auth_b64
+        )
+
+        captured = {}
+
+        def fake_requests_post(url, **kwargs):
+            captured['url'] = url
+            captured['headers'] = kwargs.get('headers', {})
+            captured['data'] = kwargs.get('data', b'')
+            resp = MagicMock()
+            resp.status_code = 201
+            resp.text = ''
+            return resp
+
+        with override_settings(
+            DEBUG=True,
+            VAPID_PUBLIC_KEY=vapid_pub,
+            VAPID_PRIVATE_KEY=vapid_priv,
+            VAPID_SUBJECT='',
+        ), patch('requests.post', side_effect=fake_requests_post):
+            res = PushDeliveryService.send_test_push(self.user)
+
+        self.assertEqual(res['sent'], 1)
+        self.assertEqual(res['failed'], 0)
+        self.assertEqual(captured['url'], 'https://fcm.googleapis.com/fcm/send/crypto-verify')
+        auth_hdr = captured['headers'].get('Authorization', '')
+        self.assertTrue(auth_hdr.startswith('vapid t='))
+        self.assertEqual(captured['headers'].get('Content-Encoding'), 'aes128gcm')
+        self.assertIsInstance(captured['data'], (bytes, bytearray))
+        self.assertGreater(len(captured['data']), 32)

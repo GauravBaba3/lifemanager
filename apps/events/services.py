@@ -1,8 +1,11 @@
 import calendar
 import hmac
+import json
 import logging
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from config.logging_utils import redact_secrets
 
 from django.conf import settings as django_settings
 from django.core.exceptions import ValidationError
@@ -125,11 +128,28 @@ class PushDeliveryService:
     """
 
     @staticmethod
+    def _is_valid_vapid_subject(subject):
+        val = (subject or '').strip()
+        return val.startswith(('mailto:', 'https://')) and len(val) > 8
+
+    @classmethod
+    def _resolve_vapid_subject(cls):
+        configured = (getattr(django_settings, 'VAPID_SUBJECT', '') or '').strip()
+        if cls._is_valid_vapid_subject(configured):
+            return configured
+        if getattr(django_settings, 'DEBUG', False):
+            # Localhost-only RFC 8292 URI fallback so local browser testing avoids inventing an email.
+            return 'https://localhost'
+        return ''
+
+    @staticmethod
     def get_environment_status():
         vapid_public = (getattr(django_settings, 'VAPID_PUBLIC_KEY', '') or '').strip()
         vapid_private = (getattr(django_settings, 'VAPID_PRIVATE_KEY', '') or '').strip()
+        vapid_subject = (getattr(django_settings, 'VAPID_SUBJECT', '') or '').strip()
         cron_token = (getattr(django_settings, 'INTERNAL_CRON_TOKEN', '') or '').strip()
         vapid_configured = bool(vapid_public and vapid_private)
+        vapid_subject_configured = PushDeliveryService._is_valid_vapid_subject(vapid_subject)
         cron_configured = bool(cron_token)
 
         pywebpush_installed = False
@@ -143,6 +163,8 @@ class PushDeliveryService:
         limitations = []
         if not vapid_configured:
             limitations.append("VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are not configured.")
+        if not vapid_subject_configured:
+            limitations.append("VAPID_SUBJECT is not configured (set mailto:<contact-email> or https://<domain> before production push).")
         if not cron_configured:
             limitations.append("INTERNAL_CRON_TOKEN for external cron scheduling is not configured.")
         if not pywebpush_installed:
@@ -156,6 +178,7 @@ class PushDeliveryService:
         return {
             'vapid_configured': vapid_configured,
             'vapid_public_key': vapid_public,
+            'vapid_subject_configured': vapid_subject_configured,
             'cron_configured': cron_configured,
             'pywebpush_installed': pywebpush_installed,
             'closed_browser_ready': closed_browser_ready,
@@ -221,64 +244,67 @@ class PushDeliveryService:
         return count
 
     @classmethod
-    def send_push_for_reminder(cls, reminder, transport=None):
-        """
-        Attempts Web Push delivery for a reminder when user opted in, subscriptions exist,
-        and a working push transport + VAPID configuration are available.
-        Handles HTTP 404/410 by permanently deactivating stale subscriptions.
-        """
-        user_settings = getattr(reminder.user, 'settings', None)
-        if not user_settings or not user_settings.enable_browser_notifications:
-            return {'sent': 0, 'failed': 0, 'deactivated': 0, 'reason': 'user_notifications_disabled'}
+    def _build_pywebpush_transport(cls):
+        vapid_public = (getattr(django_settings, 'VAPID_PUBLIC_KEY', '') or '').strip()
+        vapid_private = (getattr(django_settings, 'VAPID_PRIVATE_KEY', '') or '').strip()
+        if not (vapid_public and vapid_private):
+            return None, 'push_transport_not_configured'
 
-        subs = list(PushSubscription.objects.filter(user=reminder.user, is_active=True))
-        if not subs:
-            return {'sent': 0, 'failed': 0, 'deactivated': 0, 'reason': 'no_active_subscriptions'}
+        vapid_subject = cls._resolve_vapid_subject()
+        if not vapid_subject:
+            return None, 'vapid_subject_unconfigured'
 
-        env_status = cls.get_environment_status()
-        if transport is None:
-            if not env_status['closed_browser_ready']:
-                return {'sent': 0, 'failed': 0, 'deactivated': 0, 'reason': 'push_transport_not_configured'}
+        try:
+            from pywebpush import webpush, WebPushException
+        except ImportError:
+            return None, 'pywebpush_missing'
+
+        def _pywebpush_transport(subscription, payload_json):
             try:
-                from pywebpush import webpush, WebPushException
+                webpush(
+                    subscription_info={
+                        'endpoint': subscription.endpoint,
+                        'keys': {'p256dh': subscription.p256dh_key, 'auth': subscription.auth_key},
+                    },
+                    data=payload_json,
+                    vapid_private_key=vapid_private,
+                    # Fresh claims dict per request because pywebpush mutates `aud` in place.
+                    vapid_claims={'sub': vapid_subject},
+                    timeout=10,
+                )
+                return 201, ''
+            except WebPushException as exc:
+                status_code = getattr(getattr(exc, 'response', None), 'status_code', 502)
+                return status_code, redact_secrets(str(exc))
 
-                def _pywebpush_transport(subscription, payload_dict):
-                    try:
-                        webpush(
-                            subscription_info={
-                                'endpoint': subscription.endpoint,
-                                'keys': {'p256dh': subscription.p256dh_key, 'auth': subscription.auth_key},
-                            },
-                            data=payload_dict,
-                            vapid_private_key=(getattr(django_settings, 'VAPID_PRIVATE_KEY', '') or '').strip(),
-                            vapid_claims={'sub': getattr(django_settings, 'VAPID_SUBJECT', '') or 'mailto:admin@example.com'},
-                            timeout=10,
-                        )
-                        return 201, ''
-                    except WebPushException as exc:
-                        status_code = getattr(getattr(exc, 'response', None), 'status_code', 500)
-                        return status_code, str(exc)
+        return _pywebpush_transport, 'ok'
 
-                transport = _pywebpush_transport
-            except ImportError:
-                return {'sent': 0, 'failed': 0, 'deactivated': 0, 'reason': 'pywebpush_missing'}
+    @classmethod
+    def _deliver_payload_to_user(cls, user, payload_dict, transport=None):
+        user_settings = getattr(user, 'settings', None)
+        if not user_settings or not user_settings.enable_browser_notifications:
+            return {'sent': 0, 'failed': 0, 'deactivated': 0, 'reason': 'user_notifications_disabled', 'last_error': ''}
 
-        import json
-        payload = json.dumps({
-            'title': str(reminder.display_title),
-            'body': str(reminder.offset_label),
-            'reminder_id': str(reminder.pk),
-            'event_id': str(reminder.event_id) if reminder.event_id else None,
-            'url': f"/events/{reminder.event_id}/" if reminder.event_id else "/events/notifications/",
-        })
+        subs = list(PushSubscription.objects.filter(user=user, is_active=True))
+        if not subs:
+            return {'sent': 0, 'failed': 0, 'deactivated': 0, 'reason': 'no_active_subscriptions', 'last_error': ''}
 
+        if transport is None:
+            transport, reason = cls._build_pywebpush_transport()
+            if transport is None:
+                return {'sent': 0, 'failed': 0, 'deactivated': 0, 'reason': reason, 'last_error': ''}
+
+        payload_json = json.dumps(payload_dict)
         sent = 0
         failed = 0
         deactivated = 0
+        last_error = ''
         now = timezone.now()
+
         for sub in subs:
             try:
-                status_code, err = transport(sub, payload)
+                status_code, err = transport(sub, payload_json)
+                safe_err = redact_secrets(str(err or ''))
                 if 200 <= int(status_code) < 300:
                     sub.last_used_at = now
                     sub.last_error = ''
@@ -286,27 +312,59 @@ class PushDeliveryService:
                     sent += 1
                 elif int(status_code) in (404, 410):
                     sub.is_active = False
-                    sub.last_error = f"HTTP {status_code}: {err}"[:500]
+                    sub.last_error = f"HTTP {status_code}: {safe_err}"[:500]
                     sub.save(update_fields=['is_active', 'last_error', 'updated_at'])
                     deactivated += 1
                 else:
-                    sub.last_error = f"HTTP {status_code}: {err}"[:500]
+                    msg = f"HTTP {status_code}: {safe_err}"[:500]
+                    sub.last_error = msg
                     sub.save(update_fields=['last_error', 'updated_at'])
+                    last_error = msg
                     failed += 1
             except Exception as exc:
-                sub.last_error = str(exc)[:500]
+                msg = redact_secrets(str(exc))[:500]
+                sub.last_error = msg
                 sub.save(update_fields=['last_error', 'updated_at'])
+                last_error = msg
                 failed += 1
 
-        if failed and not sent:
-            EventReminder.objects.filter(pk=reminder.pk).update(
-                status='FAILED',
-                retry_count=reminder.retry_count + 1,
-                last_error=subs[0].last_error[:500] if subs else 'Push delivery failed',
-                updated_at=now,
-            )
+        return {'sent': sent, 'failed': failed, 'deactivated': deactivated, 'reason': 'attempted', 'last_error': last_error}
 
-        return {'sent': sent, 'failed': failed, 'deactivated': deactivated, 'reason': 'attempted'}
+    @classmethod
+    def send_push_for_reminder(cls, reminder, transport=None):
+        """
+        Sends Web Push delivery for a due reminder when enabled and active subscriptions exist.
+        Handles 404/410 deactivation and temporary failures safely while preserving in-app
+        notification visibility (`status='DISPATCHED'`).
+        """
+        payload = {
+            'title': str(reminder.display_title),
+            'body': str(reminder.offset_label),
+            'reminder_id': str(reminder.pk),
+            'event_id': str(reminder.event_id) if reminder.event_id else None,
+            'tag': f"lifemanager-rem-{reminder.pk}",
+            'url': f"/events/{reminder.event_id}/" if reminder.event_id else "/events/notifications/",
+        }
+        res = cls._deliver_payload_to_user(reminder.user, payload, transport=transport)
+        if res['failed'] and not res['sent']:
+            EventReminder.objects.filter(pk=reminder.pk).update(
+                retry_count=reminder.retry_count + 1,
+                last_error=(res['last_error'] or 'Temporary Web Push delivery failure')[:500],
+                updated_at=timezone.now(),
+            )
+        return {k: res[k] for k in ('sent', 'failed', 'deactivated', 'reason')}
+
+    @classmethod
+    def send_test_push(cls, user, transport=None):
+        """Sends an on-demand test Web Push payload to the authenticated user's active device subscriptions."""
+        payload = {
+            'title': 'LifeManager Test Push Notification',
+            'body': 'Web Push transport and Service Worker click navigation are configured cleanly.',
+            'tag': f"lifemanager-test-push-{user.pk}",
+            'url': '/events/notifications/',
+        }
+        res = cls._deliver_payload_to_user(user, payload, transport=transport)
+        return {k: res[k] for k in ('sent', 'failed', 'deactivated', 'reason', 'last_error')}
 
 
 class EventService:

@@ -7,7 +7,7 @@ _URL_CREDENTIALS_RE = re.compile(
 )
 _BEARER_TOKEN_RE = re.compile(r'(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}', re.IGNORECASE)
 _SENSITIVE_KV_RE = re.compile(
-    r'((?:password|secret_key|api_secret|cron_token|token)=)([^\s&\'"]+)',
+    r'((?:password|secret_key|api_secret|cron_token|internal_cron_token|vapid_private_key|private_key|p256dh(?:_key)?|auth(?:_key)?|token|x-cron-token)[=:]\s*)([^\s&\'"\]]+)',
     re.IGNORECASE,
 )
 

@@ -31,5 +31,6 @@ urlpatterns = [
     path('api/reminders/<uuid:pk>/acknowledge/', views.reminder_acknowledge_api, name='api_acknowledge'),
     path('api/push-subscriptions/subscribe/', views.push_subscribe_api, name='api_push_subscribe'),
     path('api/push-subscriptions/unsubscribe/', views.push_unsubscribe_api, name='api_push_unsubscribe'),
+    path('api/push-subscriptions/test/', views.push_test_api, name='api_push_test'),
     path('api/internal/dispatch-reminders/', views.internal_dispatch_reminders_api, name='api_internal_dispatch'),
 ]

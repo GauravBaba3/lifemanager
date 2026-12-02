@@ -18,3 +18,6 @@ tzdata>=2024.1
 # Document Vault Storage & File Validation
 cloudinary==1.47.0
 Pillow>=11.0.0
+
+# Closed-Browser Web Push Notifications
+pywebpush==2.5.0

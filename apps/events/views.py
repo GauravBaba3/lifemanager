@@ -602,6 +602,7 @@ def push_subscribe_api(request):
     return JsonResponse({
         'status': 'ok',
         'subscription_id': str(sub.pk),
+        'active_subscription_count': PushSubscription.objects.filter(user=request.user, is_active=True).count(),
         'closed_browser_ready': env['closed_browser_ready'],
         'vapid_configured': env['vapid_configured'],
     })
@@ -615,7 +616,26 @@ def push_unsubscribe_api(request):
     except json.JSONDecodeError:
         return JsonResponse({'status': 'error', 'message': 'Invalid JSON payload.'}, status=400)
     deactivated = PushDeliveryService.deactivate_subscription(request.user, data.get('endpoint', ''))
-    return JsonResponse({'status': 'ok', 'deactivated': deactivated})
+    return JsonResponse({
+        'status': 'ok',
+        'deactivated': deactivated,
+        'active_subscription_count': PushSubscription.objects.filter(user=request.user, is_active=True).count(),
+    })
+
+
+@login_required
+@require_POST
+def push_test_api(request):
+    res = PushDeliveryService.send_test_push(request.user)
+    ok = res['sent'] > 0
+    return JsonResponse({
+        'status': 'ok' if ok else 'error',
+        'sent': res['sent'],
+        'failed': res['failed'],
+        'deactivated': res['deactivated'],
+        'reason': res['reason'],
+        'last_error': res['last_error'],
+    }, status=200 if ok or res['reason'] in ('no_active_subscriptions', 'user_notifications_disabled') else 502)
 
 
 @csrf_exempt
