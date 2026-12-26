@@ -1,5 +1,6 @@
 import os
 import sys
+from pathlib import Path
 from .base import *  # noqa: F401, F403
 from .database import build_postgres_config, is_running_migrations, is_running_tests
 
@@ -15,10 +16,13 @@ def _split_csv_env(var_name, default, strip_trailing_slash=False):
 DEBUG = False
 IS_COLLECTSTATIC = 'collectstatic' in sys.argv
 
-ALLOWED_HOSTS = _split_csv_env('ALLOWED_HOSTS', ['.onrender.com', 'localhost', '127.0.0.1'])
+ALLOWED_HOSTS = _split_csv_env(
+    'ALLOWED_HOSTS',
+    ['life.applytrackai.in', '.onrender.com', 'localhost', '127.0.0.1'],
+)
 CSRF_TRUSTED_ORIGINS = _split_csv_env(
     'CSRF_TRUSTED_ORIGINS',
-    ['https://*.onrender.com'],
+    ['https://life.applytrackai.in', 'https://*.onrender.com'],
     strip_trailing_slash=True,
 )
 
@@ -50,6 +54,25 @@ else:
     else:
         runtime_url = direct_database_url if (direct_database_url and is_running_migrations()) else database_url
         DATABASES = {'default': build_postgres_config(runtime_url, 'DATABASE_URL')}
+
+# Static Files & WhiteNoise Production Serving
+STATIC_URL = '/static/'
+_default_prod_static_root = (
+    Path('/app/staticfiles')
+    if (os.name != 'nt' and Path('/app').is_dir())
+    else (BASE_DIR / 'staticfiles')
+)
+STATIC_ROOT = Path(os.getenv('STATIC_ROOT', str(_default_prod_static_root)))
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
+# Retain original unhashed paths alongside hashed bundles for Service Worker & manifest icon URLs.
+WHITENOISE_KEEP_ONLY_HASHED_FILES = False
 
 # Production HTTPS and Reverse Proxy Headers (Coolify/Traefik/Render)
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

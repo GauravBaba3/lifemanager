@@ -35,24 +35,22 @@ A server-rendered Django 5.2 LTS workspace for managing daily routines, tasks, h
 
 ---
 
-## Coolify / VPS Deployment (Procfile, No Docker)
+## Coolify / VPS Deployment (Railpack / Procfile, No Docker)
 
-This repository deploys directly via Nixpacks/Buildpacks using [Procfile](Procfile) and `config/wsgi.py` (`DJANGO_SETTINGS_MODULE=config.settings.production`):
+This repository deploys cleanly without a `Dockerfile` using [start.sh](start.sh), [Procfile](Procfile), and `config/wsgi.py` (`DJANGO_SETTINGS_MODULE=config.settings.production`):
 
-- **Build command:**
-  ```bash
-  pip install -r requirements.txt
-  python manage.py collectstatic --noinput --settings=config.settings.production
-  ```
-- **Pre-start / Release command:**
-  ```bash
-  python manage.py migrate --noinput --settings=config.settings.production
-  ```
-- **Start command ([Procfile](Procfile)):**
+- **Coolify Build Pack:** Railpack (or Nixpacks / Buildpacks reading `Procfile`)
+- **Coolify Start Command:**
   ```text
-  web: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 2 --timeout 120
+  sh start.sh
   ```
-- **Reverse Proxy Note:** `SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')` is configured in [config/settings/production.py](config/settings/production.py) for Coolify / Traefik / Render TLS termination. Set `CSRF_TRUSTED_ORIGINS` with full `https://` origin URLs (comma-separated).
+  *(Matches [Procfile](Procfile): `web: sh start.sh`.)*
+- **What `start.sh` does cleanly on every container boot:**
+  1. Defaults `DJANGO_SETTINGS_MODULE` to `config.settings.production` unless already set.
+  2. Creates `${STATIC_ROOT:-/app/staticfiles}` and runs `python manage.py collectstatic --noinput` before Gunicorn starts so `/app/staticfiles/` and `staticfiles.json` are never lost across redeploys. *(Set `FORCE_COLLECTSTATIC=false` to skip rebuilding when `staticfiles.json` already exists.)*
+  3. Runs `python manage.py migrate --noinput` once prior to worker fork (under `flock` when available) when `RUN_MIGRATIONS=true` (set `RUN_MIGRATIONS=false` when running multi-replica nodes with a separate release job).
+  4. Starts `exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000}` with configurable `GUNICORN_WORKERS`, `GUNICORN_THREADS`, and `GUNICORN_TIMEOUT`.
+- **Static Files & Reverse Proxy:** `STATIC_URL = '/static/'`, `STATIC_ROOT` defaults to `/app/staticfiles` on Linux containers, WhiteNoise uses `CompressedManifestStaticFilesStorage` (`WHITENOISE_KEEP_ONLY_HASHED_FILES = False` so unhashed Service Worker assets stay reachable), and `SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')` handles Traefik / Coolify / Render TLS termination. Set `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` (e.g. `https://life.applytrackai.in`).
 
 ---
 

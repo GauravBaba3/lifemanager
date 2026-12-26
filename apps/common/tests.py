@@ -1349,5 +1349,75 @@ class RuntimeEnvAndHardeningTests(TestCase):
         output = out.getvalue() + err.getvalue()
         self.assertIn('VAPID_SUBJECT: WARNING (NOT CONFIGURED)', output)
         self.assertIn('VAPID_SUBJECT is blank', output)
+        self.assertIn('STATIC_URL: /static/', output)
+        self.assertIn('STATIC_ROOT:', output)
         self.assertNotIn(secret_vapid_priv, output)
         self.assertNotIn(secret_cron, output)
+
+    def test_production_staticfiles_entrypoint_and_runtime_env_checks(self):
+        from pathlib import Path
+
+        base_dir = Path(settings.BASE_DIR)
+        start_sh = base_dir / 'start.sh'
+        procfile = base_dir / 'Procfile'
+        self.assertTrue(start_sh.is_file())
+        start_bytes = start_sh.read_bytes()
+        self.assertNotIn(b'\r', start_bytes)
+        start_text = start_bytes.decode('utf-8')
+        self.assertIn('config.settings.production', start_text)
+        self.assertIn('collectstatic --noinput', start_text)
+        self.assertIn('migrate --noinput', start_text)
+        self.assertIn('exec gunicorn config.wsgi:application', start_text)
+        self.assertIn('sh start.sh', procfile.read_text(encoding='utf-8'))
+
+        # Production settings enforce WhiteNoise manifest storage, static root override, and Traefik host/origin defaults
+        res_static = self._run_settings_probe(
+            "import json; from config.settings import production as p; "
+            "print(json.dumps({'url': p.STATIC_URL, 'root': str(p.STATIC_ROOT), "
+            "'backend': p.STORAGES['staticfiles']['BACKEND'], "
+            "'keep_unhashed': not p.WHITENOISE_KEEP_ONLY_HASHED_FILES, "
+            "'hosts': p.ALLOWED_HOSTS, 'origins': p.CSRF_TRUSTED_ORIGINS}))",
+            extra_env={
+                'SECRET_KEY': 'strong-prod-key-abc',
+                'DATABASE_URL': 'postgresql://u:p@ep-a-pooler.neon.tech/db?sslmode=require',
+                'STATIC_ROOT': '/app/staticfiles',
+            },
+        )
+        self.assertEqual(res_static.returncode, 0, msg=res_static.stderr)
+        self.assertIn('"url": "/static/"', res_static.stdout)
+        self.assertIn('staticfiles', res_static.stdout)
+        self.assertIn('CompressedManifestStaticFilesStorage', res_static.stdout)
+        self.assertIn('"keep_unhashed": true', res_static.stdout)
+        self.assertIn('life.applytrackai.in', res_static.stdout)
+        self.assertIn('https://life.applytrackai.in', res_static.stdout)
+
+        # Missing collected STATIC_ROOT in production mode raises explicit check_runtime_env warning
+        out = StringIO()
+        err = StringIO()
+        missing_root = base_dir / 'nonexistent_staticfiles_probe_dir'
+        with override_settings(
+            SECRET_KEY='strong-prod-key-abc',
+            DEBUG=False,
+            ALLOWED_HOSTS=['life.applytrackai.in'],
+            STATIC_ROOT=missing_root,
+            STATIC_URL='/static/',
+            STORAGES={'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'}},
+            SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
+            CSRF_TRUSTED_ORIGINS=['https://life.applytrackai.in'],
+        ), patch.dict(
+            os.environ,
+            {
+                'DJANGO_SETTINGS_MODULE': 'config.settings.production',
+                'DATABASE_URL': 'postgresql://u:p@ep-a-pooler.neon.tech/db?sslmode=require',
+                'CLOUDINARY_URL': '',
+            },
+            clear=False,
+        ):
+            call_command('check_runtime_env', stdout=out, stderr=err)
+
+        diag_out = out.getvalue()
+        self.assertIn('Staticfiles directory: NOT COLLECTED YET', diag_out)
+        self.assertIn('Reverse proxy SSL header: CONFIGURED', diag_out)
+        self.assertIn('CSRF_TRUSTED_ORIGINS: 1 entries', diag_out)
+        self.assertIn('does not exist yet', diag_out)
+        self.assertIn('CONFIGURATION CHECK COMPLETED', diag_out)

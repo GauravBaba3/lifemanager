@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -158,6 +159,33 @@ class Command(BaseCommand):
         else:
             self.stdout.write("VAPID_SUBJECT: CONFIGURED")
         self.stdout.write(f"INTERNAL_CRON_TOKEN: {'CONFIGURED' if cron_token else 'NOT CONFIGURED'}")
+
+        static_root = getattr(settings, 'STATIC_ROOT', None)
+        static_url = getattr(settings, 'STATIC_URL', '')
+        static_storage = ((getattr(settings, 'STORAGES', {}) or {}).get('staticfiles') or {}).get('BACKEND', '')
+        static_path = Path(static_root) if static_root else None
+        manifest_exists = bool(static_path and (static_path / 'staticfiles.json').is_file())
+        proxy_header = getattr(settings, 'SECURE_PROXY_SSL_HEADER', None)
+        csrf_origins = list(getattr(settings, 'CSRF_TRUSTED_ORIGINS', []) or [])
+
+        self.stdout.write(f"STATIC_URL: {static_url or 'UNSET'}")
+        self.stdout.write(f"STATIC_ROOT: {static_root or 'UNSET'}")
+        self.stdout.write(f"Staticfiles backend: {static_storage or 'UNSET'}")
+        if static_path and static_path.is_dir():
+            self.stdout.write(
+                f"Staticfiles directory: PRESENT (manifest={'FOUND' if manifest_exists else 'MISSING'})"
+            )
+            if is_prod_settings and 'Manifest' in static_storage and not manifest_exists:
+                warnings.append("Staticfiles manifest (staticfiles.json) is missing; run 'manage.py collectstatic --noinput'.")
+        else:
+            self.stdout.write("Staticfiles directory: NOT COLLECTED YET")
+            if is_prod_settings:
+                warnings.append(f"STATIC_ROOT directory ({static_root}) does not exist yet; run collectstatic or start via start.sh.")
+
+        self.stdout.write(
+            f"Reverse proxy SSL header: {'CONFIGURED' if proxy_header == ('HTTP_X_FORWARDED_PROTO', 'https') else 'NOT CONFIGURED'}"
+        )
+        self.stdout.write(f"CSRF_TRUSTED_ORIGINS: {len(csrf_origins)} entries")
 
         self.stdout.write("")
         if warnings:
