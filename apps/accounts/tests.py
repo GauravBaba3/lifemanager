@@ -347,3 +347,219 @@ class ProductionCSRFAJAXCompatibilityTests(TestCase):
         self.assertEqual(ok_ack.json()['status'], 'ok')
         rem.refresh_from_db()
         self.assertEqual(rem.status, 'ACKNOWLEDGED')
+
+
+class RegistrationAndIsolationTests(TestCase):
+    def test_login_and_register_pages_render_with_theme_switch_and_links(self):
+        login_res = self.client.get(reverse('accounts:login'))
+        self.assertEqual(login_res.status_code, 200)
+        self.assertContains(login_res, 'Create an account')
+        self.assertContains(login_res, reverse('accounts:register'))
+        self.assertNotContains(login_res, 'Private single-user workspace')
+        self.assertContains(login_res, 'Switch Theme')
+
+        for route_name in ('accounts:register', 'accounts:signup'):
+            reg_res = self.client.get(reverse(route_name))
+            self.assertEqual(reg_res.status_code, 200)
+            self.assertTemplateUsed(reg_res, 'modules/accounts/register.html')
+            self.assertContains(reg_res, 'Create Your Account')
+            self.assertContains(reg_res, reverse('accounts:login'))
+            self.assertContains(reg_res, 'Switch Theme')
+
+    def test_successful_registration_creates_profile_settings_logs_in_and_redirects_to_dashboard(self):
+        from apps.accounts.models import UserProfile, UserSettings
+
+        client = Client(enforce_csrf_checks=True)
+        get_res = client.get(reverse('accounts:register'))
+        match = re.search(r'<meta name="csrf-token" content="([^"]*)"', get_res.content.decode('utf-8'))
+        self.assertIsNotNone(match)
+        csrf_token = match.group(1)
+
+        response = client.post(
+            reverse('accounts:register'),
+            {
+                'first_name': 'Alice',
+                'last_name': 'Walker',
+                'email': '  Alice.Walker@Example.COM  ',
+                'password1': 'BotanicalPine#92',
+                'password2': 'BotanicalPine#92',
+                'csrfmiddlewaretoken': csrf_token,
+            },
+            follow=True,
+        )
+        self.assertRedirects(response, reverse('dashboard:index'))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+
+        new_user = User.objects.get(email='alice.walker@example.com')
+        self.assertEqual(new_user.first_name, 'Alice')
+        self.assertEqual(new_user.last_name, 'Walker')
+        self.assertEqual(new_user.username, 'alice.walker')
+        self.assertTrue(UserProfile.objects.filter(user=new_user).exists())
+        self.assertTrue(UserSettings.objects.filter(user=new_user).exists())
+
+        # Authenticated users visiting register redirect cleanly to dashboard
+        revisit = client.get(reverse('accounts:register'))
+        self.assertRedirects(revisit, reverse('dashboard:index'))
+
+    def test_duplicate_email_rejection_case_insensitive_and_username_collision_handled(self):
+        User.objects.create_user(
+            email='alice@example.com',
+            username='alice',
+            password='ExistingPassword#99',
+        )
+        initial_count = User.objects.count()
+
+        # Case-insensitive duplicate email must be rejected
+        dup_res = self.client.post(reverse('accounts:register'), {
+            'first_name': 'Dup',
+            'last_name': 'User',
+            'email': 'ALICE@EXAMPLE.COM',
+            'password1': 'AnotherStrongPass#88',
+            'password2': 'AnotherStrongPass#88',
+        })
+        self.assertEqual(dup_res.status_code, 200)
+        self.assertContains(dup_res, 'An account with this email address already exists.')
+        self.assertEqual(User.objects.count(), initial_count)
+
+        # Different email sharing the same local-part gets a unique username without failing
+        ok_res = self.client.post(reverse('accounts:register'), {
+            'email': 'alice@otherdomain.org',
+            'password1': 'AnotherStrongPass#88',
+            'password2': 'AnotherStrongPass#88',
+        })
+        self.assertRedirects(ok_res, reverse('dashboard:index'))
+        second_user = User.objects.get(email='alice@otherdomain.org')
+        self.assertNotEqual(second_user.username, 'alice')
+        self.assertTrue(second_user.username.startswith('alice-'))
+
+    def test_password_mismatch_and_validator_strength_rejected(self):
+        mismatch_res = self.client.post(reverse('accounts:register'), {
+            'email': 'mismatch@example.com',
+            'password1': 'StrongPass#1234',
+            'password2': 'DifferentPass#1234',
+        })
+        self.assertEqual(mismatch_res.status_code, 200)
+        self.assertContains(mismatch_res, 'Passwords do not match.')
+        self.assertFalse(User.objects.filter(email='mismatch@example.com').exists())
+
+        # Reject numeric / short / common / attribute-similar passwords via AUTH_PASSWORD_VALIDATORS
+        for weak_pw in ('12345678', 'short', 'password', 'WeakUser#99'):
+            weak_res = self.client.post(reverse('accounts:register'), {
+                'first_name': 'Weak',
+                'last_name': 'User',
+                'email': 'weakuser@example.com',
+                'password1': weak_pw,
+                'password2': weak_pw,
+            })
+            self.assertEqual(weak_res.status_code, 200)
+            self.assertTrue(weak_res.context['form'].errors)
+            self.assertFalse(User.objects.filter(email='weakuser@example.com').exists())
+
+    @override_settings(ALLOW_PUBLIC_SIGNUP=False)
+    def test_allow_public_signup_false_blocks_registration(self):
+        login_res = self.client.get(reverse('accounts:login'))
+        self.assertEqual(login_res.status_code, 200)
+        self.assertNotContains(login_res, reverse('accounts:register'))
+        self.assertContains(login_res, 'Invite-only workspace')
+
+        reg_get = self.client.get(reverse('accounts:register'))
+        self.assertEqual(reg_get.status_code, 403)
+        self.assertContains(reg_get, 'Public account registration is currently disabled', status_code=403)
+
+        reg_post = self.client.post(reverse('accounts:register'), {
+            'email': 'blocked@example.com',
+            'password1': 'StrongPass#99',
+            'password2': 'StrongPass#99',
+        })
+        self.assertEqual(reg_post.status_code, 403)
+        self.assertFalse(User.objects.filter(email='blocked@example.com').exists())
+
+    def test_login_and_register_next_redirect_security(self):
+        User.objects.create_user(
+            email='redirectuser@example.com',
+            username='redirectuser',
+            password='RedirectPass#99',
+        )
+        # Safe internal next URL honored on login
+        safe_login = self.client.post(
+            f"{reverse('accounts:login')}?next=/tasks/",
+            {'email': 'redirectuser@example.com', 'password': 'RedirectPass#99'},
+        )
+        self.assertRedirects(safe_login, '/tasks/')
+        self.client.logout()
+
+        # Unsafe external next URL ignored cleanly on login & register
+        unsafe_login = self.client.post(
+            f"{reverse('accounts:login')}?next=https://evil.example.com/phish",
+            {'email': 'redirectuser@example.com', 'password': 'RedirectPass#99'},
+        )
+        self.assertRedirects(unsafe_login, reverse('accounts:profile'))
+        self.client.logout()
+
+        unsafe_reg = self.client.post(
+            f"{reverse('accounts:register')}?next=//evil.example.com/phish",
+            {
+                'email': 'newredirect@example.com',
+                'password1': 'SafeNewPass#99',
+                'password2': 'SafeNewPass#99',
+            },
+        )
+        self.assertRedirects(unsafe_reg, reverse('dashboard:index'))
+
+    def test_newly_registered_user_isolation_across_modules(self):
+        from apps.notes.models import Note
+        from apps.tasks.models import Task
+
+        owner = User.objects.create_user(
+            email='private-owner@example.com',
+            username='privateowner',
+            password='OwnerSecret#99',
+        )
+        owner_task = Task.objects.create(user=owner, title='Private Owner Task Alpha')
+        owner_note = Note.objects.create(user=owner, title='Confidential Note Beta', content='Secret owner text')
+        EventReminderService.create_standalone_reminder(
+            user=owner,
+            title='Owner Private Reminder Gamma',
+            scheduled_date=date(2026, 12, 28),
+            scheduled_time=time(9, 0),
+        )
+
+        # Sign up as a completely separate user via the registration endpoint
+        reg_client = Client()
+        signup_res = reg_client.post(
+            reverse('accounts:register'),
+            {
+                'first_name': 'Fresh',
+                'last_name': 'Tenant',
+                'email': 'fresh-tenant@example.com',
+                'password1': 'BotanicalTimber#74',
+                'password2': 'BotanicalTimber#74',
+            },
+            follow=True,
+        )
+        self.assertRedirects(signup_res, reverse('dashboard:index'))
+        self.assertEqual(signup_res.status_code, 200)
+        self.assertNotContains(signup_res, 'Private Owner Task Alpha')
+        self.assertNotContains(signup_res, 'Confidential Note Beta')
+        self.assertNotContains(signup_res, 'Owner Private Reminder Gamma')
+
+        # List, dashboard, profile, and global search must stay isolated
+        for url in (
+            reverse('dashboard:index'),
+            reverse('tasks:list'),
+            reverse('notes:list'),
+            reverse('events:dashboard'),
+            reverse('accounts:profile'),
+            f"{reverse('common:global_search')}?q=Private",
+        ):
+            res = reg_client.get(url)
+            self.assertEqual(res.status_code, 200)
+            self.assertNotContains(res, 'private-owner@example.com')
+            self.assertNotContains(res, 'Private Owner Task Alpha')
+            self.assertNotContains(res, 'Confidential Note Beta')
+            self.assertNotContains(res, 'Owner Private Reminder Gamma')
+
+        # Direct object URL access to another user's records returns 404
+        self.assertEqual(reg_client.get(reverse('tasks:detail', args=[owner_task.pk])).status_code, 404)
+        self.assertEqual(reg_client.get(reverse('notes:detail', args=[owner_note.pk])).status_code, 404)

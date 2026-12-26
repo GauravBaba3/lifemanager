@@ -1,9 +1,129 @@
-from django import forms
-from django.contrib.auth import authenticate
-from django.contrib.auth.forms import PasswordChangeForm
-from django.utils.translation import gettext_lazy as _
+import re
+import secrets
+import uuid
 import zoneinfo
+
+from django import forms
+from django.contrib.auth import authenticate, password_validation
+from django.contrib.auth.forms import PasswordChangeForm
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils.translation import gettext_lazy as _
+
 from .models import User, UserProfile, UserSettings
+
+
+def _generate_unique_username(email):
+    """Derive a unique URL-safe username from an email local-part within 50 chars."""
+    local_part = (email.split('@', 1)[0] or '').lower()
+    base = re.sub(r'[^a-z0-9._-]', '', local_part)[:36].strip('._-') or 'user'
+    if not User.objects.filter(username__iexact=base).exists():
+        return base
+    for _ in range(10):
+        candidate = f"{base[:43]}-{secrets.token_hex(3)}"
+        if not User.objects.filter(username__iexact=candidate).exists():
+            return candidate
+    return f"user-{uuid.uuid4().hex[:12]}"
+
+
+class RegisterForm(forms.Form):
+    first_name = forms.CharField(
+        label=_("First Name"),
+        max_length=50,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'Optional',
+            'autocomplete': 'given-name',
+        }),
+    )
+    last_name = forms.CharField(
+        label=_("Last Name"),
+        max_length=50,
+        required=False,
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'Optional',
+            'autocomplete': 'family-name',
+        }),
+    )
+    email = forms.EmailField(
+        label=_("Email Address"),
+        widget=forms.EmailInput(attrs={
+            'class': 'form-input',
+            'placeholder': 'your.email@example.com',
+            'autocomplete': 'email',
+            'autofocus': True,
+            'required': True,
+        }),
+    )
+    password1 = forms.CharField(
+        label=_("Password"),
+        strip=False,
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-input',
+            'placeholder': '••••••••',
+            'autocomplete': 'new-password',
+            'required': True,
+        }),
+    )
+    password2 = forms.CharField(
+        label=_("Confirm Password"),
+        strip=False,
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-input',
+            'placeholder': '••••••••',
+            'autocomplete': 'new-password',
+            'required': True,
+        }),
+    )
+
+    def clean_email(self):
+        email = (self.cleaned_data.get('email') or '').strip().lower()
+        if email and User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError(_("An account with this email address already exists."))
+        return email
+
+    def clean(self):
+        cleaned_data = super().clean()
+        password1 = cleaned_data.get('password1')
+        password2 = cleaned_data.get('password2')
+
+        if password1 and password2 and password1 != password2:
+            self.add_error('password2', _("Passwords do not match. Please enter the same password twice."))
+
+        if password1:
+            email = cleaned_data.get('email', '')
+            candidate = User(
+                email=email,
+                username=_generate_unique_username(email) if email else 'user',
+                first_name=(cleaned_data.get('first_name') or '').strip(),
+                last_name=(cleaned_data.get('last_name') or '').strip(),
+            )
+            try:
+                password_validation.validate_password(password1, user=candidate)
+            except ValidationError as exc:
+                self.add_error('password1', exc)
+        return cleaned_data
+
+    def save(self):
+        email = self.cleaned_data['email']
+        first_name = (self.cleaned_data.get('first_name') or '').strip()
+        last_name = (self.cleaned_data.get('last_name') or '').strip()
+        password = self.cleaned_data['password1']
+        username = _generate_unique_username(email)
+
+        with transaction.atomic():
+            user = User.objects.create_user(
+                email=email,
+                username=username,
+                password=password,
+                first_name=first_name,
+                last_name=last_name,
+            )
+            UserProfile.objects.get_or_create(user=user)
+            UserSettings.objects.get_or_create(user=user)
+        return user
 
 def get_timezone_choices():
     """

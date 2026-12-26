@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+
+{% block title %}Create Account — LifeManager{% endblock %}
+
+{% block unauth_content %}
+<div class="auth-card">
+  <div style="text-align: center; margin-bottom: 1.75rem;">
+    <div class="brand-icon" style="margin: 0 auto 1rem; width: 42px; height: 42px;" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 4v16h7"></path>
+        <path d="M12 4l4 6 4-6v16"></path>
+      </svg>
+    </div>
+    <h1>Create Your Account</h1>
+    <p class="text-sm text-muted" style="margin-bottom: 0;">Start your personal life management workspace</p>
+  </div>
+
+  {% if signup_disabled %}
+    <div class="alert alert-warning" role="alert">
+      Public account registration is currently disabled for this workspace.
+    </div>
+    <a href="{% url 'accounts:login' %}" class="btn btn-primary w-full" style="margin-top: 0.75rem;">
+      Back to Sign In
+    </a>
+  {% else %}
+    <form method="post" action="{% url 'accounts:register' %}" novalidate class="form-sheet" style="border: none; padding: 0; background: transparent;">
+      {% csrf_token %}
+      {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+      {% if form.non_field_errors %}
+        <div class="alert alert-error" role="alert">
+          {% for error in form.non_field_errors %}
+            <div>{{ error }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.first_name.id_for_label }}">{{ form.first_name.label }}</label>
+          {{ form.first_name }}
+          {% if form.first_name.errors %}
+            <div class="form-error">{{ form.first_name.errors.0 }}</div>
+          {% endif %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.last_name.id_for_label }}">{{ form.last_name.label }}</label>
+          {{ form.last_name }}
+          {% if form.last_name.errors %}
+            <div class="form-error">{{ form.last_name.errors.0 }}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+        {{ form.email }}
+        {% if form.email.errors %}
+          <div class="form-error">{{ form.email.errors.0 }}</div>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="{{ form.password1.id_for_label }}">{{ form.password1.label }}</label>
+        {{ form.password1 }}
+        <div class="form-help">At least 8 characters; cannot match your email or common passwords.</div>
+        {% if form.password1.errors %}
+          <div class="form-error">
+            {% for error in form.password1.errors %}
+              <div>{{ error }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="{{ form.password2.id_for_label }}">{{ form.password2.label }}</label>
+        {{ form.password2 }}
+        {% if form.password2.errors %}
+          <div class="form-error">{{ form.password2.errors.0 }}</div>
+        {% endif %}
+      </div>
+
+      <button type="submit" class="btn btn-primary w-full" style="margin-top: 0.5rem;">
+        Create Account
+      </button>
+    </form>
+
+    <p class="text-xs text-muted" style="text-align: center; margin-top: 1.125rem; margin-bottom: 0;">
+      Already have an account?
+      <a href="{% url 'accounts:login' %}" class="font-semibold">Sign in</a>
+    </p>
+  {% endif %}
+
+  <div class="auth-footer text-xs text-muted">
+    <span>{% if signup_disabled %}Invite-only workspace{% else %}Isolated personal workspaces{% endif %}</span>
+    <button type="button" data-action="toggle-theme" class="btn btn-ghost btn-sm" style="min-height: 28px; padding: 0.2rem 0.5rem;">
+      Switch Theme
+    </button>
+  </div>
+</div>
+{% endblock %}

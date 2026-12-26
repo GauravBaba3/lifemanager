@@ -63,6 +63,7 @@ This repository deploys cleanly without a `Dockerfile` using [start.sh](start.sh
 | `ALLOWED_HOSTS` | Recommended | Comma-separated allowed hostnames |
 | `CSRF_TRUSTED_ORIGINS` | Recommended | Comma-separated `https://` origins for reverse-proxy CSRF checks |
 | `SECURE_SSL_REDIRECT` | No (default `True`) | Redirect HTTP requests to HTTPS behind proxy |
+| `ALLOW_PUBLIC_SIGNUP` | No (default `true`) | Allow self-service user registration at `/accounts/register/` |
 | `DATABASE_URL` | Yes | PostgreSQL / NeonDB connection string (`sslmode=require`) |
 | `DIRECT_DATABASE_URL` | No | Optional unpooled Postgres URL used during `manage.py migrate` |
 | `TEST_DATABASE_URL` | Only for CI prod tests | Isolated Postgres DB required if running `test` with `production.py` |
