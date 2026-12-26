@@ -1309,3 +1309,45 @@ class RuntimeEnvAndHardeningTests(TestCase):
         )
         self.assertEqual(res_local_test.returncode, 0, msg=res_local_test.stderr)
         self.assertIn('django.db.backends.sqlite3', res_local_test.stdout)
+
+        # 7. Production parses ALLOWED_HOSTS / CSRF_TRUSTED_ORIGINS, allows blank VAPID_SUBJECT,
+        #    keeps SECURE_PROXY_SSL_HEADER, and supports build-stage collectstatic without DB
+        res_coolify = self._run_settings_probe(
+            "import sys, json; sys.argv=['manage.py','collectstatic']; "
+            "from config.settings import production as p; "
+            "print(json.dumps({'hosts': p.ALLOWED_HOSTS, 'origins': p.CSRF_TRUSTED_ORIGINS, "
+            "'proxy': list(p.SECURE_PROXY_SSL_HEADER), 'vapid_sub': p.VAPID_SUBJECT, "
+            "'db_engine': p.DATABASES['default']['ENGINE']}))",
+            extra_env={
+                'SECRET_KEY': 'insecure-build-only-key',
+                'ALLOWED_HOSTS': ' app.example.com , , api.example.com ',
+                'CSRF_TRUSTED_ORIGINS': ' https://app.example.com/ , https://api.example.com ',
+                'VAPID_SUBJECT': '',
+            },
+        )
+        self.assertEqual(res_coolify.returncode, 0, msg=res_coolify.stderr)
+        self.assertIn('"hosts": ["app.example.com", "api.example.com"]', res_coolify.stdout)
+        self.assertIn('"origins": ["https://app.example.com", "https://api.example.com"]', res_coolify.stdout)
+        self.assertIn('"proxy": ["HTTP_X_FORWARDED_PROTO", "https"]', res_coolify.stdout)
+        self.assertIn('"vapid_sub": ""', res_coolify.stdout)
+        self.assertIn('"db_engine": "django.db.backends.dummy"', res_coolify.stdout)
+
+    def test_check_runtime_env_warns_cleanly_on_blank_vapid_subject_without_leaking_keys(self):
+        out = StringIO()
+        err = StringIO()
+        secret_vapid_priv = 'FakePrivateKeyShouldNeverAppearInStdout'
+        secret_cron = 'FakeCronTokenShouldNeverAppearInStdout'
+        with override_settings(
+            VAPID_PUBLIC_KEY='PublicVapidKey123',
+            VAPID_PRIVATE_KEY=secret_vapid_priv,
+            VAPID_SUBJECT='',
+            INTERNAL_CRON_TOKEN=secret_cron,
+        ):
+            with patch.dict(os.environ, {'DATABASE_URL': '', 'CLOUDINARY_URL': ''}, clear=False):
+                call_command('check_runtime_env', stdout=out, stderr=err)
+
+        output = out.getvalue() + err.getvalue()
+        self.assertIn('VAPID_SUBJECT: WARNING (NOT CONFIGURED)', output)
+        self.assertIn('VAPID_SUBJECT is blank', output)
+        self.assertNotIn(secret_vapid_priv, output)
+        self.assertNotIn(secret_cron, output)

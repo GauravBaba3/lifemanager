@@ -13,7 +13,7 @@ from django.utils import timezone
 from apps.common.models import ActivityLog, RecycleBinItem
 from apps.common.services import RecycleBinService, search_registry
 from apps.goals.services import GoalService
-from apps.habits.services import HabitService
+from apps.habits.services import HabitService, get_user_today
 from apps.notes.models import Note
 from apps.tasks.models import Task
 from apps.tasks.services import TaskService
@@ -386,20 +386,22 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
         topic.refresh_from_db()
         self.assertTrue(topic.is_completed)
 
+        today_str = get_user_today(self.user).isoformat()
+
         # 3. Schedule study session via HTTP POST
         self.client.post(
             reverse('study:schedule_create'),
             {
                 'subject': str(subj.pk),
                 'topic': str(topic.pk),
-                'scheduled_date': '2026-11-26',
+                'scheduled_date': today_str,
                 'allocated_minutes': '75',
                 'notes': 'Read OSTEP paging chapters',
             },
             follow=True,
         )
         sched = StudySchedule.objects.get(user=self.user, subject=subj)
-        self.assertContains(self.client.get(reverse('study:planner'), {'mode': 'daily', 'date': '2026-11-26'}), 'Operating Systems')
+        self.assertContains(self.client.get(reverse('study:planner'), {'mode': 'daily', 'date': today_str}), 'Operating Systems')
 
         # 4. Log manual study hours via HTTP POST -> backed by TimeEntry(target_type='STUDY')
         self.client.post(
@@ -407,7 +409,7 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
             {
                 'subject': str(subj.pk),
                 'topic': str(topic.pk),
-                'date': '2026-11-26',
+                'date': today_str,
                 'duration_minutes': '90',
                 'notes': 'Implemented page table simulator',
             },

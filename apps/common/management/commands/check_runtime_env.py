@@ -141,6 +141,24 @@ class Command(BaseCommand):
             self.stdout.write("CLOUDINARY_URL: NOT CONFIGURED")
             self.stdout.write("Cloudinary status: OPTIONAL / NOT YET CONFIGURED")
 
+        vapid_public = (getattr(settings, 'VAPID_PUBLIC_KEY', '') or '').strip()
+        vapid_private = (getattr(settings, 'VAPID_PRIVATE_KEY', '') or '').strip()
+        vapid_subject = (getattr(settings, 'VAPID_SUBJECT', '') or '').strip()
+        cron_token = (getattr(settings, 'INTERNAL_CRON_TOKEN', '') or '').strip()
+
+        self.stdout.write(
+            f"VAPID keys: {'CONFIGURED' if (vapid_public and vapid_private) else 'NOT CONFIGURED (optional unless Web Push enabled)'}"
+        )
+        if not vapid_subject:
+            warnings.append("VAPID_SUBJECT is blank; set 'mailto:<email>' or 'https://<domain>' before production Web Push.")
+            self.stdout.write("VAPID_SUBJECT: WARNING (NOT CONFIGURED)")
+        elif not (vapid_subject.startswith(('mailto:', 'https://')) and len(vapid_subject) > 8):
+            warnings.append("VAPID_SUBJECT should be a valid 'mailto:' or 'https://' URI.")
+            self.stdout.write("VAPID_SUBJECT: WARNING (INVALID FORMAT)")
+        else:
+            self.stdout.write("VAPID_SUBJECT: CONFIGURED")
+        self.stdout.write(f"INTERNAL_CRON_TOKEN: {'CONFIGURED' if cron_token else 'NOT CONFIGURED'}")
+
         self.stdout.write("")
         if warnings:
             self.stdout.write("Warnings:")

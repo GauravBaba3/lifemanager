@@ -38,6 +38,8 @@ staticfiles/
 
 # Environment Variables & Secrets
 .env
+.env.*
+!.env.example
 
 # IDEs
 .vscode/
