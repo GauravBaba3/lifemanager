@@ -18,8 +18,6 @@
   </div>
 
   <nav class="sidebar-nav" aria-label="Main navigation">
-    <div class="nav-group-label">Daily Flow</div>
-
     <a href="{% url 'dashboard:index' %}" class="nav-item {% if request.resolver_match.app_name == 'dashboard' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="3" width="7" height="9" rx="1"></rect>
@@ -48,7 +46,15 @@
       <span>Today</span>
     </a>
 
-    <div class="nav-group-label">Execution &amp; Goals</div>
+    <a href="{% url 'common:global_search' %}" class="nav-item {% if request.resolver_match.url_name == 'global_search' %}active{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <span>Global Search</span>
+    </a>
+
+    <hr class="nav-divider" aria-hidden="true">
 
     <a href="{% url 'tasks:list' %}" class="nav-item {% if request.resolver_match.app_name == 'tasks' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -77,7 +83,7 @@
       <span>Goals</span>
     </a>
 
-    <div class="nav-group-label">Events &amp; Reminders</div>
+    <hr class="nav-divider" aria-hidden="true">
 
     <a href="{% url 'events:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'events' and 'notifications' not in request.resolver_match.url_name and 'reminder' not in request.resolver_match.url_name %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -97,7 +103,7 @@
       <span>Reminders &amp; Alerts</span>
     </a>
 
-    <div class="nav-group-label">Knowledge &amp; Study</div>
+    <hr class="nav-divider" aria-hidden="true">
 
     <a href="{% url 'study:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'study' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -107,7 +113,7 @@
       <span>Study</span>
     </a>
 
-    <a href="{% url 'notes:list' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'tag' not in request.resolver_match.url_name %}active{% endif %}">
+    <a href="{% url 'notes:list' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
         <polyline points="14 2 14 8 20 8"></polyline>
@@ -115,14 +121,6 @@
         <line x1="16" y1="17" x2="8" y2="17"></line>
       </svg>
       <span>Notes</span>
-    </a>
-
-    <a href="{% url 'notes:tags' %}" class="nav-item {% if request.resolver_match.app_name == 'notes' and 'tag' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
-        <line x1="7" y1="7" x2="7.01" y2="7"></line>
-      </svg>
-      <span>Tags</span>
     </a>
 
     <a href="{% url 'journal:list' %}" class="nav-item {% if request.resolver_match.app_name == 'journal' %}active{% endif %}">
@@ -142,7 +140,7 @@
       <span>Ideas</span>
     </a>
 
-    <div class="nav-group-label">Personal Finance</div>
+    <hr class="nav-divider" aria-hidden="true">
 
     <a href="{% url 'finance:dashboard' %}" class="nav-item {% if request.resolver_match.app_name == 'finance' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -151,7 +149,7 @@
       <span>Finance</span>
     </a>
 
-    <div class="nav-group-label">Workspace &amp; Tools</div>
+    <hr class="nav-divider" aria-hidden="true">
 
     <a href="{% url 'common:areas' %}" class="nav-item {% if request.resolver_match.app_name == 'common' and request.resolver_match.url_name == 'areas' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -159,14 +157,6 @@
         <line x1="7" y1="7" x2="7.01" y2="7"></line>
       </svg>
       <span>Areas &amp; Tags</span>
-    </a>
-
-    <a href="{% url 'common:global_search' %}" class="nav-item {% if request.resolver_match.url_name == 'global_search' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="8"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-      </svg>
-      <span>Global Search</span>
     </a>
 
     <a href="{% url 'common:activity_log' %}" class="nav-item {% if request.resolver_match.url_name == 'activity_log' %}active{% endif %}">

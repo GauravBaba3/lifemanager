@@ -1458,32 +1458,60 @@ class MobileFilterToggleMarkupTests(TestCase):
         resp = self.client.get(reverse('tasks:list'))
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode('utf-8')
-        self.assertIn('<span>Ideas</span>', html)
-        self.assertNotIn('<span>Ideas Pipeline</span>', html)
-        self.assertNotIn('<span>All Ideas</span>', html)
-        self.assertNotIn('<span>Idea Categories</span>', html)
-        self.assertIn('<span>Finance</span>', html)
-        self.assertNotIn('<span>Finance Overview</span>', html)
-        self.assertNotIn('<span>Income &amp; Expenses</span>', html)
-        self.assertNotIn('<span>Budgets</span>', html)
-        self.assertNotIn('<span>Finance Categories</span>', html)
-        self.assertIn('<span>Study</span>', html)
-        self.assertNotIn('<span>Study Hub</span>', html)
-        self.assertNotIn('<span>Subjects &amp; Syllabus</span>', html)
-        self.assertNotIn('<span>Study Planner</span>', html)
-        self.assertNotIn('<span>Study Hours Log</span>', html)
-        self.assertIn('<span>Habits</span>', html)
-        self.assertNotIn('<span>Habit Analytics</span>', html)
-        self.assertIn('<span>Events</span>', html)
-        self.assertIn('<span>Reminders &amp; Alerts</span>', html)
-        self.assertNotIn('<span>Events Hub</span>', html)
-        self.assertNotIn('<span>All Events</span>', html)
-        self.assertIn('<span>Notes</span>', html)
-        self.assertIn('<span>Tags</span>', html)
-        self.assertNotIn('<span>Note Categories</span>', html)
-        self.assertIn('<span>Journal</span>', html)
-        self.assertNotIn('<span>Daily Journal</span>', html)
-        self.assertNotIn('<span>Journal By Date</span>', html)
+        sidebar_start = html.index('id="app-sidebar"')
+        sidebar_end = html.index('id="mobile-drawer-backdrop"')
+        sidebar_html = html[sidebar_start:sidebar_end]
+
+        self.assertIn('<span>Ideas</span>', sidebar_html)
+        self.assertNotIn('<span>Ideas Pipeline</span>', sidebar_html)
+        self.assertNotIn('<span>All Ideas</span>', sidebar_html)
+        self.assertNotIn('<span>Idea Categories</span>', sidebar_html)
+        self.assertIn('<span>Finance</span>', sidebar_html)
+        self.assertNotIn('<span>Finance Overview</span>', sidebar_html)
+        self.assertNotIn('<span>Income &amp; Expenses</span>', sidebar_html)
+        self.assertNotIn('<span>Budgets</span>', sidebar_html)
+        self.assertNotIn('<span>Finance Categories</span>', sidebar_html)
+        self.assertIn('<span>Study</span>', sidebar_html)
+        self.assertNotIn('<span>Study Hub</span>', sidebar_html)
+        self.assertNotIn('<span>Subjects &amp; Syllabus</span>', sidebar_html)
+        self.assertNotIn('<span>Study Planner</span>', sidebar_html)
+        self.assertNotIn('<span>Study Hours Log</span>', sidebar_html)
+        self.assertIn('<span>Habits</span>', sidebar_html)
+        self.assertNotIn('<span>Habit Analytics</span>', sidebar_html)
+        self.assertIn('<span>Events</span>', sidebar_html)
+        self.assertIn('<span>Reminders &amp; Alerts</span>', sidebar_html)
+        self.assertNotIn('<span>Events Hub</span>', sidebar_html)
+        self.assertNotIn('<span>All Events</span>', sidebar_html)
+        self.assertIn('<span>Notes</span>', sidebar_html)
+        self.assertNotIn('<span>Tags</span>', sidebar_html)
+        self.assertNotIn(reverse('notes:tags'), sidebar_html)
+        self.assertIn('<span>Areas &amp; Tags</span>', sidebar_html)
+        self.assertNotIn('<span>Note Categories</span>', sidebar_html)
+        self.assertIn('<span>Journal</span>', sidebar_html)
+        self.assertNotIn('<span>Daily Journal</span>', sidebar_html)
+        self.assertNotIn('<span>Journal By Date</span>', sidebar_html)
+
+        # Group section headings replaced by subtle horizontal dividers
+        self.assertNotIn('nav-group-label', sidebar_html)
+        for group_label in (
+            'Daily Flow',
+            'Execution &amp; Goals',
+            'Events &amp; Reminders',
+            'Knowledge &amp; Study',
+            'Personal Finance',
+            'Workspace &amp; Tools',
+        ):
+            self.assertNotIn(group_label, sidebar_html)
+        self.assertEqual(sidebar_html.count('class="nav-divider"'), 5)
+
+        # Global Search sits directly after Today in the top group
+        today_idx = sidebar_html.index('<span>Today</span>')
+        search_idx = sidebar_html.index('<span>Global Search</span>')
+        tasks_idx = sidebar_html.index('<span>Tasks &amp; Subtasks</span>')
+        self.assertLess(today_idx, search_idx)
+        self.assertLess(search_idx, tasks_idx)
+        self.assertNotIn('nav-divider', sidebar_html[today_idx:search_idx])
+        self.assertEqual(sidebar_html.count('<span>Global Search</span>'), 1)
 
     def test_mobile_filter_panels_collapsed_markup_and_active_counts_across_modules(self):
         unfiltered_urls = [
