@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
@@ -32,66 +33,194 @@ from .models import (
     Transaction,
 )
 from .services import FinanceService
-from .utils import format_inr, get_month_bounds, get_user_first_day_of_week, get_week_bounds
+from .utils import format_inr, get_user_first_day_of_week
+
+VALID_FINANCE_TABS = ('transactions', 'savings', 'debts', 'categories')
+
+
+def _finance_tab_url(tab='transactions'):
+    return f"{reverse('finance:dashboard')}?tab={tab}"
+
+
+def _redirect_with_tab(request, tab):
+    params = request.GET.copy()
+    params['tab'] = tab
+    return redirect(f"{reverse('finance:dashboard')}?{params.urlencode()}")
+
+
+def _safe_next_url(request, default_url):
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url.startswith('/') and not next_url.startswith('//'):
+        return next_url
+    return default_url
 
 
 @login_required
 def finance_dashboard_view(request):
     """
-    Personal Finance Overview & Analytics Dashboard (INR ₹):
-    Supports Daily, Weekly (custom start day), Monthly, and Custom range views.
+    Unified Personal Finance tabbed workspace (INR ₹):
+    - transactions (default): Income & Expenses ledger + Record Entry modal + compact Budgets section
+    - savings: Savings & Emergency Funds goals
+    - debts: Debt tracking & repayments
+    - categories: Income/Expense categories & payment methods link
     """
     FinanceService.ensure_default_payment_methods(request.user)
     today = get_user_today(request.user)
-    period = request.GET.get('period', 'monthly').strip().lower()
 
-    if period == 'daily':
-        ref_str = request.GET.get('date', '').strip()
-        try:
-            anchor = date.fromisoformat(ref_str) if ref_str else today
-        except ValueError:
-            anchor = today
-        start_date, end_date = anchor, anchor
-        period_label = f"Daily ({start_date.strftime('%b %d, %Y')})"
-    elif period == 'weekly':
-        start_date, end_date = get_week_bounds(today, first_day_of_week=get_user_first_day_of_week(request.user))
-        period_label = f"This Week ({start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')})"
-    elif period == 'custom':
-        df = request.GET.get('date_from', '').strip()
-        dt = request.GET.get('date_to', '').strip()
-        m_start, m_end = get_month_bounds(today)
-        try:
-            start_date = date.fromisoformat(df) if df else m_start
-        except ValueError:
-            start_date = m_start
-        try:
-            end_date = date.fromisoformat(dt) if dt else m_end
-        except ValueError:
-            end_date = m_end
-        if end_date < start_date:
-            start_date, end_date = end_date, start_date
-        period_label = f"Custom ({start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')})"
-    else:
-        period = 'monthly'
-        start_date, end_date = get_month_bounds(today)
-        period_label = start_date.strftime('%B %Y')
+    active_tab = request.GET.get('tab', 'transactions').strip().lower()
+    if active_tab not in VALID_FINANCE_TABS:
+        active_tab = 'transactions'
 
-    analytics = FinanceService.get_financial_analytics(request.user, start_date, end_date)
-    recent_transactions = list(
-        Transaction.objects.select_related('category', 'payment_method')
-        .filter(user=request.user, is_deleted=False)
-        .order_by('-date', '-created_at')[:8]
-    )
+    transactions_count = Transaction.objects.filter(user=request.user, is_deleted=False).count()
+    savings_count = SavingsGoal.objects.filter(user=request.user, is_deleted=False).count()
+    debts_count = DebtRecord.objects.filter(user=request.user, is_deleted=False).count()
+    categories_count = FinancialCategory.objects.filter(user=request.user).count()
 
-    return render(request, 'modules/finance/dashboard.html', {
+    context = {
         'today_date': today,
-        'period': period,
-        'period_label': period_label,
-        'date_from': start_date.isoformat(),
-        'date_to': end_date.isoformat(),
-        'analytics': analytics,
-        'recent_transactions': recent_transactions,
-    })
+        'active_tab': active_tab,
+        'transactions_count': transactions_count,
+        'savings_count': savings_count,
+        'debts_count': debts_count,
+        'categories_count': categories_count,
+        'clear_filter_url': _finance_tab_url(active_tab),
+    }
+
+    if active_tab == 'transactions':
+        tx_qs = Transaction.objects.select_related('category', 'payment_method').filter(
+            user=request.user, is_deleted=False
+        )
+
+        q = request.GET.get('q', '').strip()
+        tx_type = request.GET.get('type', '').strip()
+        cat_filter = request.GET.get('category', '').strip()
+        pm_filter = request.GET.get('payment_method', '').strip()
+        date_from = request.GET.get('date_from', '').strip()
+        date_to = request.GET.get('date_to', '').strip()
+        sort_by = request.GET.get('sort', '-date').strip()
+
+        if q:
+            tx_qs = tx_qs.filter(
+                Q(description__icontains=q)
+                | Q(category_name_snapshot__icontains=q)
+                | Q(payment_method_name_snapshot__icontains=q)
+            )
+        if tx_type in ('INCOME', 'EXPENSE'):
+            tx_qs = tx_qs.filter(transaction_type=tx_type)
+        if cat_filter == 'uncategorized':
+            tx_qs = tx_qs.filter(category__isnull=True)
+        elif cat_filter:
+            tx_qs = tx_qs.filter(category_id=cat_filter)
+        if pm_filter:
+            tx_qs = tx_qs.filter(payment_method_id=pm_filter)
+        if date_from:
+            try:
+                tx_qs = tx_qs.filter(date__gte=date.fromisoformat(date_from))
+            except ValueError:
+                pass
+        if date_to:
+            try:
+                tx_qs = tx_qs.filter(date__lte=date.fromisoformat(date_to))
+            except ValueError:
+                pass
+
+        sort_map = {
+            '-date': ('-date', '-created_at'),
+            'date': ('date', 'created_at'),
+            '-amount': ('-amount', '-date'),
+            'amount': ('amount', '-date'),
+        }
+        tx_qs = tx_qs.order_by(*sort_map.get(sort_by, ('-date', '-created_at')))
+
+        matched = list(tx_qs)
+        income_sum = sum((t.amount for t in matched if t.transaction_type == 'INCOME'), start=0)
+        expense_sum = sum((t.amount for t in matched if t.transaction_type == 'EXPENSE'), start=0)
+
+        paginator = Paginator(matched, 25)
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        categories = FinancialCategory.objects.filter(user=request.user).order_by('category_type', 'name')
+        payment_methods = PaymentMethod.objects.filter(user=request.user).order_by('-is_default', 'name')
+
+        budgets = list(
+            Budget.objects.select_related('category')
+            .filter(user=request.user, is_deleted=False)
+            .order_by('-start_date', 'category_name_snapshot')
+        )
+        active_budget_evals = []
+        history_budget_evals = []
+        for b in budgets:
+            ev = FinanceService.evaluate_budget(request.user, b)
+            if b.start_date <= today <= b.end_date:
+                active_budget_evals.append(ev)
+            else:
+                history_budget_evals.append(ev)
+
+        context.update({
+            'page_obj': page_obj,
+            'total_count': len(matched),
+            'formatted_income_sum': format_inr(income_sum),
+            'formatted_expense_sum': format_inr(expense_sum),
+            'categories': categories,
+            'payment_methods': payment_methods,
+            'active_budget_evals': active_budget_evals,
+            'history_budget_evals': history_budget_evals,
+            'entry_form': TransactionForm(user=request.user, default_type='EXPENSE'),
+            'q': q,
+            'tx_type': tx_type,
+            'cat_filter': cat_filter,
+            'pm_filter': pm_filter,
+            'date_from': date_from,
+            'date_to': date_to,
+            'sort_by': sort_by,
+        })
+
+    elif active_tab == 'savings':
+        goals = list(
+            SavingsGoal.objects.filter(user=request.user, is_deleted=False)
+            .order_by('is_completed', '-is_emergency_fund', 'target_date', '-created_at')
+        )
+        total_saved = sum((g.cached_current_amount for g in goals), start=0)
+        emergency_total = sum((g.cached_current_amount for g in goals if g.is_emergency_fund), start=0)
+        context.update({
+            'goals': goals,
+            'formatted_total_saved': format_inr(total_saved),
+            'formatted_emergency_total': format_inr(emergency_total),
+        })
+
+    elif active_tab == 'debts':
+        debt_type = request.GET.get('type', '').strip()
+        status_filter = request.GET.get('status', '').strip()
+
+        debts_qs = DebtRecord.objects.filter(user=request.user, is_deleted=False)
+        if debt_type in ('LENT', 'BORROWED'):
+            debts_qs = debts_qs.filter(debt_type=debt_type)
+        if status_filter in ('UNPAID', 'PARTIALLY_PAID', 'PAID'):
+            debts_qs = debts_qs.filter(status=status_filter)
+
+        debts = list(debts_qs.order_by('status', '-date', '-created_at'))
+        all_active = list(DebtRecord.objects.filter(user=request.user, is_deleted=False))
+        lent_outstanding = sum((d.cached_outstanding_balance for d in all_active if d.debt_type == 'LENT'), start=0)
+        borrowed_outstanding = sum((d.cached_outstanding_balance for d in all_active if d.debt_type == 'BORROWED'), start=0)
+        context.update({
+            'debts': debts,
+            'debt_type': debt_type,
+            'status_filter': status_filter,
+            'formatted_lent_outstanding': format_inr(lent_outstanding),
+            'formatted_borrowed_outstanding': format_inr(borrowed_outstanding),
+        })
+
+    else:
+        categories = FinancialCategory.objects.filter(user=request.user).annotate(
+            tx_count=Count('transactions', filter=Q(transactions__is_deleted=False))
+        ).order_by('category_type', 'name')
+        context.update({
+            'income_categories': [c for c in categories if c.category_type == 'INCOME'],
+            'expense_categories': [c for c in categories if c.category_type == 'EXPENSE'],
+            'payment_methods_count': PaymentMethod.objects.filter(user=request.user).count(),
+        })
+
+    return render(request, 'modules/finance/workspace.html', context)
 
 
 # =============================================================================
@@ -101,77 +230,7 @@ def finance_dashboard_view(request):
 
 @login_required
 def transaction_list_view(request):
-    FinanceService.ensure_default_payment_methods(request.user)
-    tx_qs = Transaction.objects.select_related('category', 'payment_method').filter(
-        user=request.user, is_deleted=False
-    )
-
-    q = request.GET.get('q', '').strip()
-    tx_type = request.GET.get('type', '').strip()
-    cat_filter = request.GET.get('category', '').strip()
-    pm_filter = request.GET.get('payment_method', '').strip()
-    date_from = request.GET.get('date_from', '').strip()
-    date_to = request.GET.get('date_to', '').strip()
-    sort_by = request.GET.get('sort', '-date').strip()
-
-    if q:
-        tx_qs = tx_qs.filter(
-            Q(description__icontains=q)
-            | Q(category_name_snapshot__icontains=q)
-            | Q(payment_method_name_snapshot__icontains=q)
-        )
-    if tx_type in ('INCOME', 'EXPENSE'):
-        tx_qs = tx_qs.filter(transaction_type=tx_type)
-    if cat_filter == 'uncategorized':
-        tx_qs = tx_qs.filter(category__isnull=True)
-    elif cat_filter:
-        tx_qs = tx_qs.filter(category_id=cat_filter)
-    if pm_filter:
-        tx_qs = tx_qs.filter(payment_method_id=pm_filter)
-    if date_from:
-        try:
-            tx_qs = tx_qs.filter(date__gte=date.fromisoformat(date_from))
-        except ValueError:
-            pass
-    if date_to:
-        try:
-            tx_qs = tx_qs.filter(date__lte=date.fromisoformat(date_to))
-        except ValueError:
-            pass
-
-    sort_map = {
-        '-date': ('-date', '-created_at'),
-        'date': ('date', 'created_at'),
-        '-amount': ('-amount', '-date'),
-        'amount': ('amount', '-date'),
-    }
-    tx_qs = tx_qs.order_by(*sort_map.get(sort_by, ('-date', '-created_at')))
-
-    matched = list(tx_qs)
-    income_sum = sum((t.amount for t in matched if t.transaction_type == 'INCOME'), start=0)
-    expense_sum = sum((t.amount for t in matched if t.transaction_type == 'EXPENSE'), start=0)
-
-    paginator = Paginator(matched, 25)
-    page_obj = paginator.get_page(request.GET.get('page'))
-
-    categories = FinancialCategory.objects.filter(user=request.user).order_by('category_type', 'name')
-    payment_methods = PaymentMethod.objects.filter(user=request.user).order_by('-is_default', 'name')
-
-    return render(request, 'modules/finance/transaction_list.html', {
-        'page_obj': page_obj,
-        'total_count': len(matched),
-        'formatted_income_sum': format_inr(income_sum),
-        'formatted_expense_sum': format_inr(expense_sum),
-        'categories': categories,
-        'payment_methods': payment_methods,
-        'q': q,
-        'tx_type': tx_type,
-        'cat_filter': cat_filter,
-        'pm_filter': pm_filter,
-        'date_from': date_from,
-        'date_to': date_to,
-        'sort_by': sort_by,
-    })
+    return _redirect_with_tab(request, 'transactions')
 
 
 @login_required
@@ -202,7 +261,7 @@ def transaction_create_view(request):
                         'amt': tx.formatted_amount,
                     },
                 )
-                return redirect('finance:transactions')
+                return redirect(_safe_next_url(request, _finance_tab_url('transactions')))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -268,7 +327,7 @@ def transaction_delete_view(request, pk):
     tx = get_object_or_404(Transaction, pk=pk, user=request.user, is_deleted=False)
     FinanceService.delete_transaction(request.user, tx)
     messages.success(request, _("Transaction moved to Recycle Bin."))
-    return redirect('finance:transactions')
+    return redirect(_finance_tab_url('transactions'))
 
 
 # =============================================================================
@@ -278,13 +337,7 @@ def transaction_delete_view(request, pk):
 
 @login_required
 def category_list_view(request):
-    categories = FinancialCategory.objects.filter(user=request.user).annotate(
-        tx_count=Count('transactions', filter=Q(transactions__is_deleted=False))
-    ).order_by('category_type', 'name')
-    return render(request, 'modules/finance/category_list.html', {
-        'income_categories': [c for c in categories if c.category_type == 'INCOME'],
-        'expense_categories': [c for c in categories if c.category_type == 'EXPENSE'],
-    })
+    return _redirect_with_tab(request, 'categories')
 
 
 @login_required
@@ -303,7 +356,7 @@ def category_create_view(request):
                     icon=cleaned.get('icon', 'credit-card'),
                 )
                 messages.success(request, _("Financial category created."))
-                return redirect('finance:categories')
+                return redirect(_finance_tab_url('categories'))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -330,7 +383,7 @@ def category_edit_view(request, pk):
                     icon=cleaned.get('icon', 'credit-card'),
                 )
                 messages.success(request, _("Financial category updated."))
-                return redirect('finance:categories')
+                return redirect(_finance_tab_url('categories'))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -352,7 +405,7 @@ def category_delete_view(request, pk):
         reassign_to = get_object_or_404(FinancialCategory, pk=reassign_id, user=request.user) if reassign_id else None
         FinanceService.delete_category(request.user, cat, reassign_to=reassign_to)
         messages.success(request, _("Category deleted cleanly while preserving transactions."))
-        return redirect('finance:categories')
+        return redirect(_finance_tab_url('categories'))
 
     return render(request, 'modules/finance/category_confirm_delete.html', {
         'category': cat,
@@ -399,26 +452,7 @@ def payment_method_delete_view(request, pk):
 
 @login_required
 def budget_list_view(request):
-    today = get_user_today(request.user)
-    budgets = list(
-        Budget.objects.select_related('category')
-        .filter(user=request.user, is_deleted=False)
-        .order_by('-start_date', 'category_name_snapshot')
-    )
-    active_evals = []
-    history_evals = []
-    for b in budgets:
-        ev = FinanceService.evaluate_budget(request.user, b)
-        if b.start_date <= today <= b.end_date:
-            active_evals.append(ev)
-        else:
-            history_evals.append(ev)
-
-    return render(request, 'modules/finance/budget_list.html', {
-        'today_date': today,
-        'active_evals': active_evals,
-        'history_evals': history_evals,
-    })
+    return _redirect_with_tab(request, 'transactions')
 
 
 @login_required
@@ -438,7 +472,7 @@ def budget_create_view(request):
                     notes=cleaned.get('notes', ''),
                 )
                 messages.success(request, _("Budget saved successfully."))
-                return redirect('finance:budgets')
+                return redirect(_finance_tab_url('transactions'))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -474,7 +508,7 @@ def budget_edit_view(request, pk):
                     update_category=True,
                 )
                 messages.success(request, _("Budget updated."))
-                return redirect('finance:budgets')
+                return redirect(_finance_tab_url('transactions'))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -494,7 +528,7 @@ def budget_delete_view(request, pk):
     budget = get_object_or_404(Budget, pk=pk, user=request.user, is_deleted=False)
     FinanceService.delete_budget(request.user, budget)
     messages.success(request, _("Budget moved to Recycle Bin."))
-    return redirect('finance:budgets')
+    return redirect(_finance_tab_url('transactions'))
 
 
 # =============================================================================
@@ -504,17 +538,7 @@ def budget_delete_view(request, pk):
 
 @login_required
 def savings_list_view(request):
-    goals = list(
-        SavingsGoal.objects.filter(user=request.user, is_deleted=False)
-        .order_by('is_completed', '-is_emergency_fund', 'target_date', '-created_at')
-    )
-    total_saved = sum((g.cached_current_amount for g in goals), start=0)
-    emergency_total = sum((g.cached_current_amount for g in goals if g.is_emergency_fund), start=0)
-    return render(request, 'modules/finance/savings_list.html', {
-        'goals': goals,
-        'formatted_total_saved': format_inr(total_saved),
-        'formatted_emergency_total': format_inr(emergency_total),
-    })
+    return _redirect_with_tab(request, 'savings')
 
 
 @login_required
@@ -627,7 +651,7 @@ def savings_delete_view(request, pk):
     goal = get_object_or_404(SavingsGoal, pk=pk, user=request.user, is_deleted=False)
     FinanceService.delete_savings_goal(request.user, goal)
     messages.success(request, _("Savings goal moved to Recycle Bin."))
-    return redirect('finance:savings')
+    return redirect(_finance_tab_url('savings'))
 
 
 # =============================================================================
@@ -637,27 +661,7 @@ def savings_delete_view(request, pk):
 
 @login_required
 def debt_list_view(request):
-    debt_type = request.GET.get('type', '').strip()
-    status_filter = request.GET.get('status', '').strip()
-
-    debts_qs = DebtRecord.objects.filter(user=request.user, is_deleted=False)
-    if debt_type in ('LENT', 'BORROWED'):
-        debts_qs = debts_qs.filter(debt_type=debt_type)
-    if status_filter in ('UNPAID', 'PARTIALLY_PAID', 'PAID'):
-        debts_qs = debts_qs.filter(status=status_filter)
-
-    debts = list(debts_qs.order_by('status', '-date', '-created_at'))
-    all_active = list(DebtRecord.objects.filter(user=request.user, is_deleted=False))
-    lent_outstanding = sum((d.cached_outstanding_balance for d in all_active if d.debt_type == 'LENT'), start=0)
-    borrowed_outstanding = sum((d.cached_outstanding_balance for d in all_active if d.debt_type == 'BORROWED'), start=0)
-
-    return render(request, 'modules/finance/debt_list.html', {
-        'debts': debts,
-        'debt_type': debt_type,
-        'status_filter': status_filter,
-        'formatted_lent_outstanding': format_inr(lent_outstanding),
-        'formatted_borrowed_outstanding': format_inr(borrowed_outstanding),
-    })
+    return _redirect_with_tab(request, 'debts')
 
 
 @login_required
@@ -770,4 +774,4 @@ def debt_delete_view(request, pk):
     debt = get_object_or_404(DebtRecord, pk=pk, user=request.user, is_deleted=False)
     FinanceService.delete_debt(request.user, debt)
     messages.success(request, _("Debt record moved to Recycle Bin."))
-    return redirect('finance:debts')
+    return redirect(_finance_tab_url('debts'))

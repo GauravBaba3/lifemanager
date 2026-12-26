@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initMobileFilters();
   initMessageAutoDismiss();
   initQuickActionsModal();
+  initDataModals();
   initEventNotifications();
 });
 
@@ -179,6 +180,58 @@ function initQuickActionsModal() {
     if (e.key === 'Escape' && modal.style.display === 'flex') {
       closeModal();
       if (trigger) trigger.focus();
+    }
+  });
+}
+
+/**
+ * 5. Generic Declarative Modal Triggers ([data-modal-open] / [data-modal-close])
+ */
+function initDataModals() {
+  const openers = document.querySelectorAll('[data-modal-open]');
+  if (!openers.length) return;
+
+  let activeModal = null;
+  let lastTrigger = null;
+
+  function openModal(modal, trigger) {
+    if (!modal) return;
+    activeModal = modal;
+    lastTrigger = trigger || null;
+    modal.style.display = 'flex';
+    const firstField = modal.querySelector('input:not([type="hidden"]), select, textarea');
+    if (firstField) firstField.focus();
+  }
+
+  function closeModal() {
+    if (!activeModal) return;
+    activeModal.style.display = 'none';
+    const triggerToFocus = lastTrigger;
+    activeModal = null;
+    lastTrigger = null;
+    if (triggerToFocus) triggerToFocus.focus();
+  }
+
+  openers.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const targetId = btn.getAttribute('data-modal-open');
+      openModal(targetId ? document.getElementById(targetId) : null, btn);
+    });
+  });
+
+  document.querySelectorAll('[data-modal]').forEach((modal) => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target.closest('[data-modal-close]')) {
+        e.preventDefault();
+        closeModal();
+      }
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && activeModal) {
+      closeModal();
     }
   });
 }

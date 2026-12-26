@@ -6,11 +6,11 @@
 {% block content %}
 <div class="flex flex-col gap-6 form-sheet-narrow" style="max-width: 640px; margin: 0 auto;">
   <div>
-    <a href="{% url 'finance:budgets' %}" class="back-link">
+    <a href="{% url 'finance:dashboard' %}?tab=transactions" class="back-link">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="15 18 9 12 15 6"></polyline>
       </svg>
-      Back to Budgets
+      Back to Budgets &amp; Ledger
     </a>
   </div>
 
@@ -62,7 +62,7 @@
       </div>
 
       <div class="form-footer">
-        <a href="{% url 'finance:budgets' %}" class="btn btn-secondary">Cancel</a>
+        <a href="{% url 'finance:dashboard' %}?tab=transactions" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if is_create %}Save Budget{% else %}Update Budget{% endif %}</button>
       </div>
     </form>

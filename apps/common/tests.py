@@ -1462,6 +1462,11 @@ class MobileFilterToggleMarkupTests(TestCase):
         self.assertNotIn('<span>Ideas Pipeline</span>', html)
         self.assertNotIn('<span>All Ideas</span>', html)
         self.assertNotIn('<span>Idea Categories</span>', html)
+        self.assertIn('<span>Finance</span>', html)
+        self.assertNotIn('<span>Finance Overview</span>', html)
+        self.assertNotIn('<span>Income &amp; Expenses</span>', html)
+        self.assertNotIn('<span>Budgets</span>', html)
+        self.assertNotIn('<span>Finance Categories</span>', html)
 
     def test_mobile_filter_panels_collapsed_markup_and_active_counts_across_modules(self):
         unfiltered_urls = [
@@ -1469,8 +1474,8 @@ class MobileFilterToggleMarkupTests(TestCase):
             reverse('habits:list'),
             reverse('goals:list'),
             reverse('events:list'),
-            reverse('finance:transactions'),
-            reverse('finance:debts'),
+            f"{reverse('finance:dashboard')}?tab=transactions",
+            f"{reverse('finance:dashboard')}?tab=debts",
             reverse('notes:list'),
             reverse('journal:list'),
             reverse('study:subjects'),
@@ -1493,7 +1498,8 @@ class MobileFilterToggleMarkupTests(TestCase):
             (reverse('habits:list'), {'q': 'run'}, '1'),
             (reverse('goals:list'), {'state': 'archived', 'sort': '-progress'}, '2'),
             (reverse('events:list'), {'timeframe': 'today', 'priority': 'HIGH'}, '2'),
-            (reverse('finance:debts'), {'type': 'LENT', 'status': 'UNPAID'}, '2'),
+            (reverse('finance:dashboard'), {'tab': 'transactions', 'q': 'coffee', 'type': 'EXPENSE'}, '2'),
+            (reverse('finance:dashboard'), {'tab': 'debts', 'type': 'LENT', 'status': 'UNPAID'}, '2'),
             (reverse('common:activity_log'), {'action': 'CREATE', 'q': 'Record'}, '2'),
             (reverse('calendarapp:view'), {'type': 'task'}, '1'),
             (reverse('study:hours'), {'period': 'weekly'}, '1'),

@@ -6,11 +6,11 @@
 {% block content %}
 <div class="flex flex-col gap-6 form-sheet-narrow" style="max-width: 720px; margin: 0 auto;">
   <div>
-    <a href="{% url 'finance:transactions' %}" class="back-link">
+    <a href="{% url 'finance:dashboard' %}?tab=transactions" class="back-link">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="15 18 9 12 15 6"></polyline>
       </svg>
-      Back to Transactions
+      Back to Income &amp; Expenses
     </a>
   </div>
 

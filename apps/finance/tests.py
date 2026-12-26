@@ -10,6 +10,7 @@ from django.urls import reverse
 
 from apps.common.models import ActivityLog, RecycleBinItem
 from apps.common.services import RecycleBinService, search_registry
+from apps.habits.services import get_user_today
 
 from .models import (
     DEFAULT_PAYMENT_METHODS,
@@ -439,13 +440,15 @@ class FinancePrivacySearchAndViewsTests(TestCase):
         self.assertIsNotNone(tx_other.pk)
 
     def test_http_crud_workflows_and_cross_user_404_isolation(self):
-        # 1. Dashboard & Analytics periods render cleanly with INR currency
+        # 1. Unified Finance workspace tabs render cleanly with INR currency
         resp = self.client.get(reverse('finance:dashboard'))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, '₹')
+        self.assertContains(resp, 'finance-record-entry-modal')
+        self.assertContains(resp, 'id="finance-budgets"')
 
-        for p in ['daily', 'weekly', 'monthly', 'custom']:
-            r = self.client.get(reverse('finance:dashboard'), {'period': p, 'start_date': '2026-11-01', 'end_date': '2026-11-26'})
+        for tab in ['transactions', 'savings', 'debts', 'categories', 'unknown_fallback']:
+            r = self.client.get(reverse('finance:dashboard'), {'tab': tab})
             self.assertEqual(r.status_code, 200)
 
         # 2. Create Category via HTTP POST
@@ -489,7 +492,7 @@ class FinancePrivacySearchAndViewsTests(TestCase):
         )
         self.assertEqual(bud_resp.status_code, 200)
         budget = Budget.objects.get(user=self.user, category=exp_cat)
-        self.assertContains(self.client.get(reverse('finance:budgets')), '₹4,250.50')
+        self.assertContains(self.client.get(reverse('finance:budgets'), follow=True), '₹4,250.50')
 
         # 6. Create Savings Goal + Contribute via HTTP POST
         sav_resp = self.client.post(
@@ -553,3 +556,96 @@ class FinancePrivacySearchAndViewsTests(TestCase):
         ]
         for url in protected_urls:
             self.assertEqual(self.client.get(url).status_code, 404, msg=f"Expected 404 for {url}")
+
+    def test_unified_finance_workspace_record_entry_budgets_redirects_and_isolation(self):
+        today = get_user_today(self.user)
+        cat_exp = FinanceService.create_category(self.user, 'Private Dining', 'EXPENSE', color='#B42318')
+        cat_inc = FinanceService.create_category(self.user, 'Private Bonus', 'INCOME', color='#1E6F4E')
+        FinanceService.create_budget(
+            self.user,
+            allocated_amount=Decimal('5000.00'),
+            period_type='MONTHLY',
+            category=cat_exp,
+            notes='Dining limit',
+        )
+        goal = FinanceService.create_savings_goal(self.user, 'Private Reserve Vault', Decimal('20000.00'))
+        debt = FinanceService.create_debt(self.user, 'LENT', 'Private Borrower', Decimal('3000.00'), entry_date=today)
+
+        # Default workspace loads Income & Expenses tab with Record Entry modal & compact Budget controls
+        ws = self.client.get(reverse('finance:dashboard'))
+        self.assertEqual(ws.status_code, 200)
+        self.assertContains(ws, 'role="tablist"')
+        self.assertContains(ws, '+ Record Entry')
+        self.assertContains(ws, 'finance-record-entry-modal')
+        self.assertContains(ws, 'Private Dining')
+        self.assertContains(ws, '₹5,000.00')
+        # Overview-only analytics widgets were removed cleanly
+        self.assertNotContains(ws, 'Category-Wise Expenses')
+        self.assertNotContains(ws, 'Payment Method Breakdown')
+
+        # Record Entry modal form POSTs to transaction_create and redirects back cleanly to ?tab=transactions
+        modal_post = self.client.post(
+            reverse('finance:transaction_create'),
+            {
+                'next': f"{reverse('finance:dashboard')}?tab=transactions",
+                'transaction_type': 'EXPENSE',
+                'amount': '1250.00',
+                'date': today.isoformat(),
+                'category': str(cat_exp.pk),
+                'description': 'Private Team Dinner',
+            },
+        )
+        self.assertRedirects(modal_post, f"{reverse('finance:dashboard')}?tab=transactions", fetch_redirect_response=True)
+        ws_after = self.client.get(reverse('finance:dashboard'), {'tab': 'transactions'})
+        self.assertContains(ws_after, 'Private Team Dinner')
+        self.assertContains(ws_after, '₹1,250.00')
+        self.assertContains(ws_after, '₹3,750.00')
+
+        # Savings, Debts, and Categories tabs render their scoped records
+        self.assertContains(self.client.get(reverse('finance:dashboard'), {'tab': 'savings'}), goal.name)
+        self.assertContains(self.client.get(reverse('finance:dashboard'), {'tab': 'debts'}), debt.person_name)
+        cat_tab = self.client.get(reverse('finance:dashboard'), {'tab': 'categories'})
+        self.assertContains(cat_tab, cat_exp.name)
+        self.assertContains(cat_tab, cat_inc.name)
+
+        # Legacy routes preserve query params while redirecting cleanly into tabs
+        legacy_cases = [
+            (reverse('finance:transactions'), {'q': 'Dinner', 'type': 'EXPENSE'}, 'tab=transactions'),
+            (reverse('finance:budgets'), {}, 'tab=transactions'),
+            (reverse('finance:savings'), {}, 'tab=savings'),
+            (reverse('finance:debts'), {'type': 'LENT', 'status': 'UNPAID'}, 'tab=debts'),
+            (reverse('finance:categories'), {}, 'tab=categories'),
+        ]
+        for url, params, expected_tab in legacy_cases:
+            redir = self.client.get(url, params)
+            self.assertEqual(redir.status_code, 302, msg=f"Expected redirect for {url}")
+            self.assertIn(expected_tab, redir['Location'])
+            for k, v in params.items():
+                self.assertIn(f"{k}={v}", redir['Location'])
+            followed = self.client.get(url, params, follow=True)
+            self.assertEqual(followed.status_code, 200)
+
+        # Cross-user isolation: User B sees zero records across all tabs and cannot link User A's category
+        self.client.force_login(self.other)
+        for tab in ('transactions', 'savings', 'debts', 'categories'):
+            other_ws = self.client.get(reverse('finance:dashboard'), {'tab': tab})
+            self.assertEqual(other_ws.status_code, 200)
+            self.assertNotContains(other_ws, 'Private Team Dinner')
+            self.assertNotContains(other_ws, 'Private Reserve Vault')
+            self.assertNotContains(other_ws, 'Private Borrower')
+            self.assertNotContains(other_ws, 'Private Dining')
+            self.assertNotContains(other_ws, 'Private Bonus')
+
+        bad_tx = self.client.post(
+            reverse('finance:transaction_create'),
+            {
+                'next': f"{reverse('finance:dashboard')}?tab=transactions",
+                'transaction_type': 'EXPENSE',
+                'amount': '500.00',
+                'date': today.isoformat(),
+                'category': str(cat_exp.pk),
+                'description': 'Hijacked Category Attempt',
+            },
+        )
+        self.assertEqual(bad_tx.status_code, 200)
+        self.assertFalse(Transaction.objects.filter(user=self.other, description='Hijacked Category Attempt').exists())
