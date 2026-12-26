@@ -81,8 +81,11 @@ class DashboardTests(TestCase):
         self.assertIn('User A Check-in', html)
         # Private journal reflection prose must not appear in summary card
         self.assertNotIn('Private journal body A', html)
-        # Hardware gate on Steps widget stays honest
-        self.assertIn('Hardware Validation Pending', html)
+        # Retired Steps prototype widget and routes stay removed
+        self.assertNotIn('Hardware Validation Pending', html)
+        self.assertNotIn('steps_progress', html)
+        self.assertEqual(self.client.get('/steps/').status_code, 404)
+        self.assertEqual(self.client.get('/steps/prototype/').status_code, 404)
 
         # Zero cross-user leakage
         self.assertNotIn('USER_B_SECRET_TASK', html)
@@ -187,6 +190,7 @@ class DashboardTests(TestCase):
                     {'key': 'routines_today', 'visible': True, 'width': 6, 'order': 0},
                     {'key': 'tasks_pending', 'visible': True, 'width': 12, 'order': 1},
                     {'key': 'time_tracking_summary', 'visible': True, 'width': 6, 'order': 2},
+                    {'key': 'steps_progress', 'visible': True, 'width': 6, 'order': 3},
                 ],
             },
         )
@@ -196,5 +200,6 @@ class DashboardTests(TestCase):
         keys = [w['key'] for w in resp.context['widgets']]
         self.assertNotIn('routines_today', keys)
         self.assertNotIn('time_tracking_summary', keys)
+        self.assertNotIn('steps_progress', keys)
         self.assertEqual(keys[0], 'tasks_pending')
         self.assertEqual(resp.context['widgets'][0]['width'], 12)

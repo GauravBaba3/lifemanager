@@ -49,8 +49,6 @@ INSTALLED_APPS = [
     'apps.ideas',
     # Phase 11: Events & Reminders
     'apps.events',
-    # Phase 12 (Milestone 1): Steps & Walking Prototype
-    'apps.steps',
     # Milestone R1: Private Document Vault
     'apps.vault',
     # Workstream D (M1): Unified Multi-Module Calendar

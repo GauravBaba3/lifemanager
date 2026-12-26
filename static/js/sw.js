@@ -45,7 +45,6 @@ const EXCLUDED_PRIVATE_PREFIXES = [
   '/goals/',
   '/study/',
   '/ideas/',
-  '/steps/',
   '/admin/',
 ];
 

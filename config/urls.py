@@ -25,7 +25,6 @@ urlpatterns = [
     path('study/', include('apps.study.urls', namespace='study')),
     path('ideas/', include('apps.ideas.urls', namespace='ideas')),
     path('events/', include('apps.events.urls', namespace='events')),
-    path('steps/', include('apps.steps.urls', namespace='steps')),
     path('calendar/', include('apps.calendarapp.urls', namespace='calendarapp')),
     path('dashboard/', include('apps.dashboard.urls', namespace='dashboard')),
     path('manifest.webmanifest', pwa_views.manifest_view, name='pwa_manifest'),

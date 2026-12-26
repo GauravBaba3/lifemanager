@@ -9,7 +9,7 @@ A server-rendered Django 5.2 LTS workspace for managing daily focus (`/calendar/
 - **Push & Media Support:** `pywebpush==2.5.0`, Pillow
 - **Frontend:** Server-rendered Django Templates, Vanilla CSS (self-hosted Newsreader / IBM Plex Sans / IBM Plex Mono), Vanilla ES6 JS, PWA Service Worker (`static/js/sw.js`) for Web Push & offline shell
 
-> **Feature Gates:** `apps/steps/` currently contains only the Milestone 1 sensor calibration prototype (`/steps/prototype/`) pending physical smartphone testing. Closed-browser Web Push delivery requires setting `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `INTERNAL_CRON_TOKEN`, HTTPS, and an external HTTP scheduler.
+> **Feature Gate:** Closed-browser Web Push delivery requires setting `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `INTERNAL_CRON_TOKEN`, HTTPS, and an external HTTP scheduler.
 
 ---
 

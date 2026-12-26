@@ -313,23 +313,6 @@
       {% else %}
         <p class="text-xs text-muted" style="margin: 0;">No journal reflections recorded yet.</p>
       {% endif %}
-
-    {% elif w.key == 'steps_progress' %}
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span class="badge">{{ w.data.gate_status }}</span>
-          <p class="text-xs text-muted" style="margin: 0.45rem 0 0;">
-            Full step history, daily targets, and rewards stay locked behind physical smartphone accelerometer validation.
-          </p>
-        </div>
-        <div class="flex flex-wrap gap-3 text-xs text-mono">
-          <span>Stride: <strong>{{ w.data.stride_length_cm|floatformat:1 }} cm</strong></span>
-          {% if w.data.body_weight_kg %}
-            <span>Weight: <strong>{{ w.data.body_weight_kg|floatformat:1 }} kg</strong></span>
-          {% endif %}
-          <span>Wake Lock: <strong>{{ w.data.wake_lock_default|yesno:"On,Off" }}</strong></span>
-        </div>
-      </div>
     {% endif %}
   </div>
 </article>

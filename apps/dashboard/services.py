@@ -120,15 +120,6 @@ WIDGET_REGISTRY = (
         'url_name': 'journal:list',
         'cta_label': 'Open Journal',
     },
-    {
-        'key': 'steps_progress',
-        'title': 'Steps & Walking Status',
-        'subtitle': 'Hardware calibration & physical profile defaults',
-        'default_width': 12,
-        'default_visible': True,
-        'url_name': 'steps:prototype',
-        'cta_label': 'Open Sensor Prototype',
-    },
 )
 
 WIDGET_MAP = {item['key']: item for item in WIDGET_REGISTRY}
@@ -214,7 +205,7 @@ class DashboardService:
 
         return {'version': 1, 'widgets': normalized_widgets}
 
-    RETIRED_WIDGET_KEYS = frozenset({'routines_today', 'time_tracking_summary'})
+    RETIRED_WIDGET_KEYS = frozenset({'routines_today', 'time_tracking_summary', 'steps_progress'})
 
     @classmethod
     def get_layout_for_user(cls, user):
@@ -369,16 +360,6 @@ class DashboardService:
         ]
         featured_ideas = list(ideas_qs.order_by('-is_pinned', '-updated_at')[:4])
 
-        # Steps hardware gate & physical defaults (honest M1 status; zero fabricated steps)
-        profile = getattr(user, 'profile', None)
-        settings_obj = getattr(user, 'settings', None)
-        steps_info = {
-            'gate_status': 'Hardware Validation Pending (Milestone 1 Prototype)',
-            'stride_length_cm': float(profile.stride_length_cm) if (profile and profile.stride_length_cm) else 76.2,
-            'body_weight_kg': float(profile.body_weight_kg) if (profile and profile.body_weight_kg is not None) else None,
-            'wake_lock_default': bool(settings_obj and settings_obj.enable_wake_lock_default),
-        }
-
         return {
             'today': today,
             'month_start': month_start,
@@ -425,7 +406,6 @@ class DashboardService:
                 'metrics': journal_metrics,
                 'recent': recent_journals,
             },
-            'steps_progress': steps_info,
         }
 
     @classmethod

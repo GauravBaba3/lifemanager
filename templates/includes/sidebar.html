@@ -308,14 +308,6 @@
       <span>Recycle Bin</span>
     </a>
 
-    <a href="{% url 'steps:prototype' %}" class="nav-item {% if request.resolver_match.app_name == 'steps' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M4 16v-2.38C4 11.5 5.79 9.5 8 9.5s4 2 4 4.12V16"></path>
-        <path d="M12 20v-2.38c0-2.12 1.79-4.12 4-4.12s4 2 4 4.12V20"></path>
-      </svg>
-      <span>Steps Sensor Prototype</span>
-    </a>
-
     <a href="{% url 'accounts:profile' %}" class="nav-item {% if request.resolver_match.url_name in 'profile,password_change' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
