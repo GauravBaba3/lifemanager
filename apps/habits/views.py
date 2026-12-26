@@ -24,108 +24,138 @@ def _parse_date(date_str, fallback):
     return fallback
 
 
+VALID_HABIT_TABS = ('list', 'analytics')
+
+
+def _habit_tab_url(tab='list'):
+    base = reverse('habits:list')
+    if tab and tab != 'list':
+        return f'{base}?tab={tab}'
+    return base
+
+
+def _redirect_habit_tab(request, tab):
+    params = request.GET.copy()
+    params['tab'] = tab
+    return redirect(f"{reverse('habits:list')}?{params.urlencode()}")
+
+
 # =============================================================================
-# 1. HABIT LIST & DAILY CHECK-IN BOARD
+# 1. HABIT WORKSPACE (CHECK-IN BOARD & ANALYTICS)
 # =============================================================================
 
 @login_required
 def habit_list_view(request):
     """
-    Displays habits with search, filters, sorting, and today/selected-date manual completion board.
+    Unified Habits workspace with List/Check-in and Analytics tabs (?tab=list|analytics).
     Never marks active today as missed prematurely.
     """
     user = request.user
     # Synchronize elapsed past scheduled days strictly before user_today idempotently on view load
     HabitService.sync_missed_occurrences(user)
     user_today = get_user_today(user)
-    target_date = _parse_date(request.GET.get('date'), user_today)
-
-    query = request.GET.get('q', '').strip()
-    freq_filter = request.GET.get('frequency', '')
-    tag_id = request.GET.get('tag', '').strip()
-    state_filter = request.GET.get('state', 'active')  # active, archived, all, scheduled_today
-    sort_by = request.GET.get('sort', 'title')
-
-    habits_qs = Habit.objects.filter(user=user, is_deleted=False).prefetch_related('tags')
-
-    if state_filter == 'archived':
-        habits_qs = habits_qs.filter(is_archived=True)
-    elif state_filter != 'all':
-        habits_qs = habits_qs.filter(is_archived=False)
-
-    if freq_filter in ('DAILY', 'WEEKLY', 'CUSTOM'):
-        habits_qs = habits_qs.filter(frequency=freq_filter)
-
-    if tag_id:
-        habits_qs = habits_qs.filter(tags__id=tag_id, tags__is_deleted=False).distinct()
-
-    if query:
-        habits_qs = habits_qs.filter(
-            Q(title__icontains=query) | Q(description__icontains=query)
-        )
-
-    valid_sorts = {
-        'title': 'title',
-        '-title': '-title',
-        'start_date': 'start_date',
-        '-start_date': '-start_date',
-        '-created_at': '-created_at',
-        'created_at': 'created_at',
-    }
-    habits = list(habits_qs.order_by(valid_sorts.get(sort_by, 'title')))
-
-    logs_on_date = {
-        l.habit_id: l for l in HabitLog.objects.filter(
-            user=user,
-            date=target_date,
-            habit__isnull=False
-        )
-    }
-
-    habit_cards = []
-    for h in habits:
-        rules = list(h.schedule_rules.all())
-        log = logs_on_date.get(h.pk)
-        is_scheduled = HabitService.is_scheduled_on_date(h, target_date, rules_list=rules, log=log)
-        if state_filter == 'scheduled_date' and not is_scheduled:
-            continue
-        day_status = HabitService.get_occurrence_status_for_date(
-            h, target_date, log=log, user_today=user_today, rules_list=rules
-        )
-        streaks = HabitService.calculate_streaks(h, user)
-        monthly = HabitService.get_monthly_summary(h, user)
-        habit_cards.append({
-            'habit': h,
-            'is_scheduled': is_scheduled,
-            'day_status': day_status,
-            'log': log,
-            'current_streak': streaks['current_streak'],
-            'longest_streak': streaks['longest_streak'],
-            'monthly_pct': monthly['completion_percentage'],
-        })
-
-    if sort_by == '-streak':
-        habit_cards.sort(key=lambda c: (c['current_streak'], c['longest_streak']), reverse=True)
+    raw_tab = request.GET.get('tab', 'list').strip().lower()
+    active_tab = raw_tab if raw_tab in VALID_HABIT_TABS else 'list'
 
     widget_data = HabitService.get_dashboard_widget_data(user)
-    tags = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
+    active_habits_count = Habit.objects.filter(user=user, is_deleted=False, is_archived=False).count()
 
     context = {
-        'habit_cards': habit_cards,
-        'target_date': target_date,
+        'active_tab': active_tab,
         'user_today': user_today,
-        'prev_date': target_date - datetime.timedelta(days=1),
-        'next_date': target_date + datetime.timedelta(days=1),
-        'tags': tags,
         'widget_data': widget_data,
-        'query': query,
-        'freq_filter': freq_filter,
-        'tag_id': tag_id,
-        'state_filter': state_filter,
-        'sort_by': sort_by,
-        'clear_filter_url': f"{reverse('habits:list')}?date={target_date.isoformat()}",
+        'active_habits_count': active_habits_count,
     }
-    return render(request, 'modules/habits/habit_list.html', context)
+
+    if active_tab == 'analytics':
+        context['global_data'] = HabitService.get_global_analytics(user)
+    else:
+        target_date = _parse_date(request.GET.get('date'), user_today)
+
+        query = request.GET.get('q', '').strip()
+        freq_filter = request.GET.get('frequency', '')
+        tag_id = request.GET.get('tag', '').strip()
+        state_filter = request.GET.get('state', 'active')  # active, archived, all, scheduled_date
+        sort_by = request.GET.get('sort', 'title')
+
+        habits_qs = Habit.objects.filter(user=user, is_deleted=False).prefetch_related('tags')
+
+        if state_filter == 'archived':
+            habits_qs = habits_qs.filter(is_archived=True)
+        elif state_filter != 'all':
+            habits_qs = habits_qs.filter(is_archived=False)
+
+        if freq_filter in ('DAILY', 'WEEKLY', 'CUSTOM'):
+            habits_qs = habits_qs.filter(frequency=freq_filter)
+
+        if tag_id:
+            habits_qs = habits_qs.filter(tags__id=tag_id, tags__is_deleted=False).distinct()
+
+        if query:
+            habits_qs = habits_qs.filter(
+                Q(title__icontains=query) | Q(description__icontains=query)
+            )
+
+        valid_sorts = {
+            'title': 'title',
+            '-title': '-title',
+            'start_date': 'start_date',
+            '-start_date': '-start_date',
+            '-created_at': '-created_at',
+            'created_at': 'created_at',
+        }
+        habits = list(habits_qs.order_by(valid_sorts.get(sort_by, 'title')))
+
+        logs_on_date = {
+            l.habit_id: l for l in HabitLog.objects.filter(
+                user=user,
+                date=target_date,
+                habit__isnull=False
+            )
+        }
+
+        habit_cards = []
+        for h in habits:
+            rules = list(h.schedule_rules.all())
+            log = logs_on_date.get(h.pk)
+            is_scheduled = HabitService.is_scheduled_on_date(h, target_date, rules_list=rules, log=log)
+            if state_filter == 'scheduled_date' and not is_scheduled:
+                continue
+            day_status = HabitService.get_occurrence_status_for_date(
+                h, target_date, log=log, user_today=user_today, rules_list=rules
+            )
+            streaks = HabitService.calculate_streaks(h, user)
+            monthly = HabitService.get_monthly_summary(h, user)
+            habit_cards.append({
+                'habit': h,
+                'is_scheduled': is_scheduled,
+                'day_status': day_status,
+                'log': log,
+                'current_streak': streaks['current_streak'],
+                'longest_streak': streaks['longest_streak'],
+                'monthly_pct': monthly['completion_percentage'],
+            })
+
+        if sort_by == '-streak':
+            habit_cards.sort(key=lambda c: (c['current_streak'], c['longest_streak']), reverse=True)
+
+        tags = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
+
+        context.update({
+            'habit_cards': habit_cards,
+            'target_date': target_date,
+            'prev_date': target_date - datetime.timedelta(days=1),
+            'next_date': target_date + datetime.timedelta(days=1),
+            'tags': tags,
+            'query': query,
+            'freq_filter': freq_filter,
+            'tag_id': tag_id,
+            'state_filter': state_filter,
+            'sort_by': sort_by,
+            'clear_filter_url': f"{reverse('habits:list')}?date={target_date.isoformat()}",
+        })
+
+    return render(request, 'modules/habits/workspace.html', context)
 
 
 # =============================================================================
@@ -186,19 +216,7 @@ def habit_detail_view(request, pk):
 
 @login_required
 def habit_analytics_view(request):
-    """
-    Comprehensive cross-habit analytics (daily/weekly/monthly summaries, consistency trends,
-    and preserved historical archive for deleted/purged habits).
-    """
-    # Sync elapsed past misses before computing global analytics (never marks today missed)
-    HabitService.sync_missed_occurrences(request.user)
-    global_data = HabitService.get_global_analytics(request.user)
-    widget_data = HabitService.get_dashboard_widget_data(request.user)
-
-    return render(request, 'modules/habits/habit_analytics.html', {
-        'global_data': global_data,
-        'widget_data': widget_data,
-    })
+    return _redirect_habit_tab(request, 'analytics')
 
 
 # =============================================================================

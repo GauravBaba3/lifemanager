@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.csrf import csrf_exempt
@@ -48,114 +49,143 @@ def _decorate_reminder(rem, user_tz, settings_obj):
     return rem
 
 
+VALID_EVENT_TABS = ('hub', 'all')
+
+
+def _event_tab_url(tab='hub'):
+    base = reverse('events:dashboard')
+    if tab and tab != 'hub':
+        return f'{base}?tab={tab}'
+    return base
+
+
+def _redirect_event_tab(request, tab):
+    params = request.GET.copy()
+    params['tab'] = tab
+    return redirect(f"{reverse('events:dashboard')}?{params.urlencode()}")
+
+
 @login_required
 def events_dashboard_view(request):
     EventReminderService.process_due_reminders(user=request.user)
     today = get_user_today(request.user)
-    user_tz = get_user_timezone(request.user)
-    settings_obj = getattr(request.user, 'settings', None)
+    raw_tab = request.GET.get('tab', 'hub').strip().lower()
+    if raw_tab in ('all', 'list'):
+        active_tab = 'all'
+    else:
+        active_tab = 'hub'
 
-    all_events = [
-        _decorate_event(ev, today)
-        for ev in Event.objects.filter(user=request.user, is_deleted=False).prefetch_related('reminders')
-    ]
-    upcoming_events = sorted(
-        [e for e in all_events if e.status == 'UPCOMING' and e.effective_date >= today],
-        key=lambda e: (e.effective_date, e.time or timezone.datetime.max.time(), e.title.lower()),
-    )
-    today_events = [e for e in upcoming_events if e.effective_date == today]
-    past_events = sorted(
-        [e for e in all_events if e.effective_date < today or e.status in ('COMPLETED', 'CANCELLED')],
-        key=lambda e: (e.effective_date, e.created_at),
-        reverse=True,
-    )
-
-    active_reminders_qs = EventReminder.objects.select_related('event').filter(
-        user=request.user,
-        is_deleted=False,
-    ).filter(Q(event__isnull=True) | Q(event__is_deleted=False))
-
-    due_unread = [
-        _decorate_reminder(r, user_tz, settings_obj)
-        for r in active_reminders_qs.filter(status='DISPATCHED').order_by('-dispatched_at', '-scheduled_for')
-    ]
-    pending_reminders = [
-        _decorate_reminder(r, user_tz, settings_obj)
-        for r in active_reminders_qs.filter(status='PENDING').order_by('scheduled_for')[:8]
-    ]
-    missed_count = active_reminders_qs.filter(status='EXPIRED').count()
-
-    push_status = PushDeliveryService.get_environment_status()
-    return render(request, 'modules/events/dashboard.html', {
+    all_events_count = Event.objects.filter(user=request.user, is_deleted=False).count()
+    context = {
+        'active_tab': active_tab,
         'today': today,
-        'upcoming_events': upcoming_events[:10],
-        'upcoming_count': len(upcoming_events),
-        'today_events': today_events,
-        'today_count': len(today_events),
-        'past_events': past_events[:6],
-        'due_unread': due_unread,
-        'due_unread_count': len(due_unread),
-        'pending_reminders': pending_reminders,
-        'missed_count': missed_count,
-        'push_status': push_status,
-        'browser_notifications_enabled': bool(settings_obj and settings_obj.enable_browser_notifications),
-    })
+        'all_events_count': all_events_count,
+    }
+
+    if active_tab == 'all':
+        q = (request.GET.get('q') or '').strip()
+        timeframe = request.GET.get('timeframe', 'all')
+        category = request.GET.get('category', '')
+        priority = request.GET.get('priority', '')
+        status_filter = request.GET.get('status', '')
+        recurrence = request.GET.get('recurrence', '')
+
+        qs = Event.objects.filter(user=request.user, is_deleted=False).prefetch_related('reminders')
+        if q:
+            qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(location__icontains=q))
+        if category in dict(Event.CATEGORY_CHOICES):
+            qs = qs.filter(category=category)
+        if priority in dict(Event.PRIORITY_CHOICES):
+            qs = qs.filter(priority=priority)
+        if status_filter in dict(Event.STATUS_CHOICES):
+            qs = qs.filter(status=status_filter)
+        if recurrence == 'recurring':
+            qs = qs.filter(is_recurring=True)
+        elif recurrence == 'one_time':
+            qs = qs.filter(is_recurring=False)
+
+        decorated = [_decorate_event(ev, today) for ev in qs]
+        if timeframe == 'today':
+            decorated = [e for e in decorated if e.effective_date == today and e.status == 'UPCOMING']
+        elif timeframe == 'upcoming':
+            decorated = [e for e in decorated if e.effective_date >= today and e.status == 'UPCOMING']
+            decorated.sort(key=lambda e: (e.effective_date, e.time or timezone.datetime.max.time()))
+        elif timeframe == 'past':
+            decorated = [e for e in decorated if e.effective_date < today or e.status in ('COMPLETED', 'CANCELLED')]
+            decorated.sort(key=lambda e: e.effective_date, reverse=True)
+        else:
+            decorated.sort(key=lambda e: (0 if e.effective_date >= today else 1, e.effective_date))
+
+        paginator = Paginator(decorated, 15)
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        context.update({
+            'page_obj': page_obj,
+            'q': q,
+            'timeframe': timeframe,
+            'category': category,
+            'priority': priority,
+            'status_filter': status_filter,
+            'recurrence': recurrence,
+            'category_choices': Event.CATEGORY_CHOICES,
+            'priority_choices': Event.PRIORITY_CHOICES,
+            'status_choices': Event.STATUS_CHOICES,
+        })
+    else:
+        user_tz = get_user_timezone(request.user)
+        settings_obj = getattr(request.user, 'settings', None)
+
+        all_events = [
+            _decorate_event(ev, today)
+            for ev in Event.objects.filter(user=request.user, is_deleted=False).prefetch_related('reminders')
+        ]
+        upcoming_events = sorted(
+            [e for e in all_events if e.status == 'UPCOMING' and e.effective_date >= today],
+            key=lambda e: (e.effective_date, e.time or timezone.datetime.max.time(), e.title.lower()),
+        )
+        today_events = [e for e in upcoming_events if e.effective_date == today]
+        past_events = sorted(
+            [e for e in all_events if e.effective_date < today or e.status in ('COMPLETED', 'CANCELLED')],
+            key=lambda e: (e.effective_date, e.created_at),
+            reverse=True,
+        )
+
+        active_reminders_qs = EventReminder.objects.select_related('event').filter(
+            user=request.user,
+            is_deleted=False,
+        ).filter(Q(event__isnull=True) | Q(event__is_deleted=False))
+
+        due_unread = [
+            _decorate_reminder(r, user_tz, settings_obj)
+            for r in active_reminders_qs.filter(status='DISPATCHED').order_by('-dispatched_at', '-scheduled_for')
+        ]
+        pending_reminders = [
+            _decorate_reminder(r, user_tz, settings_obj)
+            for r in active_reminders_qs.filter(status='PENDING').order_by('scheduled_for')[:8]
+        ]
+        missed_count = active_reminders_qs.filter(status='EXPIRED').count()
+        push_status = PushDeliveryService.get_environment_status()
+
+        context.update({
+            'upcoming_events': upcoming_events[:10],
+            'upcoming_count': len(upcoming_events),
+            'today_events': today_events,
+            'today_count': len(today_events),
+            'past_events': past_events[:6],
+            'due_unread': due_unread,
+            'due_unread_count': len(due_unread),
+            'pending_reminders': pending_reminders,
+            'missed_count': missed_count,
+            'push_status': push_status,
+            'browser_notifications_enabled': bool(settings_obj and settings_obj.enable_browser_notifications),
+        })
+
+    return render(request, 'modules/events/workspace.html', context)
 
 
 @login_required
 def event_list_view(request):
-    EventReminderService.process_due_reminders(user=request.user)
-    today = get_user_today(request.user)
-
-    q = (request.GET.get('q') or '').strip()
-    timeframe = request.GET.get('timeframe', 'all')
-    category = request.GET.get('category', '')
-    priority = request.GET.get('priority', '')
-    status_filter = request.GET.get('status', '')
-    recurrence = request.GET.get('recurrence', '')
-
-    qs = Event.objects.filter(user=request.user, is_deleted=False).prefetch_related('reminders')
-    if q:
-        qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(location__icontains=q))
-    if category in dict(Event.CATEGORY_CHOICES):
-        qs = qs.filter(category=category)
-    if priority in dict(Event.PRIORITY_CHOICES):
-        qs = qs.filter(priority=priority)
-    if status_filter in dict(Event.STATUS_CHOICES):
-        qs = qs.filter(status=status_filter)
-    if recurrence == 'recurring':
-        qs = qs.filter(is_recurring=True)
-    elif recurrence == 'one_time':
-        qs = qs.filter(is_recurring=False)
-
-    decorated = [_decorate_event(ev, today) for ev in qs]
-    if timeframe == 'today':
-        decorated = [e for e in decorated if e.effective_date == today and e.status == 'UPCOMING']
-    elif timeframe == 'upcoming':
-        decorated = [e for e in decorated if e.effective_date >= today and e.status == 'UPCOMING']
-        decorated.sort(key=lambda e: (e.effective_date, e.time or timezone.datetime.max.time()))
-    elif timeframe == 'past':
-        decorated = [e for e in decorated if e.effective_date < today or e.status in ('COMPLETED', 'CANCELLED')]
-        decorated.sort(key=lambda e: e.effective_date, reverse=True)
-    else:
-        decorated.sort(key=lambda e: (0 if e.effective_date >= today else 1, e.effective_date))
-
-    paginator = Paginator(decorated, 15)
-    page_obj = paginator.get_page(request.GET.get('page'))
-
-    return render(request, 'modules/events/event_list.html', {
-        'page_obj': page_obj,
-        'today': today,
-        'q': q,
-        'timeframe': timeframe,
-        'category': category,
-        'priority': priority,
-        'status_filter': status_filter,
-        'recurrence': recurrence,
-        'category_choices': Event.CATEGORY_CHOICES,
-        'priority_choices': Event.PRIORITY_CHOICES,
-        'status_choices': Event.STATUS_CHOICES,
-    })
+    return _redirect_event_tab(request, 'all')
 
 
 @login_required

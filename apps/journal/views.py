@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
@@ -15,6 +16,15 @@ from apps.habits.services import get_user_today
 from .forms import JournalEntryForm
 from .models import JournalEntry
 from .services import JournalService
+
+
+VALID_JOURNAL_TABS = ('today', 'by-date')
+
+
+def _redirect_journal_tab(request, tab):
+    params = request.GET.copy()
+    params['tab'] = tab
+    return redirect(f"{reverse('journal:list')}?{params.urlencode()}")
 
 
 def _group_entries_by_date(entries):
@@ -27,92 +37,99 @@ def _group_entries_by_date(entries):
 @login_required
 def journal_list_view(request):
     """
-    Searchable, date-filterable Daily Journal timeline grouped chronologically by date,
-    allowing multiple reflections on any date.
+    Unified Daily Journal workspace with Timeline (?tab=today) and By Date (?tab=by-date) tabs.
     """
     today = get_user_today(request.user)
-    entries_qs = JournalEntry.objects.filter(user=request.user, is_deleted=False)
-
-    q = request.GET.get('q', '').strip()
-    date_filter = request.GET.get('date', '').strip()
-    date_from = request.GET.get('date_from', '').strip()
-    date_to = request.GET.get('date_to', '').strip()
-    section_filter = request.GET.get('section', '').strip()
-
-    if q:
-        entries_qs = entries_qs.filter(
-            Q(title__icontains=q)
-            | Q(thoughts__icontains=q)
-            | Q(experiences__icontains=q)
-            | Q(achievements__icontains=q)
-            | Q(mistakes__icontains=q)
-            | Q(reflections__icontains=q)
-        )
-
-    if date_filter:
-        try:
-            entries_qs = entries_qs.filter(date=date.fromisoformat(date_filter))
-        except ValueError:
-            pass
-    if date_from:
-        try:
-            entries_qs = entries_qs.filter(date__gte=date.fromisoformat(date_from))
-        except ValueError:
-            pass
-    if date_to:
-        try:
-            entries_qs = entries_qs.filter(date__lte=date.fromisoformat(date_to))
-        except ValueError:
-            pass
-
-    if section_filter in {'thoughts', 'experiences', 'achievements', 'mistakes', 'reflections'}:
-        entries_qs = entries_qs.exclude(**{section_filter: ''})
-
-    entries_qs = entries_qs.order_by('-date', '-created_at')
-    paginator = Paginator(entries_qs, 20)
-    page_obj = paginator.get_page(request.GET.get('page'))
-    date_groups = _group_entries_by_date(page_obj.object_list)
+    raw_tab = request.GET.get('tab', 'today').strip().lower()
+    if raw_tab in ('by-date', 'by_date'):
+        active_tab = 'by-date'
+    else:
+        active_tab = 'today'
 
     stats = JournalService.get_summary_metrics(request.user, target_date=today)
-
-    return render(request, 'modules/journal/entry_list.html', {
-        'page_obj': page_obj,
-        'date_groups': date_groups,
+    context = {
+        'active_tab': active_tab,
         'today_date': today,
         'stats': stats,
-        'q': q,
-        'date_filter': date_filter,
-        'date_from': date_from,
-        'date_to': date_to,
-        'section_filter': section_filter,
-    })
+    }
+
+    if active_tab == 'by-date':
+        date_str = request.GET.get('date', '').strip()
+        try:
+            target_date = date.fromisoformat(date_str) if date_str else today
+        except ValueError:
+            target_date = today
+
+        entries = list(
+            JournalEntry.objects.filter(user=request.user, is_deleted=False, date=target_date)
+            .order_by('-created_at')
+        )
+        context.update({
+            'target_date': target_date,
+            'is_today': target_date == today,
+            'prev_date': target_date - timedelta(days=1),
+            'next_date': target_date + timedelta(days=1),
+            'entries': entries,
+        })
+    else:
+        entries_qs = JournalEntry.objects.filter(user=request.user, is_deleted=False)
+
+        q = request.GET.get('q', '').strip()
+        date_filter = request.GET.get('date', '').strip()
+        date_from = request.GET.get('date_from', '').strip()
+        date_to = request.GET.get('date_to', '').strip()
+        section_filter = request.GET.get('section', '').strip()
+
+        if q:
+            entries_qs = entries_qs.filter(
+                Q(title__icontains=q)
+                | Q(thoughts__icontains=q)
+                | Q(experiences__icontains=q)
+                | Q(achievements__icontains=q)
+                | Q(mistakes__icontains=q)
+                | Q(reflections__icontains=q)
+            )
+
+        if date_filter:
+            try:
+                entries_qs = entries_qs.filter(date=date.fromisoformat(date_filter))
+            except ValueError:
+                pass
+        if date_from:
+            try:
+                entries_qs = entries_qs.filter(date__gte=date.fromisoformat(date_from))
+            except ValueError:
+                pass
+        if date_to:
+            try:
+                entries_qs = entries_qs.filter(date__lte=date.fromisoformat(date_to))
+            except ValueError:
+                pass
+
+        if section_filter in {'thoughts', 'experiences', 'achievements', 'mistakes', 'reflections'}:
+            entries_qs = entries_qs.exclude(**{section_filter: ''})
+
+        entries_qs = entries_qs.order_by('-date', '-created_at')
+        paginator = Paginator(entries_qs, 20)
+        page_obj = paginator.get_page(request.GET.get('page'))
+        date_groups = _group_entries_by_date(page_obj.object_list)
+
+        context.update({
+            'page_obj': page_obj,
+            'date_groups': date_groups,
+            'q': q,
+            'date_filter': date_filter,
+            'date_from': date_from,
+            'date_to': date_to,
+            'section_filter': section_filter,
+        })
+
+    return render(request, 'modules/journal/workspace.html', context)
 
 
 @login_required
 def journal_by_date_view(request):
-    """Focused Daily Journal view for inspecting or adding multiple entries on one calendar date."""
-    today = get_user_today(request.user)
-    date_str = request.GET.get('date', '').strip()
-    try:
-        target_date = date.fromisoformat(date_str) if date_str else today
-    except ValueError:
-        target_date = today
-
-    entries = list(
-        JournalEntry.objects.filter(user=request.user, is_deleted=False, date=target_date)
-        .order_by('-created_at')
-    )
-    prev_date = target_date - timedelta(days=1)
-    next_date = target_date + timedelta(days=1)
-
-    return render(request, 'modules/journal/entry_by_date.html', {
-        'target_date': target_date,
-        'today_date': today,
-        'is_today': target_date == today,
-        'prev_date': prev_date,
-        'next_date': next_date,
-        'entries': entries,
-    })
+    return _redirect_journal_tab(request, 'by-date')
 
 
 @login_required

@@ -6,7 +6,7 @@
 {% block content %}
 <div class="flex flex-col gap-4 form-sheet-narrow" style="max-width: 600px; margin: 0 auto;">
   <div>
-    <a href="{% url 'notes:categories' %}" class="back-link">
+    <a href="{% url 'notes:list' %}?tab=categories" class="back-link">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="15 18 9 12 15 6"></polyline>
       </svg>
@@ -43,7 +43,7 @@
         </div>
       </div>
       <div class="form-footer">
-        <a href="{% url 'notes:categories' %}" class="btn btn-secondary">Cancel</a>
+        <a href="{% url 'notes:list' %}?tab=categories" class="btn btn-secondary">Cancel</a>
         <button type="submit" class="btn btn-primary">{% if is_create %}Create Category{% else %}Save Changes{% endif %}</button>
       </div>
     </form>

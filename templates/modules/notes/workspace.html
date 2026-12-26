@@ -1,0 +1,209 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+
+{% block title %}{% if active_tab == 'categories' %}Note Categories - {% endif %}Notes - LifeManager{% endblock %}
+{% block breadcrumb %}Knowledge &amp; Study / Notes / {% if active_tab == 'categories' %}Categories{% else %}All Notes{% endif %}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Notes</h1>
+      <p class="page-subtitle flex flex-wrap gap-3">
+        <span>{{ total_count }} note{{ total_count|pluralize }}</span>
+        <span>{{ pinned_count }} pinned</span>
+        <span>{{ categories_count }} categor{{ categories_count|pluralize:"y,ies" }}</span>
+      </p>
+    </div>
+    <div class="page-actions">
+      {% if active_tab == 'categories' %}
+        <a href="{% url 'notes:category_create' %}" class="btn btn-primary btn-sm">+ New Category</a>
+        <a href="{% url 'notes:tags' %}" class="btn btn-secondary btn-sm">Tags</a>
+        <a href="{% url 'notes:create' %}" class="btn btn-secondary btn-sm">+ New Note</a>
+      {% else %}
+        <a href="{% url 'notes:tags' %}" class="btn btn-secondary btn-sm">Tags</a>
+        <a href="{% url 'notes:create' %}" class="btn btn-primary btn-sm">+ New Note</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <nav class="workspace-tabs" aria-label="Notes workspace sections" role="tablist">
+    <a href="{% url 'notes:list' %}?tab=list" class="workspace-tab {% if active_tab == 'list' %}is-active{% endif %}" role="tab" aria-selected="{% if active_tab == 'list' %}true{% else %}false{% endif %}">
+      <span>All Notes</span>
+      <span class="workspace-tab-count font-mono tabular-nums">{{ total_count }}</span>
+    </a>
+    <a href="{% url 'notes:list' %}?tab=categories" class="workspace-tab {% if active_tab == 'categories' %}is-active{% endif %}" role="tab" aria-selected="{% if active_tab == 'categories' %}true{% else %}false{% endif %}">
+      <span>Categories</span>
+      <span class="workspace-tab-count font-mono tabular-nums">{{ categories_count }}</span>
+    </a>
+  </nav>
+
+  {% if active_tab == 'list' %}
+    {% url 'notes:list' as filter_clear_url %}
+    {% count_filters 'q' 'category_filter' 'tag_filter' 'pinned_filter' sort_by='-pinned_updated' as active_filters %}
+    <div class="mobile-filter-wrap" data-filter-collapsible>
+      {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='notes-filter-panel' %}
+      <div id="notes-filter-panel" class="mobile-filter-panel" data-filter-panel>
+        <form method="get" action="{% url 'notes:list' %}" class="filter-bar">
+          <input type="hidden" name="tab" value="list">
+          <div class="filter-grid">
+            <div>
+              <label class="form-label text-xs" for="note-q">Search</label>
+              <input id="note-q" type="text" name="q" value="{{ q }}" placeholder="Title, content, category, tag..." class="form-input">
+            </div>
+            <div>
+              <label class="form-label text-xs" for="note-cat">Category</label>
+              <select id="note-cat" name="category" class="form-input">
+                <option value="" {% if not category_filter %}selected{% endif %}>All Categories</option>
+                {% for cat in categories %}
+                  <option value="{{ cat.pk }}" {% if category_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }} ({{ cat.note_count }})</option>
+                {% endfor %}
+                <option value="uncategorized" {% if category_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="note-tag">Tag</label>
+              <select id="note-tag" name="tag" class="form-input">
+                <option value="" {% if not tag_filter %}selected{% endif %}>All Tags</option>
+                {% for tag in tags %}
+                  <option value="{{ tag.pk }}" {% if tag_filter == tag.pk|stringformat:"s" %}selected{% endif %}>#{{ tag.name }} ({{ tag.note_count }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="note-pin">Pinned</label>
+              <select id="note-pin" name="pinned" class="form-input">
+                <option value="" {% if not pinned_filter %}selected{% endif %}>All Notes</option>
+                <option value="pinned" {% if pinned_filter == 'pinned' %}selected{% endif %}>Pinned Only</option>
+                <option value="unpinned" {% if pinned_filter == 'unpinned' %}selected{% endif %}>Unpinned Only</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="note-sort">Sort</label>
+              <select id="note-sort" name="sort" class="form-input">
+                <option value="-pinned_updated" {% if sort_by == '-pinned_updated' %}selected{% endif %}>Pinned + Recently Edited</option>
+                <option value="-updated_at" {% if sort_by == '-updated_at' %}selected{% endif %}>Recently Edited</option>
+                <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Newest Created</option>
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title (A-Z)</option>
+              </select>
+            </div>
+          </div>
+          <div class="filter-actions" style="margin-top: 0.875rem;">
+            <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+            <a href="{% url 'notes:list' %}" class="btn btn-secondary btn-sm">Clear</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% if page_obj.object_list %}
+      <div class="split-auto" style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); align-items: stretch;">
+        {% for note in page_obj.object_list %}
+        <article class="card flex flex-col justify-between gap-4">
+          <div class="flex flex-col gap-2">
+            <div class="flex justify-between items-start gap-2">
+              <div class="flex items-center gap-2 flex-wrap min-w-0">
+                {% if note.is_pinned %}
+                  <span class="badge badge-warning">Pinned</span>
+                {% endif %}
+                <span class="chip">
+                  <span class="chip-dot" style="background-color: {{ note.effective_category_color }};"></span>
+                  {{ note.effective_category_name }}
+                </span>
+              </div>
+
+              <form method="post" action="{% url 'notes:toggle_pin' note.pk %}" style="margin: 0; flex-shrink: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-secondary btn-sm" style="min-height: 26px; padding: 0.15rem 0.55rem; font-size: 0.75rem;" title="{% if note.is_pinned %}Unpin note{% else %}Pin note{% endif %}">
+                  {% if note.is_pinned %}Unpin{% else %}Pin{% endif %}
+                </button>
+              </form>
+            </div>
+
+            <a href="{% url 'notes:detail' note.pk %}" style="color: var(--text-main);">
+              <h2 class="card-title" style="font-size: 1.0625rem; word-break: break-word;">{{ note.title }}</h2>
+            </a>
+
+            <p class="text-sm text-muted" style="white-space: pre-line; margin: 0; word-break: break-word;">{{ note.excerpt }}</p>
+
+            {% if note.active_tags %}
+            <div class="flex flex-wrap gap-2" style="margin-top: 0.25rem;">
+              {% for tag in note.active_tags %}
+              <a href="{% url 'notes:list' %}?tab=list&tag={{ tag.pk }}" class="chip" style="font-size: 0.72rem; text-decoration: none;">
+                <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+                #{{ tag.name }}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="flex justify-between items-center gap-2 flex-wrap" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
+            <span class="text-xs text-muted font-mono tabular-nums">Edited {{ note.updated_at|date:"M j, Y H:i" }}</span>
+            <div class="flex gap-2">
+              <a href="{% url 'notes:detail' note.pk %}" class="btn btn-secondary btn-sm">Open</a>
+              <a href="{% url 'notes:edit' note.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+            </div>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+
+      {% if page_obj.has_other_pages %}
+      <div class="pagination-bar card" style="justify-content: center; padding: 0.75rem;">
+        {% if page_obj.has_previous %}
+          <a href="{% url 'notes:list' %}?tab=list&page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}&category={{ category_filter }}&tag={{ tag_filter }}&pinned={{ pinned_filter }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Previous</a>
+        {% endif %}
+        <span class="text-xs text-muted font-mono tabular-nums" style="padding: 0 0.5rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a href="{% url 'notes:list' %}?tab=list&page={{ page_obj.next_page_number }}&q={{ q|urlencode }}&category={{ category_filter }}&tag={{ tag_filter }}&pinned={{ pinned_filter }}&sort={{ sort_by }}" class="btn btn-secondary btn-sm">Next</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    {% else %}
+      <div class="card empty-state">
+        <div class="empty-state-title">No Notes Found</div>
+        <p class="text-sm text-muted" style="margin-bottom: 1rem;">Create categorized notes, tag ideas, and pin key references for quick access.</p>
+        <a href="{% url 'notes:create' %}" class="btn btn-primary btn-sm">+ Create First Note</a>
+      </div>
+    {% endif %}
+  {% else %}
+    {% if categories %}
+    <div class="split-auto" style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));">
+      {% for cat in categories %}
+      <div class="card flex flex-col justify-between gap-4">
+        <div class="flex flex-col gap-2">
+          <div class="flex justify-between items-start gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="swatch-dot" style="background-color: {{ cat.color }};"></span>
+              <h2 class="card-title" style="margin: 0; overflow-wrap: anywhere;">{{ cat.name }}</h2>
+            </div>
+            <span class="badge badge-secondary font-mono tabular-nums">{{ cat.color }}</span>
+          </div>
+          <div class="flex flex-wrap gap-3 text-xs text-muted">
+            <span>{{ cat.note_count }} note{{ cat.note_count|pluralize }}</span>
+            <span>Icon: {{ cat.icon }}</span>
+          </div>
+          {% if cat.description %}
+          <p class="text-xs text-muted" style="margin: 0.25rem 0 0;">{{ cat.description }}</p>
+          {% endif %}
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <a href="{% url 'notes:category_detail' cat.pk %}" class="btn btn-secondary btn-sm">View Notes</a>
+          <a href="{% url 'notes:category_edit' cat.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+          <a href="{% url 'notes:category_delete' cat.pk %}" class="btn btn-danger btn-sm">Delete</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card empty-state">
+      <p class="text-sm text-muted" style="margin-bottom: 1rem;">No note categories created yet.</p>
+      <a href="{% url 'notes:category_create' %}" class="btn btn-primary btn-sm">+ Create Category</a>
+    </div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

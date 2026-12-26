@@ -242,14 +242,14 @@ class NotesModuleTests(TestCase):
             self.assertEqual(self.client.post(post_url).status_code, 404)
 
     def test_notes_categories_and_tags_http_crud_e2e(self):
-        # Create category via POST
+        # Create category via POST -> redirects into unified categories tab
         cat_resp = self.client.post(reverse('notes:category_create'), {
             'name': 'Deep Guides',
             'description': 'Technical guides',
             'color': '#0ea5e9',
             'icon': 'book',
         })
-        self.assertRedirects(cat_resp, reverse('notes:categories'))
+        self.assertRedirects(cat_resp, f"{reverse('notes:list')}?tab=categories")
         new_cat = NoteCategory.objects.get(user=self.user_a, name='Deep Guides')
 
         # Create tag via POST
@@ -287,19 +287,19 @@ class NotesModuleTests(TestCase):
         self.assertEqual(created_note.revisions.count(), 2)
 
         # Delete Category safely via POST without deleting Note
-        # First verify editing category via POST updates note snapshots
+        # First verify editing category via POST updates note snapshots and redirects to categories tab
         cat_edit_resp = self.client.post(reverse('notes:category_edit', args=[new_cat.pk]), {
             'name': 'Deep Guides Renamed',
             'description': 'Technical guides',
             'color': '#0284c7',
             'icon': 'book',
         })
-        self.assertRedirects(cat_edit_resp, reverse('notes:categories'))
+        self.assertRedirects(cat_edit_resp, f"{reverse('notes:list')}?tab=categories")
         created_note.refresh_from_db()
         self.assertEqual(created_note.category_name_snapshot, 'Deep Guides Renamed')
 
         del_cat_resp = self.client.post(reverse('notes:category_delete', args=[new_cat.pk]), {})
-        self.assertRedirects(del_cat_resp, reverse('notes:categories'))
+        self.assertRedirects(del_cat_resp, f"{reverse('notes:list')}?tab=categories")
         created_note.refresh_from_db()
         self.assertFalse(created_note.is_deleted)
         self.assertEqual(created_note.effective_category_name, 'Deep Guides Renamed')
@@ -309,3 +309,38 @@ class NotesModuleTests(TestCase):
         self.assertRedirects(del_note_resp, reverse('notes:list'))
         created_note.refresh_from_db()
         self.assertTrue(created_note.is_deleted)
+
+    def test_unified_notes_workspace_tabs_redirects_and_isolation(self):
+        from urllib.parse import parse_qs, urlparse
+
+        note_a = NoteService.create_note(
+            self.user_a, title='Alpha System Notes', content='Distributed systems patterns', category=self.cat_work
+        )
+        cat_b = NoteService.create_category(self.user_b, name='Secret Category B')
+        NoteService.create_note(self.user_b, title='Secret Note B', content='Confidential B content', category=cat_b)
+
+        for tab in ('list', 'categories', 'unknown_fallback'):
+            resp = self.client.get(reverse('notes:list'), {'tab': tab})
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'class="workspace-tabs"')
+            self.assertNotContains(resp, 'Secret Note B')
+            self.assertNotContains(resp, 'Secret Category B')
+
+        self.assertContains(self.client.get(reverse('notes:list'), {'tab': 'list'}), note_a.title)
+        self.assertContains(self.client.get(reverse('notes:list'), {'tab': 'categories'}), self.cat_work.name)
+
+        redir = self.client.get(reverse('notes:categories'), {'q': 'arch'})
+        self.assertEqual(redir.status_code, 302)
+        parsed = urlparse(redir['Location'])
+        self.assertEqual(parsed.path, reverse('notes:list'))
+        qs = parse_qs(parsed.query)
+        self.assertEqual(qs.get('tab'), ['categories'])
+        self.assertEqual(qs.get('q'), ['arch'])
+        self.assertEqual(self.client.get(reverse('notes:categories'), {'q': 'arch'}, follow=True).status_code, 200)
+
+        self.client.force_login(self.user_b)
+        for tab in ('list', 'categories'):
+            other_ws = self.client.get(reverse('notes:list'), {'tab': tab})
+            self.assertEqual(other_ws.status_code, 200)
+            self.assertNotContains(other_ws, note_a.title)
+            self.assertNotContains(other_ws, self.cat_work.name)

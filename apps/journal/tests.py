@@ -97,7 +97,7 @@ class JournalModuleTests(TestCase):
         self.assertContains(res_sec, 'Nov 20, 2026')
         self.assertNotContains(res_sec, '10k walking goal')
 
-        res_by_date = self.client.get(reverse('journal:by_date'), {'date': d1.isoformat()})
+        res_by_date = self.client.get(reverse('journal:list'), {'tab': 'by-date', 'date': d1.isoformat()})
         self.assertEqual(res_by_date.status_code, 200)
         self.assertContains(res_by_date, 'Deep thought on learning Django signals.')
         self.assertNotContains(res_by_date, '10k walking goal')
@@ -222,3 +222,49 @@ class JournalModuleTests(TestCase):
         self.assertTrue(
             RecycleBinItem.objects.filter(user=self.user_a, record_id=created.pk, module_name='journal').exists()
         )
+
+    def test_unified_journal_workspace_tabs_redirects_and_isolation(self):
+        from urllib.parse import parse_qs, urlparse
+
+        d1 = date(2026, 11, 20)
+        JournalService.create_entry(
+            user=self.user_a,
+            entry_date=d1,
+            title='Alpha Daily Entry',
+            thoughts='Focused on deep architecture.',
+        )
+        JournalService.create_entry(
+            user=self.user_b,
+            entry_date=d1,
+            title='Secret UserB Entry',
+            thoughts='Confidential B reflection.',
+        )
+
+        for tab in ('today', 'by-date', 'by_date', 'unknown'):
+            params = {'tab': tab}
+            if 'date' in tab:
+                params['date'] = d1.isoformat()
+            resp = self.client.get(reverse('journal:list'), params)
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'class="workspace-tabs"')
+            self.assertContains(resp, 'Alpha Daily Entry')
+            self.assertNotContains(resp, 'Secret UserB Entry')
+
+        redir = self.client.get(reverse('journal:by_date'), {'date': d1.isoformat()})
+        self.assertEqual(redir.status_code, 302)
+        parsed = urlparse(redir['Location'])
+        self.assertEqual(parsed.path, reverse('journal:list'))
+        qs = parse_qs(parsed.query)
+        self.assertEqual(qs.get('tab'), ['by-date'])
+        self.assertEqual(qs.get('date'), [d1.isoformat()])
+        self.assertEqual(
+            self.client.get(reverse('journal:by_date'), {'date': d1.isoformat()}, follow=True).status_code,
+            200,
+        )
+
+        self.client.force_login(self.user_b)
+        for tab in ('today', 'by-date'):
+            other_resp = self.client.get(reverse('journal:list'), {'tab': tab, 'date': d1.isoformat()})
+            self.assertEqual(other_resp.status_code, 200)
+            self.assertNotContains(other_resp, 'Alpha Daily Entry')
+            self.assertNotContains(other_resp, 'Focused on deep architecture.')

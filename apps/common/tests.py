@@ -1472,13 +1472,25 @@ class MobileFilterToggleMarkupTests(TestCase):
         self.assertNotIn('<span>Subjects &amp; Syllabus</span>', html)
         self.assertNotIn('<span>Study Planner</span>', html)
         self.assertNotIn('<span>Study Hours Log</span>', html)
+        self.assertIn('<span>Habits</span>', html)
+        self.assertNotIn('<span>Habit Analytics</span>', html)
+        self.assertIn('<span>Events</span>', html)
+        self.assertIn('<span>Reminders &amp; Alerts</span>', html)
+        self.assertNotIn('<span>Events Hub</span>', html)
+        self.assertNotIn('<span>All Events</span>', html)
+        self.assertIn('<span>Notes</span>', html)
+        self.assertIn('<span>Tags</span>', html)
+        self.assertNotIn('<span>Note Categories</span>', html)
+        self.assertIn('<span>Journal</span>', html)
+        self.assertNotIn('<span>Daily Journal</span>', html)
+        self.assertNotIn('<span>Journal By Date</span>', html)
 
     def test_mobile_filter_panels_collapsed_markup_and_active_counts_across_modules(self):
         unfiltered_urls = [
             reverse('tasks:list'),
             reverse('habits:list'),
             reverse('goals:list'),
-            reverse('events:list'),
+            f"{reverse('events:dashboard')}?tab=all",
             f"{reverse('finance:dashboard')}?tab=transactions",
             f"{reverse('finance:dashboard')}?tab=debts",
             reverse('notes:list'),
@@ -1502,7 +1514,9 @@ class MobileFilterToggleMarkupTests(TestCase):
             (reverse('tasks:list'), {'q': 'alpha', 'priority': 'HIGH'}, '2'),
             (reverse('habits:list'), {'q': 'run'}, '1'),
             (reverse('goals:list'), {'state': 'archived', 'sort': '-progress'}, '2'),
-            (reverse('events:list'), {'timeframe': 'today', 'priority': 'HIGH'}, '2'),
+            (reverse('events:dashboard'), {'tab': 'all', 'timeframe': 'today', 'priority': 'HIGH'}, '2'),
+            (reverse('notes:list'), {'q': 'arch', 'pinned': 'pinned'}, '2'),
+            (reverse('journal:list'), {'q': 'focus', 'section': 'thoughts'}, '2'),
             (reverse('finance:dashboard'), {'tab': 'transactions', 'q': 'coffee', 'type': 'EXPENSE'}, '2'),
             (reverse('finance:dashboard'), {'tab': 'debts', 'type': 'LENT', 'status': 'UNPAID'}, '2'),
             (reverse('common:activity_log'), {'action': 'CREATE', 'q': 'Record'}, '2'),

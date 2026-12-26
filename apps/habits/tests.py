@@ -1,9 +1,11 @@
 import datetime
+from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.models import RecycleBinItem, ActivityLog, Tag
@@ -358,9 +360,10 @@ class HabitViewsSearchAndIsolationTests(HabitsBaseTestCase):
         tag = Tag.objects.create(user=self.user1, name='Coding')
         h = HabitService.create_habit(self.user1, 'Algorithm Practice', tags=[tag], start_date=datetime.date(2026, 11, 1))
 
-        # Alice can view list, analytics, detail; retired category URLs return 404
+        # Alice can view list, analytics tab, legacy analytics redirect, detail; retired category URLs return 404
         self.assertEqual(self.client1.get('/habits/').status_code, 200)
-        self.assertEqual(self.client1.get('/habits/analytics/').status_code, 200)
+        self.assertEqual(self.client1.get('/habits/?tab=analytics').status_code, 200)
+        self.assertEqual(self.client1.get('/habits/analytics/', follow=True).status_code, 200)
         self.assertEqual(self.client1.get(f'/habits/{h.id}/').status_code, 200)
         self.assertEqual(self.client1.get('/habits/categories/').status_code, 404)
 
@@ -638,5 +641,32 @@ class HabitRescheduleAnchorAndSyncRegressionTests(HabitsBaseTestCase):
         self.client1.get(f'/habits/{h_daily.id}/')
         HabitService.sync_missed_occurrences(self.user1)
         self.assertEqual(HabitLog.objects.filter(user=self.user1).count(), before_count)
+
+    def test_unified_habits_workspace_tabs_redirects_and_isolation(self):
+        h1 = HabitService.create_habit(self.user1, 'Morning Mobility', frequency='DAILY')
+        HabitService.complete_habit(self.user1, h1, target_date=get_user_today(self.user1))
+        HabitService.create_habit(self.user2, 'Private User2 Habit', frequency='DAILY')
+
+        for tab in ('list', 'analytics', 'invalid_tab'):
+            resp = self.client1.get(reverse('habits:list'), {'tab': tab})
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'class="workspace-tabs"')
+            self.assertContains(resp, h1.title)
+            self.assertNotContains(resp, 'Private User2 Habit')
+
+        redir = self.client1.get(reverse('habits:analytics'), {'period': '30d'})
+        self.assertEqual(redir.status_code, 302)
+        parsed = urlparse(redir['Location'])
+        self.assertEqual(parsed.path, reverse('habits:list'))
+        qs = parse_qs(parsed.query)
+        self.assertEqual(qs.get('tab'), ['analytics'])
+        self.assertEqual(qs.get('period'), ['30d'])
+        self.assertEqual(self.client1.get(reverse('habits:analytics'), {'period': '30d'}, follow=True).status_code, 200)
+
+        for tab in ('list', 'analytics'):
+            other_resp = self.client2.get(reverse('habits:list'), {'tab': tab})
+            self.assertEqual(other_resp.status_code, 200)
+            self.assertNotContains(other_resp, h1.title)
+
 
 

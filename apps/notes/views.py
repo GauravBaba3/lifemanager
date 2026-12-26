@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
@@ -12,6 +13,22 @@ from apps.common.models import Tag
 from .forms import NoteCategoryForm, NoteForm, TagForm
 from .models import Note, NoteCategory, NoteRevision
 from .services import NoteService
+
+
+VALID_NOTE_TABS = ('list', 'categories')
+
+
+def _note_tab_url(tab='list'):
+    base = reverse('notes:list')
+    if tab and tab != 'list':
+        return f'{base}?tab={tab}'
+    return base
+
+
+def _redirect_note_tab(request, tab):
+    params = request.GET.copy()
+    params['tab'] = tab
+    return redirect(f"{reverse('notes:list')}?{params.urlencode()}")
 
 
 def _safe_next_url(request, default_url):
@@ -23,73 +40,85 @@ def _safe_next_url(request, default_url):
 
 @login_required
 def note_list_view(request):
-    notes_qs = (
-        Note.objects.select_related('category')
-        .prefetch_related('tags')
-        .filter(user=request.user, is_deleted=False)
-    )
-
-    q = request.GET.get('q', '').strip()
-    category_filter = request.GET.get('category', '').strip()
-    tag_filter = request.GET.get('tag', '').strip()
-    pinned_filter = request.GET.get('pinned', '').strip()
-    sort_by = request.GET.get('sort', '-pinned_updated').strip()
-
-    if q:
-        notes_qs = notes_qs.filter(
-            Q(title__icontains=q)
-            | Q(content__icontains=q)
-            | Q(category_name_snapshot__icontains=q)
-            | Q(tags__name__icontains=q)
-        ).distinct()
-
-    if category_filter == 'uncategorized':
-        notes_qs = notes_qs.filter(category__isnull=True)
-    elif category_filter:
-        notes_qs = notes_qs.filter(category_id=category_filter)
-
-    if tag_filter:
-        notes_qs = notes_qs.filter(tags__id=tag_filter, tags__is_deleted=False).distinct()
-
-    if pinned_filter == 'pinned':
-        notes_qs = notes_qs.filter(is_pinned=True)
-    elif pinned_filter == 'unpinned':
-        notes_qs = notes_qs.filter(is_pinned=False)
-
-    sort_map = {
-        '-pinned_updated': ('-is_pinned', '-pinned_at', '-updated_at'),
-        '-updated_at': ('-updated_at',),
-        '-created_at': ('-created_at',),
-        'title': ('-is_pinned', 'title'),
-    }
-    notes_qs = notes_qs.order_by(*sort_map.get(sort_by, ('-is_pinned', '-pinned_at', '-updated_at')))
+    raw_tab = request.GET.get('tab', 'list').strip().lower()
+    active_tab = raw_tab if raw_tab in VALID_NOTE_TABS else 'list'
 
     all_active = Note.objects.filter(user=request.user, is_deleted=False)
     total_count = all_active.count()
     pinned_count = all_active.filter(is_pinned=True).count()
+    categories = list(
+        NoteCategory.objects.filter(user=request.user).annotate(
+            note_count=Count('notes', filter=Q(notes__is_deleted=False))
+        ).order_by('name')
+    )
 
-    paginator = Paginator(notes_qs, 18)
-    page_obj = paginator.get_page(request.GET.get('page'))
-
-    categories = NoteCategory.objects.filter(user=request.user).annotate(
-        note_count=Count('notes', filter=Q(notes__is_deleted=False))
-    ).order_by('name')
-    tags = Tag.objects.filter(user=request.user, is_deleted=False).annotate(
-        note_count=Count('notes', filter=Q(notes__is_deleted=False))
-    ).order_by('name')
-
-    return render(request, 'modules/notes/note_list.html', {
-        'page_obj': page_obj,
+    context = {
+        'active_tab': active_tab,
         'total_count': total_count,
         'pinned_count': pinned_count,
         'categories': categories,
-        'tags': tags,
-        'q': q,
-        'category_filter': category_filter,
-        'tag_filter': tag_filter,
-        'pinned_filter': pinned_filter,
-        'sort_by': sort_by,
-    })
+        'categories_count': len(categories),
+    }
+
+    if active_tab == 'list':
+        notes_qs = (
+            Note.objects.select_related('category')
+            .prefetch_related('tags')
+            .filter(user=request.user, is_deleted=False)
+        )
+
+        q = request.GET.get('q', '').strip()
+        category_filter = request.GET.get('category', '').strip()
+        tag_filter = request.GET.get('tag', '').strip()
+        pinned_filter = request.GET.get('pinned', '').strip()
+        sort_by = request.GET.get('sort', '-pinned_updated').strip()
+
+        if q:
+            notes_qs = notes_qs.filter(
+                Q(title__icontains=q)
+                | Q(content__icontains=q)
+                | Q(category_name_snapshot__icontains=q)
+                | Q(tags__name__icontains=q)
+            ).distinct()
+
+        if category_filter == 'uncategorized':
+            notes_qs = notes_qs.filter(category__isnull=True)
+        elif category_filter:
+            notes_qs = notes_qs.filter(category_id=category_filter)
+
+        if tag_filter:
+            notes_qs = notes_qs.filter(tags__id=tag_filter, tags__is_deleted=False).distinct()
+
+        if pinned_filter == 'pinned':
+            notes_qs = notes_qs.filter(is_pinned=True)
+        elif pinned_filter == 'unpinned':
+            notes_qs = notes_qs.filter(is_pinned=False)
+
+        sort_map = {
+            '-pinned_updated': ('-is_pinned', '-pinned_at', '-updated_at'),
+            '-updated_at': ('-updated_at',),
+            '-created_at': ('-created_at',),
+            'title': ('-is_pinned', 'title'),
+        }
+        notes_qs = notes_qs.order_by(*sort_map.get(sort_by, ('-is_pinned', '-pinned_at', '-updated_at')))
+
+        paginator = Paginator(notes_qs, 18)
+        page_obj = paginator.get_page(request.GET.get('page'))
+        tags = Tag.objects.filter(user=request.user, is_deleted=False).annotate(
+            note_count=Count('notes', filter=Q(notes__is_deleted=False))
+        ).order_by('name')
+
+        context.update({
+            'page_obj': page_obj,
+            'tags': tags,
+            'q': q,
+            'category_filter': category_filter,
+            'tag_filter': tag_filter,
+            'pinned_filter': pinned_filter,
+            'sort_by': sort_by,
+        })
+
+    return render(request, 'modules/notes/workspace.html', context)
 
 
 @login_required
@@ -216,12 +245,7 @@ def note_restore_revision_view(request, pk, rev_id):
 
 @login_required
 def category_list_view(request):
-    categories = NoteCategory.objects.filter(user=request.user).annotate(
-        note_count=Count('notes', filter=Q(notes__is_deleted=False))
-    ).order_by('name')
-    return render(request, 'modules/notes/category_list.html', {
-        'categories': categories,
-    })
+    return _redirect_note_tab(request, 'categories')
 
 
 @login_required
@@ -239,7 +263,7 @@ def category_create_view(request):
                     icon=cleaned.get('icon', 'file-text'),
                 )
                 messages.success(request, _("Note category created."))
-                return redirect('notes:categories')
+                return redirect(_note_tab_url('categories'))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -276,7 +300,7 @@ def category_edit_view(request, pk):
                     icon=cleaned.get('icon', 'file-text'),
                 )
                 messages.success(request, _("Note category updated."))
-                return redirect('notes:categories')
+                return redirect(_note_tab_url('categories'))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -301,7 +325,7 @@ def category_delete_view(request, pk):
         reassign_to = get_object_or_404(NoteCategory, pk=reassign_id, user=request.user) if reassign_id else None
         NoteService.delete_category(request.user, category, reassign_to=reassign_to)
         messages.success(request, _("Note category deleted cleanly while preserving notes."))
-        return redirect('notes:categories')
+        return redirect(_note_tab_url('categories'))
 
     return render(request, 'modules/notes/category_confirm_delete.html', {
         'category': category,

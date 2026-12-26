@@ -419,9 +419,10 @@ class ReminderDeliveryPushPrivacyRecycleSearchTests(TestCase, EventsBaseMixin):
         ev = Event.objects.get(user=self.user, title='Annual Tax Filing Deadline')
         self.assertEqual(ev.reminders.count(), 2)
 
-        # Dashboard, list, detail, notifications pages render 200 and respect notification setting flag
+        # Dashboard/workspace, legacy redirect, detail, notifications pages render cleanly
         self.assertEqual(owner_client.get(reverse('events:dashboard')).status_code, 200)
-        self.assertEqual(owner_client.get(reverse('events:list')).status_code, 200)
+        self.assertEqual(owner_client.get(reverse('events:dashboard'), {'tab': 'all'}).status_code, 200)
+        self.assertEqual(owner_client.get(reverse('events:list'), follow=True).status_code, 200)
         self.assertEqual(owner_client.get(reverse('events:detail', args=[ev.pk])).status_code, 200)
         r_notif = owner_client.get(reverse('events:notifications'))
         self.assertEqual(r_notif.status_code, 200)
@@ -561,6 +562,54 @@ class ReminderDeliveryPushPrivacyRecycleSearchTests(TestCase, EventsBaseMixin):
             self.assertEqual(r_unsub.status_code, 200)
             self.assertEqual(r_unsub.json()['deactivated'], 1)
             self.assertEqual(PushSubscription.objects.filter(user=self.user, is_active=True).count(), 0)
+
+    def test_unified_events_workspace_tabs_redirects_and_isolation(self):
+        from urllib.parse import parse_qs, urlparse
+
+        other = self._create_user(email='events-tab-other@example.com', username='events_tab_other')
+        future_date = timezone.localdate() + timedelta(days=2)
+        owner_ev = EventService.create_event(
+            user=self.user,
+            title='Owner Board Review',
+            date=future_date,
+            priority='HIGH',
+        )
+        other_ev = EventService.create_event(
+            user=other,
+            title='Private Other Review',
+            date=future_date,
+            priority='HIGH',
+        )
+
+        owner_client = Client()
+        owner_client.force_login(self.user)
+        for tab in ('hub', 'all', 'list', 'invalid_tab'):
+            resp = owner_client.get(reverse('events:dashboard'), {'tab': tab})
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, 'class="workspace-tabs"')
+            self.assertContains(resp, owner_ev.title)
+            self.assertNotContains(resp, other_ev.title)
+
+        redir = owner_client.get(reverse('events:list'), {'timeframe': 'upcoming', 'priority': 'HIGH'})
+        self.assertEqual(redir.status_code, 302)
+        parsed = urlparse(redir['Location'])
+        self.assertEqual(parsed.path, reverse('events:dashboard'))
+        qs = parse_qs(parsed.query)
+        self.assertEqual(qs.get('tab'), ['all'])
+        self.assertEqual(qs.get('timeframe'), ['upcoming'])
+        self.assertEqual(qs.get('priority'), ['HIGH'])
+        self.assertEqual(
+            owner_client.get(reverse('events:list'), {'timeframe': 'upcoming', 'priority': 'HIGH'}, follow=True).status_code,
+            200,
+        )
+
+        other_client = Client()
+        other_client.force_login(other)
+        for tab in ('hub', 'all'):
+            other_resp = other_client.get(reverse('events:dashboard'), {'tab': tab})
+            self.assertEqual(other_resp.status_code, 200)
+            self.assertContains(other_resp, other_ev.title)
+            self.assertNotContains(other_resp, owner_ev.title)
 
     def test_notifications_center_push_ui_gates_and_never_exposes_private_secrets(self):
         client = Client()

@@ -263,7 +263,7 @@
     <div class="ledger-sheet">
       <div class="ledger-header">
         <h2 class="ledger-title">Daily Journal Check-In</h2>
-        <a href="{% url 'journal:by_date' %}?date={{ today|date:'Y-m-d' }}" class="text-xs font-semibold" style="color: var(--color-primary);">Open Entry</a>
+        <a href="{% url 'journal:list' %}?tab=by-date&date={{ today|date:'Y-m-d' }}" class="text-xs font-semibold" style="color: var(--color-primary);">Open Entry</a>
       </div>
       {% if today_journal %}
       <div class="card-body flex flex-col gap-2" style="padding: 1rem 1.25rem;">
@@ -282,7 +282,7 @@
       <div class="empty-state">
         <div class="empty-state-title">No journal entry yet</div>
         <p class="empty-state-text">Capture a quick daily check-in for {{ today|date:"M j, Y" }}.</p>
-        <a href="{% url 'journal:by_date' %}?date={{ today|date:'Y-m-d' }}" class="btn btn-primary btn-sm">Write Today's Journal</a>
+        <a href="{% url 'journal:list' %}?tab=by-date&date={{ today|date:'Y-m-d' }}" class="btn btn-primary btn-sm">Write Today's Journal</a>
       </div>
       {% endif %}
     </div>

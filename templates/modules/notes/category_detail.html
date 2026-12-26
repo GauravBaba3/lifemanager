@@ -17,7 +17,7 @@
       {% if category.description %}<p class="page-subtitle">{{ category.description }}</p>{% endif %}
     </div>
     <div class="page-actions">
-      <a href="{% url 'notes:categories' %}" class="btn btn-secondary btn-sm">All Categories</a>
+      <a href="{% url 'notes:list' %}?tab=categories" class="btn btn-secondary btn-sm">All Categories</a>
       <a href="{% url 'notes:create' %}?category={{ category.pk }}" class="btn btn-primary btn-sm">+ New Note Here</a>
     </div>
   </div>

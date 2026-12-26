@@ -18,7 +18,7 @@
     <div class="page-header" style="padding-bottom: 1rem;">
       <div class="page-header-copy">
         <div style="margin-bottom: 0.5rem;">
-          <a href="{% url 'journal:by_date' %}?date={{ entry.date|date:'Y-m-d' }}" class="badge badge-primary" style="text-decoration: none;">
+          <a href="{% url 'journal:list' %}?tab=by-date&date={{ entry.date|date:'Y-m-d' }}" class="badge badge-primary" style="text-decoration: none;">
             {{ entry.date|date:"l, M j, Y" }}
           </a>
         </div>

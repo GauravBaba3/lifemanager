@@ -1,0 +1,246 @@
+{% extends 'base.html' %}
+{% load ui_tags %}
+
+{% block title %}{% if active_tab == 'by-date' %}Journal for {{ target_date|date:"M j, Y" }} - {% endif %}Journal - LifeManager{% endblock %}
+{% block breadcrumb %}Knowledge &amp; Study / Journal / {% if active_tab == 'by-date' %}{{ target_date|date:"Y-m-d" }}{% else %}Daily Journal{% endif %}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Daily Journal</h1>
+      <p class="page-subtitle">
+        Reflect across Thoughts, Experiences, Achievements, Mistakes, and Personal Lessons. Multiple entries per day supported.
+      </p>
+    </div>
+    <div class="page-actions">
+      {% if active_tab == 'by-date' %}
+        <a href="{% url 'journal:create' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-primary btn-sm">+ Add Entry for Date</a>
+      {% else %}
+        <a href="{% url 'journal:create' %}" class="btn btn-primary btn-sm">+ Write Journal Entry</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <nav class="workspace-tabs" aria-label="Journal workspace sections" role="tablist">
+    <a href="{% url 'journal:list' %}?tab=today" class="workspace-tab {% if active_tab == 'today' %}is-active{% endif %}" role="tab" aria-selected="{% if active_tab == 'today' %}true{% else %}false{% endif %}">
+      <span>Daily Journal</span>
+      <span class="workspace-tab-count font-mono tabular-nums">{{ stats.total_entries }}</span>
+    </a>
+    <a href="{% url 'journal:list' %}?tab=by-date" class="workspace-tab {% if active_tab == 'by-date' %}is-active{% endif %}" role="tab" aria-selected="{% if active_tab == 'by-date' %}true{% else %}false{% endif %}">
+      <span>Journal by Date</span>
+    </a>
+  </nav>
+
+  {% if active_tab == 'today' %}
+    <div class="kpi-strip">
+      <div class="kpi-cell">
+        <div class="kpi-label">Total Entries</div>
+        <div class="kpi-value">{{ stats.total_entries }}</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Days Journaled</div>
+        <div class="kpi-value">{{ stats.unique_days }}</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Today ({{ today_date|date:"M j" }})</div>
+        <div class="kpi-value text-primary">{{ stats.date_count }}</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-label">This Month</div>
+        <div class="kpi-value">{{ stats.month_count }}</div>
+      </div>
+    </div>
+
+    {% url 'journal:list' as filter_clear_url %}
+    {% count_filters 'q' 'date_filter' 'date_from' 'date_to' 'section_filter' as active_filters %}
+    <div class="mobile-filter-wrap" data-filter-collapsible>
+      {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='journal-filter-panel' %}
+      <div id="journal-filter-panel" class="mobile-filter-panel" data-filter-panel>
+        <form method="get" action="{% url 'journal:list' %}" class="filter-bar">
+          <input type="hidden" name="tab" value="today">
+          <div class="filter-grid">
+            <div>
+              <label class="form-label text-xs" for="journal-q">Search Entries</label>
+              <input id="journal-q" type="text" name="q" value="{{ q }}" placeholder="Thoughts, lessons, achievements..." class="form-input">
+            </div>
+            <div>
+              <label class="form-label text-xs" for="journal-date">Specific Date</label>
+              <input id="journal-date" type="date" name="date" value="{{ date_filter }}" class="form-input">
+            </div>
+            <div>
+              <label class="form-label text-xs" for="journal-from">From Date</label>
+              <input id="journal-from" type="date" name="date_from" value="{{ date_from }}" class="form-input">
+            </div>
+            <div>
+              <label class="form-label text-xs" for="journal-to">To Date</label>
+              <input id="journal-to" type="date" name="date_to" value="{{ date_to }}" class="form-input">
+            </div>
+            <div>
+              <label class="form-label text-xs" for="journal-section">Has Section</label>
+              <select id="journal-section" name="section" class="form-input">
+                <option value="" {% if not section_filter %}selected{% endif %}>All Reflections</option>
+                <option value="thoughts" {% if section_filter == 'thoughts' %}selected{% endif %}>Thoughts</option>
+                <option value="experiences" {% if section_filter == 'experiences' %}selected{% endif %}>Experiences</option>
+                <option value="achievements" {% if section_filter == 'achievements' %}selected{% endif %}>Achievements</option>
+                <option value="mistakes" {% if section_filter == 'mistakes' %}selected{% endif %}>Mistakes</option>
+                <option value="reflections" {% if section_filter == 'reflections' %}selected{% endif %}>Personal Reflections</option>
+              </select>
+            </div>
+          </div>
+          <div class="filter-actions" style="margin-top: 0.875rem;">
+            <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+            <a href="{% url 'journal:list' %}" class="btn btn-secondary btn-sm">Clear</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% if date_groups %}
+      <div class="flex flex-col gap-6">
+        {% for group in date_groups %}
+        <section class="flex flex-col gap-3">
+          <div class="flex flex-wrap justify-between items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <a href="{% url 'journal:list' %}?tab=by-date&date={{ group.date|date:'Y-m-d' }}" style="font-size: 1.0625rem; font-weight: 600; color: var(--text-main);">
+                {{ group.date|date:"l, M j, Y" }}
+              </a>
+              <span class="badge badge-secondary font-mono tabular-nums">{{ group.entries|length }} entr{{ group.entries|length|pluralize:"y,ies" }}</span>
+            </div>
+            <a href="{% url 'journal:create' %}?date={{ group.date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">+ Add Another Entry for {{ group.date|date:"M j" }}</a>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            {% for entry in group.entries %}
+            <article class="card flex flex-col gap-3">
+              <div class="flex flex-wrap justify-between items-start gap-3">
+                <div class="min-w-0">
+                  <a href="{% url 'journal:detail' entry.pk %}" style="font-size: 1.0625rem; font-weight: 600; color: var(--text-main);">
+                    {{ entry.display_label }}
+                  </a>
+                  <div class="flex flex-wrap gap-3 text-xs text-muted" style="margin-top: 0.25rem;">
+                    <span>Recorded <span class="font-mono tabular-nums">{{ entry.created_at|date:"M j, Y H:i" }}</span></span>
+                    <span>Modified <span class="font-mono tabular-nums">{{ entry.updated_at|date:"M j, Y H:i" }}</span></span>
+                  </div>
+                </div>
+                <div class="flex gap-2 flex-wrap">
+                  <a href="{% url 'journal:detail' entry.pk %}" class="btn btn-secondary btn-sm">Read</a>
+                  <a href="{% url 'journal:edit' entry.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                {% for sec in entry.filled_sections %}
+                  <span class="badge badge-primary">{{ sec.label }}</span>
+                {% endfor %}
+              </div>
+
+              <div class="split-auto" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
+                {% for sec in entry.filled_sections|slice:":3" %}
+                <div>
+                  <div class="prose-section-title" style="font-size: 0.75rem; margin-bottom: 0.25rem;">{{ sec.label }}</div>
+                  <div class="text-sm text-secondary" style="word-break: break-word;">{{ sec.text|truncatechars:140 }}</div>
+                </div>
+                {% endfor %}
+              </div>
+            </article>
+            {% endfor %}
+          </div>
+        </section>
+        {% endfor %}
+      </div>
+
+      {% if page_obj.has_other_pages %}
+      <div class="pagination-bar card" style="justify-content: center; padding: 0.75rem;">
+        {% if page_obj.has_previous %}
+          <a href="{% url 'journal:list' %}?tab=today&page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}&date={{ date_filter }}&date_from={{ date_from }}&date_to={{ date_to }}&section={{ section_filter }}" class="btn btn-secondary btn-sm">Previous</a>
+        {% endif %}
+        <span class="text-xs text-muted font-mono tabular-nums" style="padding: 0 0.5rem;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a href="{% url 'journal:list' %}?tab=today&page={{ page_obj.next_page_number }}&q={{ q|urlencode }}&date={{ date_filter }}&date_from={{ date_from }}&date_to={{ date_to }}&section={{ section_filter }}" class="btn btn-secondary btn-sm">Next</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    {% else %}
+      <div class="card empty-state">
+        <div class="empty-state-title">No Journal Entries Found</div>
+        <p class="text-sm text-muted" style="margin-bottom: 1rem;">Record your thoughts, experiences, achievements, mistakes, and personal reflections for today.</p>
+        <a href="{% url 'journal:create' %}" class="btn btn-primary btn-sm">+ Write First Entry</a>
+      </div>
+    {% endif %}
+  {% else %}
+    <div class="date-nav-bar">
+      <div class="date-nav-controls">
+        <div>
+          <h2 class="card-title" style="font-size: 1.125rem; margin-bottom: 0.2rem;">{{ target_date|date:"l, F j, Y" }}</h2>
+          <p class="text-xs text-muted" style="margin: 0;">{{ entries|length }} journal entr{{ entries|length|pluralize:"y,ies" }} recorded for this date.</p>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <a href="{% url 'journal:list' %}?tab=by-date&date={{ prev_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            Prev Day
+          </a>
+          {% if not is_today %}
+          <a href="{% url 'journal:list' %}?tab=by-date&date={{ today_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Today</a>
+          {% endif %}
+          <a href="{% url 'journal:list' %}?tab=by-date&date={{ next_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">
+            Next Day
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <form method="get" action="{% url 'journal:list' %}" class="date-nav-bar flex flex-wrap gap-3 items-end" style="margin: 0;">
+      <input type="hidden" name="tab" value="by-date">
+      <div style="min-width: min(100%, 190px); flex: 1;">
+        <label class="form-label text-xs" for="jump-date">Jump to Date</label>
+        <input id="jump-date" type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-input">
+      </div>
+      <button type="submit" class="btn btn-secondary btn-sm">Go to Date</button>
+    </form>
+
+    {% if entries %}
+      <div class="flex flex-col gap-5">
+        {% for entry in entries %}
+        <article class="card">
+          <div class="page-header" style="padding-bottom: 0.875rem;">
+            <div class="page-header-copy">
+              <h2 style="font-size: 1.25rem; margin-bottom: 0.25rem;">{{ entry.display_label }}</h2>
+              <div class="flex flex-wrap gap-3 text-xs text-muted">
+                <span>Created: <span class="font-mono tabular-nums">{{ entry.created_at|date:"M j, Y H:i" }}</span></span>
+                <span>Modified: <span class="font-mono tabular-nums">{{ entry.updated_at|date:"M j, Y H:i" }}</span></span>
+              </div>
+            </div>
+            <div class="page-actions">
+              <a href="{% url 'journal:detail' entry.pk %}" class="btn btn-secondary btn-sm">Open</a>
+              <a href="{% url 'journal:edit' entry.pk %}" class="btn btn-primary btn-sm">Edit</a>
+            </div>
+          </div>
+
+          <div class="flex flex-col">
+            {% for sec in entry.filled_sections %}
+            <section class="prose-section">
+              <div class="prose-section-title">{{ sec.label }}</div>
+              <div class="prose-body text-sm" style="word-break: break-word;">{{ sec.text }}</div>
+            </section>
+            {% endfor %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="card empty-state">
+        <div class="empty-state-title">No Reflections for {{ target_date|date:"M j, Y" }}</div>
+        <p class="text-sm text-muted" style="margin-bottom: 1rem;">Write a reflection capturing thoughts, achievements, or lessons learned for this date.</p>
+        <a href="{% url 'journal:create' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-primary btn-sm">+ Add Entry for {{ target_date|date:"M j" }}</a>
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
