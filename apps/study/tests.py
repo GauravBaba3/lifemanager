@@ -1,6 +1,7 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 import json
+from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
@@ -377,7 +378,7 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
             follow=True,
         )
         sched = StudySchedule.objects.get(user=self.user, subject=subj)
-        self.assertContains(self.client.get(reverse('study:planner'), {'mode': 'daily', 'date': today_str}), 'Operating Systems')
+        self.assertContains(self.client.get(reverse('study:dashboard'), {'tab': 'planner', 'mode': 'daily', 'date': today_str}), 'Operating Systems')
 
         # 4. Log manual study hours via HTTP POST -> backed by TimeEntry(target_type='STUDY')
         self.client.post(
@@ -392,7 +393,7 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
             follow=True,
         )
         self.assertTrue(TimeEntry.objects.filter(user=self.user, target_type='STUDY', study_subject=subj).exists())
-        self.assertContains(self.client.get(reverse('study:hours')), '1h 30m')
+        self.assertContains(self.client.get(reverse('study:dashboard'), {'tab': 'hours'}), '1h 30m')
 
         # 5. Quick create Study Task & Revision Note via HTTP POST
         self.client.post(
@@ -502,3 +503,74 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
         sched.refresh_from_db()
         self.assertEqual(sched.allocated_minutes, 90)
         self.assertEqual(sched.scheduled_date, date(2026, 11, 27))
+
+    def test_unified_study_workspace_tabs_redirects_and_isolation(self):
+        today = get_user_today(self.user)
+        today_str = today.isoformat()
+        subj = StudyService.create_subject(self.user, 'Physics Alpha', target_hours=Decimal('20.0'))
+        topic = StudyService.create_topic(self.user, subj, 'Wave Optics')
+        StudyService.create_schedule(self.user, subj, today, allocated_minutes=60, topic=topic, notes='Quantum Wave Session')
+        TimeTrackingService.create_manual_entry(
+            self.user,
+            study_subject=subj,
+            study_topic=topic,
+            entry_date=today,
+            duration_minutes=90,
+            notes='Solved wave optics problems',
+        )
+
+        other_subj = StudyService.create_subject(self.other, 'Secret Chemistry')
+        other_topic = StudyService.create_topic(self.other, other_subj, 'Secret Bonding')
+        StudyService.create_schedule(self.other, other_subj, today, allocated_minutes=45, topic=other_topic, notes='Private Chem Plan')
+
+        # 1. All 4 tabs + 'hub' alias + invalid tab fallback render 200 without leaking other user data
+        for tab in ('overview', 'hub', 'subjects', 'planner', 'hours', 'invalid_tab'):
+            resp = self.client.get(reverse('study:dashboard'), {'tab': tab})
+            self.assertEqual(resp.status_code, 200, msg=f"Expected 200 for tab={tab}")
+            self.assertContains(resp, 'class="workspace-tabs"')
+            self.assertContains(resp, 'Physics Alpha')
+            self.assertNotContains(resp, 'Secret Chemistry')
+
+        self.assertContains(self.client.get(reverse('study:dashboard'), {'tab': 'hours'}), '1h 30m')
+
+        # 2. Collapsible mobile filter markup and active filter counts on subjects & hours tabs
+        for tab_url, params, expected_count in (
+            (reverse('study:dashboard'), {'tab': 'subjects', 'q': 'Physics'}, '1'),
+            (reverse('study:dashboard'), {'tab': 'hours', 'period': 'weekly'}, '1'),
+        ):
+            filtered = self.client.get(tab_url, params)
+            self.assertEqual(filtered.status_code, 200)
+            self.assertContains(filtered, 'data-filter-collapsible')
+            self.assertContains(filtered, 'data-filter-toggle')
+            self.assertContains(filtered, f'data-filter-count="{expected_count}"')
+
+        # 3. Legacy Study URLs return 302 query-preserving redirects into ?tab=...
+        legacy_cases = [
+            (reverse('study:subjects'), {'q': 'Physics', 'status': 'active'}, 'subjects'),
+            (reverse('study:planner'), {'mode': 'daily', 'date': today_str}, 'planner'),
+            (reverse('study:hours'), {'period': 'weekly', 'subject': str(subj.pk)}, 'hours'),
+        ]
+        for url, params, expected_tab in legacy_cases:
+            redir = self.client.get(url, params)
+            self.assertEqual(redir.status_code, 302, msg=f"Expected 302 redirect for {url}")
+            parsed = urlparse(redir['Location'])
+            self.assertEqual(parsed.path, reverse('study:dashboard'))
+            qs = parse_qs(parsed.query)
+            self.assertEqual(qs.get('tab'), [expected_tab])
+            for key, val in params.items():
+                self.assertEqual(qs.get(key), [val])
+            followed = self.client.get(url, params, follow=True)
+            self.assertEqual(followed.status_code, 200)
+
+        # 4. Cross-user isolation across all Study workspace tabs and subject query param
+        self.client.force_login(self.other)
+        for tab in ('overview', 'subjects', 'planner', 'hours'):
+            other_resp = self.client.get(
+                reverse('study:dashboard'),
+                {'tab': tab, 'subject': str(subj.pk)},
+            )
+            self.assertEqual(other_resp.status_code, 200)
+            self.assertNotContains(other_resp, 'Physics Alpha')
+            self.assertNotContains(other_resp, 'Quantum Wave Session')
+            self.assertNotContains(other_resp, '1h 30m')
+

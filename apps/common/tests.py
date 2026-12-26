@@ -1467,6 +1467,11 @@ class MobileFilterToggleMarkupTests(TestCase):
         self.assertNotIn('<span>Income &amp; Expenses</span>', html)
         self.assertNotIn('<span>Budgets</span>', html)
         self.assertNotIn('<span>Finance Categories</span>', html)
+        self.assertIn('<span>Study</span>', html)
+        self.assertNotIn('<span>Study Hub</span>', html)
+        self.assertNotIn('<span>Subjects &amp; Syllabus</span>', html)
+        self.assertNotIn('<span>Study Planner</span>', html)
+        self.assertNotIn('<span>Study Hours Log</span>', html)
 
     def test_mobile_filter_panels_collapsed_markup_and_active_counts_across_modules(self):
         unfiltered_urls = [
@@ -1478,8 +1483,8 @@ class MobileFilterToggleMarkupTests(TestCase):
             f"{reverse('finance:dashboard')}?tab=debts",
             reverse('notes:list'),
             reverse('journal:list'),
-            reverse('study:subjects'),
-            reverse('study:hours'),
+            f"{reverse('study:dashboard')}?tab=subjects",
+            f"{reverse('study:dashboard')}?tab=hours",
             reverse('calendarapp:view'),
             reverse('common:activity_log'),
         ]
@@ -1502,7 +1507,8 @@ class MobileFilterToggleMarkupTests(TestCase):
             (reverse('finance:dashboard'), {'tab': 'debts', 'type': 'LENT', 'status': 'UNPAID'}, '2'),
             (reverse('common:activity_log'), {'action': 'CREATE', 'q': 'Record'}, '2'),
             (reverse('calendarapp:view'), {'type': 'task'}, '1'),
-            (reverse('study:hours'), {'period': 'weekly'}, '1'),
+            (reverse('study:dashboard'), {'tab': 'subjects', 'q': 'math'}, '1'),
+            (reverse('study:dashboard'), {'tab': 'hours', 'period': 'weekly'}, '1'),
         ]
         for url, params, expected_count in filtered_cases:
             resp = self.client.get(url, params)

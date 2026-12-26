@@ -6,7 +6,7 @@
 {% block content %}
 <div class="flex flex-col gap-6" style="max-width: 660px; margin: 0 auto;">
   <div>
-    <a href="{% if subject %}{% url 'study:subject_detail' subject.pk %}{% else %}{% url 'study:subjects' %}{% endif %}" class="back-link">
+    <a href="{% if subject %}{% url 'study:subject_detail' subject.pk %}{% else %}{% url 'study:dashboard' %}?tab=subjects{% endif %}" class="back-link">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="15 18 9 12 15 6"></polyline>
       </svg>
@@ -59,7 +59,7 @@
 
       <div class="flex gap-2 flex-wrap" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
         <button type="submit" class="btn btn-primary">{% if is_create %}Create Subject{% else %}Save Changes{% endif %}</button>
-        <a href="{% if subject %}{% url 'study:subject_detail' subject.pk %}{% else %}{% url 'study:subjects' %}{% endif %}" class="btn btn-secondary">Cancel</a>
+        <a href="{% if subject %}{% url 'study:subject_detail' subject.pk %}{% else %}{% url 'study:dashboard' %}?tab=subjects{% endif %}" class="btn btn-secondary">Cancel</a>
       </div>
     </form>
   </div>

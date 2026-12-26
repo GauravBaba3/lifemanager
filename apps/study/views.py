@@ -40,6 +40,22 @@ from .models import (
 from .services import StudyService
 
 
+VALID_STUDY_TABS = ('overview', 'subjects', 'planner', 'hours')
+
+
+def _study_tab_url(tab='overview'):
+    base = reverse('study:dashboard')
+    if tab and tab != 'overview':
+        return f'{base}?tab={tab}'
+    return base
+
+
+def _redirect_study_tab(request, tab):
+    params = request.GET.copy()
+    params['tab'] = tab
+    return redirect(f"{reverse('study:dashboard')}?{params.urlencode()}")
+
+
 def _safe_next_url(request, default_url):
     next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
     if next_url.startswith('/') and not next_url.startswith('//'):
@@ -48,83 +64,210 @@ def _safe_next_url(request, default_url):
 
 
 # =============================================================================
-# STUDY HUB & OVERVIEW DASHBOARD
+# STUDY UNIFIED TABBED WORKSPACE
 # =============================================================================
 
 
 @login_required
 def study_dashboard_view(request):
     today = get_user_today(request.user)
-    first_day = get_user_first_day_of_week(request.user)
-    week_start, week_end = get_week_bounds(today, first_day_of_week=first_day)
+    raw_tab = request.GET.get('tab', 'overview').strip().lower()
+    if raw_tab == 'hub':
+        active_tab = 'overview'
+    elif raw_tab in VALID_STUDY_TABS:
+        active_tab = raw_tab
+    else:
+        active_tab = 'overview'
 
-    subjects = list(
-        StudySubject.objects.filter(user=request.user, is_deleted=False, is_archived=False)
-        .prefetch_related('topics__subtopics')
-        .order_by('name')
+    active_subjects_count = StudySubject.objects.filter(
+        user=request.user, is_deleted=False, is_archived=False
+    ).count()
+    today_schedules_count = (
+        StudySchedule.objects.filter(user=request.user, is_deleted=False, scheduled_date=today)
+        .filter(Q(subject__isnull=True) | Q(subject__is_deleted=False))
+        .count()
     )
-    subject_cards = []
-    total_topics = 0
-    completed_topics = 0
-    for subj in subjects:
-        prog = StudyService.get_subject_progress(subj)
-        tsum = StudyService.get_subject_time_summary(request.user, subj)
-        total_topics += prog['total_topics']
-        completed_topics += prog['completed_topics']
-        subject_cards.append({
-            'subject': subj,
-            'progress': prog,
-            'time': tsum,
+
+    context = {
+        'today_date': today,
+        'active_tab': active_tab,
+        'active_subjects_count': active_subjects_count,
+        'today_schedules_count': today_schedules_count,
+        'clear_filter_url': _study_tab_url(active_tab),
+    }
+
+    if active_tab == 'overview':
+        first_day = get_user_first_day_of_week(request.user)
+        week_start, week_end = get_week_bounds(today, first_day_of_week=first_day)
+
+        subjects = list(
+            StudySubject.objects.filter(user=request.user, is_deleted=False, is_archived=False)
+            .prefetch_related('topics__subtopics')
+            .order_by('name')
+        )
+        subject_cards = []
+        total_topics = 0
+        completed_topics = 0
+        for subj in subjects:
+            prog = StudyService.get_subject_progress(subj)
+            tsum = StudyService.get_subject_time_summary(request.user, subj)
+            total_topics += prog['total_topics']
+            completed_topics += prog['completed_topics']
+            subject_cards.append({
+                'subject': subj,
+                'progress': prog,
+                'time': tsum,
+            })
+
+        today_schedules = list(
+            StudySchedule.objects.select_related('subject', 'topic', 'subtopic')
+            .filter(user=request.user, is_deleted=False, scheduled_date=today)
+            .filter(Q(subject__isnull=True) | Q(subject__is_deleted=False))
+            .order_by('is_completed', 'start_time')
+        )
+        upcoming_schedules = list(
+            StudySchedule.objects.select_related('subject', 'topic', 'subtopic')
+            .filter(user=request.user, is_deleted=False, scheduled_date__gt=today, is_completed=False)
+            .filter(Q(subject__isnull=True) | Q(subject__is_deleted=False))
+            .order_by('scheduled_date', 'start_time')[:6]
+        )
+
+        weekly_hours = StudyService.get_study_hours_analytics(request.user, week_start, week_end)
+        weekly_planner = StudyService.get_planner_window(request.user, mode='weekly', anchor_date=today)
+
+        linked_task_links = list(
+            StudyTaskLink.objects.select_related('subject', 'topic', 'task')
+            .filter(
+                user=request.user,
+                subject__is_deleted=False,
+                subject__is_archived=False,
+                task__is_deleted=False,
+            )
+            .exclude(task__status='COMPLETED')
+            .order_by('task__due_date', '-task__priority')[:8]
+        )
+        overdue_study_tasks = sum(1 for lnk in linked_task_links if lnk.task.is_overdue)
+
+        context.update({
+            'week_start': week_start,
+            'week_end': week_end,
+            'subject_cards': subject_cards,
+            'subject_count': len(subjects),
+            'total_topics': total_topics,
+            'completed_topics': completed_topics,
+            'today_schedules': today_schedules,
+            'upcoming_schedules': upcoming_schedules,
+            'weekly_hours': weekly_hours,
+            'weekly_planner': weekly_planner,
+            'linked_task_links': linked_task_links,
+            'overdue_study_tasks': overdue_study_tasks,
+            'manual_form': StudyManualHoursForm(user=request.user),
         })
 
-    today_schedules = list(
-        StudySchedule.objects.select_related('subject', 'topic', 'subtopic')
-        .filter(user=request.user, is_deleted=False, scheduled_date=today)
-        .filter(Q(subject__isnull=True) | Q(subject__is_deleted=False))
-        .order_by('is_completed', 'start_time')
-    )
-    upcoming_schedules = list(
-        StudySchedule.objects.select_related('subject', 'topic', 'subtopic')
-        .filter(user=request.user, is_deleted=False, scheduled_date__gt=today, is_completed=False)
-        .filter(Q(subject__isnull=True) | Q(subject__is_deleted=False))
-        .order_by('scheduled_date', 'start_time')[:6]
-    )
+    elif active_tab == 'subjects':
+        q = request.GET.get('q', '').strip()
+        show_archived = request.GET.get('archived') == '1'
 
-    weekly_hours = StudyService.get_study_hours_analytics(request.user, week_start, week_end)
-    weekly_planner = StudyService.get_planner_window(request.user, mode='weekly', anchor_date=today)
+        qs = StudySubject.objects.filter(user=request.user, is_deleted=False).prefetch_related('topics__subtopics')
+        if not show_archived:
+            qs = qs.filter(is_archived=False)
+        if q:
+            qs = qs.filter(Q(name__icontains=q) | Q(description__icontains=q))
 
-    # Upcoming & overdue study tasks from integrated tasks app
-    linked_task_links = list(
-        StudyTaskLink.objects.select_related('subject', 'topic', 'task')
-        .filter(
-            user=request.user,
-            subject__is_deleted=False,
-            subject__is_archived=False,
-            task__is_deleted=False,
+        subject_cards = []
+        for subj in qs.order_by('is_archived', 'name'):
+            subject_cards.append({
+                'subject': subj,
+                'progress': StudyService.get_subject_progress(subj),
+                'time': StudyService.get_subject_time_summary(request.user, subj),
+            })
+
+        context.update({
+            'subject_cards': subject_cards,
+            'q': q,
+            'show_archived': show_archived,
+        })
+
+    elif active_tab == 'planner':
+        mode = request.GET.get('mode', 'weekly').strip().lower()
+        if mode not in ('daily', 'weekly'):
+            mode = 'weekly'
+
+        anchor_raw = request.GET.get('date', '').strip()
+        try:
+            anchor_date = date.fromisoformat(anchor_raw) if anchor_raw else today
+        except ValueError:
+            anchor_date = today
+
+        window = StudyService.get_planner_window(request.user, mode=mode, anchor_date=anchor_date)
+        step = 1 if mode == 'daily' else 7
+        prev_date = anchor_date - timedelta(days=step)
+        next_date = anchor_date + timedelta(days=step)
+
+        quick_form = StudyScheduleForm(user=request.user)
+        if request.GET.get('date'):
+            quick_form.fields['scheduled_date'].initial = anchor_date
+
+        context.update({
+            'mode': mode,
+            'anchor_date': anchor_date,
+            'prev_date': prev_date,
+            'next_date': next_date,
+            'window': window,
+            'quick_form': quick_form,
+        })
+
+    else:
+        period = request.GET.get('period', 'monthly').strip().lower()
+        subject_id = request.GET.get('subject', '').strip()
+        date_from = request.GET.get('date_from', '').strip()
+        date_to = request.GET.get('date_to', '').strip()
+
+        first_day = get_user_first_day_of_week(request.user)
+        if period == 'daily':
+            start_date, end_date = today, today
+            period_label = today.strftime('%B %d, %Y')
+        elif period == 'weekly':
+            start_date, end_date = get_week_bounds(today, first_day_of_week=first_day)
+            period_label = f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')}"
+        elif period == 'custom' and date_from and date_to:
+            try:
+                start_date = date.fromisoformat(date_from)
+                end_date = date.fromisoformat(date_to)
+                if end_date < start_date:
+                    start_date, end_date = end_date, start_date
+                period_label = f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')}"
+            except ValueError:
+                period = 'monthly'
+                start_date, end_date = get_month_bounds(today)
+                period_label = today.strftime('%B %Y')
+        else:
+            period = 'monthly'
+            start_date, end_date = get_month_bounds(today)
+            period_label = today.strftime('%B %Y')
+
+        selected_subject = None
+        if subject_id:
+            selected_subject = StudySubject.objects.filter(user=request.user, pk=subject_id, is_deleted=False).first()
+
+        analytics = StudyService.get_study_hours_analytics(
+            request.user, start_date, end_date, subject_filter=selected_subject
         )
-        .exclude(task__status='COMPLETED')
-        .order_by('task__due_date', '-task__priority')[:8]
-    )
-    overdue_study_tasks = sum(1 for lnk in linked_task_links if lnk.task.is_overdue)
+        subjects = list(StudySubject.objects.filter(user=request.user, is_deleted=False).order_by('is_archived', 'name'))
+        manual_form = StudyManualHoursForm(user=request.user, subject=selected_subject)
 
-    manual_form = StudyManualHoursForm(user=request.user)
+        context.update({
+            'period': period,
+            'period_label': period_label,
+            'start_date': start_date,
+            'end_date': end_date,
+            'analytics': analytics,
+            'subjects': subjects,
+            'selected_subject': selected_subject,
+            'manual_form': manual_form,
+        })
 
-    return render(request, 'modules/study/dashboard.html', {
-        'today_date': today,
-        'week_start': week_start,
-        'week_end': week_end,
-        'subject_cards': subject_cards,
-        'subject_count': len(subjects),
-        'total_topics': total_topics,
-        'completed_topics': completed_topics,
-        'today_schedules': today_schedules,
-        'upcoming_schedules': upcoming_schedules,
-        'weekly_hours': weekly_hours,
-        'weekly_planner': weekly_planner,
-        'linked_task_links': linked_task_links,
-        'overdue_study_tasks': overdue_study_tasks,
-        'manual_form': manual_form,
-    })
+    return render(request, 'modules/study/workspace.html', context)
 
 
 # =============================================================================
@@ -134,28 +277,7 @@ def study_dashboard_view(request):
 
 @login_required
 def subject_list_view(request):
-    q = request.GET.get('q', '').strip()
-    show_archived = request.GET.get('archived') == '1'
-
-    qs = StudySubject.objects.filter(user=request.user, is_deleted=False).prefetch_related('topics__subtopics')
-    if not show_archived:
-        qs = qs.filter(is_archived=False)
-    if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(description__icontains=q))
-
-    subject_cards = []
-    for subj in qs.order_by('is_archived', 'name'):
-        subject_cards.append({
-            'subject': subj,
-            'progress': StudyService.get_subject_progress(subj),
-            'time': StudyService.get_subject_time_summary(request.user, subj),
-        })
-
-    return render(request, 'modules/study/subject_list.html', {
-        'subject_cards': subject_cards,
-        'q': q,
-        'show_archived': show_archived,
-    })
+    return _redirect_study_tab(request, 'subjects')
 
 
 @login_required
@@ -318,7 +440,7 @@ def subject_delete_view(request, pk):
     subject = get_object_or_404(StudySubject, pk=pk, user=request.user, is_deleted=False)
     StudyService.delete_subject(request.user, subject)
     messages.success(request, _("Study subject moved to Recycle Bin (logged study hours preserved via snapshot)."))
-    return redirect('study:subjects')
+    return redirect(_study_tab_url('subjects'))
 
 
 # =============================================================================
@@ -492,35 +614,7 @@ def subtopic_delete_view(request, pk):
 
 @login_required
 def study_planner_view(request):
-    today = get_user_today(request.user)
-    mode = request.GET.get('mode', 'weekly').strip().lower()
-    if mode not in ('daily', 'weekly'):
-        mode = 'weekly'
-
-    anchor_raw = request.GET.get('date', '').strip()
-    try:
-        anchor_date = date.fromisoformat(anchor_raw) if anchor_raw else today
-    except ValueError:
-        anchor_date = today
-
-    window = StudyService.get_planner_window(request.user, mode=mode, anchor_date=anchor_date)
-    step = 1 if mode == 'daily' else 7
-    prev_date = anchor_date - timedelta(days=step)
-    next_date = anchor_date + timedelta(days=step)
-
-    quick_form = StudyScheduleForm(user=request.user)
-    if request.GET.get('date'):
-        quick_form.fields['scheduled_date'].initial = anchor_date
-
-    return render(request, 'modules/study/planner.html', {
-        'today_date': today,
-        'mode': mode,
-        'anchor_date': anchor_date,
-        'prev_date': prev_date,
-        'next_date': next_date,
-        'window': window,
-        'quick_form': quick_form,
-    })
+    return _redirect_study_tab(request, 'planner')
 
 
 @login_required
@@ -542,7 +636,7 @@ def schedule_create_view(request):
                     notes=c.get('notes', ''),
                 )
                 messages.success(request, _("Study session scheduled."))
-                return redirect(f"{reverse('study:planner')}?date={c['scheduled_date'].isoformat()}")
+                return redirect(f"{_study_tab_url('planner')}&date={c['scheduled_date'].isoformat()}")
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -579,7 +673,7 @@ def schedule_edit_view(request, pk):
                     update_times=True,
                 )
                 messages.success(request, _("Study schedule updated."))
-                return redirect(f"{reverse('study:planner')}?date={c['scheduled_date'].isoformat()}")
+                return redirect(f"{_study_tab_url('planner')}&date={c['scheduled_date'].isoformat()}")
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -593,7 +687,7 @@ def schedule_edit_view(request, pk):
 def schedule_toggle_view(request, pk):
     schedule = get_object_or_404(StudySchedule, pk=pk, user=request.user, is_deleted=False)
     StudyService.toggle_schedule_completion(request.user, schedule)
-    return redirect(_safe_next_url(request, f"{reverse('study:planner')}?date={schedule.scheduled_date.isoformat()}"))
+    return redirect(_safe_next_url(request, f"{_study_tab_url('planner')}&date={schedule.scheduled_date.isoformat()}"))
 
 
 @login_required
@@ -603,7 +697,7 @@ def schedule_delete_view(request, pk):
     d_iso = schedule.scheduled_date.isoformat()
     StudyService.delete_schedule(request.user, schedule)
     messages.success(request, _("Study schedule moved to Recycle Bin."))
-    return redirect(f"{reverse('study:planner')}?date={d_iso}")
+    return redirect(f"{_study_tab_url('planner')}&date={d_iso}")
 
 
 # =============================================================================
@@ -613,62 +707,13 @@ def schedule_delete_view(request, pk):
 
 @login_required
 def study_hours_view(request):
-    today = get_user_today(request.user)
-    period = request.GET.get('period', 'monthly').strip().lower()
-    subject_id = request.GET.get('subject', '').strip()
-    date_from = request.GET.get('date_from', '').strip()
-    date_to = request.GET.get('date_to', '').strip()
-
-    first_day = get_user_first_day_of_week(request.user)
-    if period == 'daily':
-        start_date, end_date = today, today
-        period_label = today.strftime('%B %d, %Y')
-    elif period == 'weekly':
-        start_date, end_date = get_week_bounds(today, first_day_of_week=first_day)
-        period_label = f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')}"
-    elif period == 'custom' and date_from and date_to:
-        try:
-            start_date = date.fromisoformat(date_from)
-            end_date = date.fromisoformat(date_to)
-            if end_date < start_date:
-                start_date, end_date = end_date, start_date
-            period_label = f"{start_date.strftime('%b %d')} – {end_date.strftime('%b %d, %Y')}"
-        except ValueError:
-            period = 'monthly'
-            start_date, end_date = get_month_bounds(today)
-            period_label = today.strftime('%B %Y')
-    else:
-        period = 'monthly'
-        start_date, end_date = get_month_bounds(today)
-        period_label = today.strftime('%B %Y')
-
-    selected_subject = None
-    if subject_id:
-        selected_subject = StudySubject.objects.filter(user=request.user, pk=subject_id, is_deleted=False).first()
-
-    analytics = StudyService.get_study_hours_analytics(
-        request.user, start_date, end_date, subject_filter=selected_subject
-    )
-    subjects = list(StudySubject.objects.filter(user=request.user, is_deleted=False).order_by('is_archived', 'name'))
-    manual_form = StudyManualHoursForm(user=request.user, subject=selected_subject)
-
-    return render(request, 'modules/study/hours_log.html', {
-        'today_date': today,
-        'period': period,
-        'period_label': period_label,
-        'start_date': start_date,
-        'end_date': end_date,
-        'analytics': analytics,
-        'subjects': subjects,
-        'selected_subject': selected_subject,
-        'manual_form': manual_form,
-    })
+    return _redirect_study_tab(request, 'hours')
 
 
 @login_required
 @require_POST
 def study_hours_log_view(request):
-    fallback = _safe_next_url(request, reverse('study:hours'))
+    fallback = _safe_next_url(request, _study_tab_url('hours'))
     form = StudyManualHoursForm(request.POST, user=request.user)
     if form.is_valid():
         c = form.cleaned_data
@@ -702,7 +747,7 @@ def study_hours_edit_view(request, pk):
     entry = get_object_or_404(TimeEntry, pk=pk, user=request.user, is_deleted=False, target_type='STUDY')
     if entry.source != 'MANUAL':
         messages.error(request, _("Timer-recorded entries are read-only snapshots."))
-        return redirect('study:hours')
+        return redirect(_study_tab_url('hours'))
 
     if request.method == 'POST':
         form = StudyManualHoursForm(request.POST, user=request.user, instance=entry)
@@ -723,7 +768,7 @@ def study_hours_edit_view(request, pk):
                     notes=c.get('notes', ''),
                 )
                 messages.success(request, _("Study hour entry updated."))
-                return redirect('study:hours')
+                return redirect(_study_tab_url('hours'))
             except (ValidationError, PermissionError) as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -742,7 +787,7 @@ def study_hours_delete_view(request, pk):
     except ValidationError as exc:
         msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
         messages.error(request, msg)
-    return redirect(_safe_next_url(request, reverse('study:hours')))
+    return redirect(_safe_next_url(request, _study_tab_url('hours')))
 
 
 # =============================================================================

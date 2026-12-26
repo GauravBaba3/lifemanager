@@ -6,7 +6,7 @@
 {% block content %}
 <div class="flex flex-col gap-6">
   <div>
-    <a href="{% url 'study:subjects' %}" class="back-link">
+    <a href="{% url 'study:dashboard' %}?tab=subjects" class="back-link">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="15 18 9 12 15 6"></polyline>
       </svg>
@@ -26,7 +26,7 @@
       {% endif %}
     </div>
     <div class="page-actions">
-      <a href="{% url 'study:hours' %}?subject={{ subject.pk }}" class="btn btn-primary btn-sm">Study Hours</a>
+      <a href="{% url 'study:dashboard' %}?tab=hours&subject={{ subject.pk }}" class="btn btn-primary btn-sm">Study Hours</a>
       <a href="{% url 'study:schedule_create' %}?subject={{ subject.pk }}" class="btn btn-secondary btn-sm">+ Schedule Session</a>
       <a href="{% url 'study:subject_edit' subject.pk %}" class="btn btn-secondary btn-sm">Edit</a>
       <form method="post" action="{% url 'study:subject_archive' subject.pk %}" style="margin: 0;">

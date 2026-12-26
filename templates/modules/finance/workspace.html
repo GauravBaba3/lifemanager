@@ -79,7 +79,7 @@
       </div>
 
       {% if active_budget_evals %}
-        <div class="split-auto" style="grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); align-items: stretch;">
+        <div class="split-auto" style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr)); align-items: stretch;">
           {% for ev in active_budget_evals %}
           <div class="option-well flex flex-col justify-between gap-3" style="padding: 0.875rem;">
             <div class="flex flex-col gap-2">
@@ -285,7 +285,7 @@
           {% csrf_token %}
           <input type="hidden" name="next" value="{{ request.get_full_path }}">
 
-          <div class="split-auto" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
+          <div class="split-auto" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));">
             <div class="form-group">
               <label class="form-label" for="{{ entry_form.transaction_type.id_for_label }}">Type</label>
               {{ entry_form.transaction_type }}
