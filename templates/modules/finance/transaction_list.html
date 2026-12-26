@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 
 {% block title %}Income &amp; Expense History - LifeManager{% endblock %}
 {% block breadcrumb %}Finance / Transactions{% endblock %}
@@ -20,62 +21,69 @@
     </div>
   </div>
 
-  <form method="get" class="filter-bar">
-    <div class="filter-grid">
-      <div>
-        <label class="form-label text-xs" for="tx-q">Search</label>
-        <input id="tx-q" type="text" name="q" value="{{ q }}" placeholder="Description, category, method..." class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="tx-type">Type</label>
-        <select id="tx-type" name="type" class="form-input">
-          <option value="" {% if not tx_type %}selected{% endif %}>All Types</option>
-          <option value="INCOME" {% if tx_type == 'INCOME' %}selected{% endif %}>Income</option>
-          <option value="EXPENSE" {% if tx_type == 'EXPENSE' %}selected{% endif %}>Expense</option>
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="tx-cat">Category</label>
-        <select id="tx-cat" name="category" class="form-input">
-          <option value="" {% if not cat_filter %}selected{% endif %}>All Categories</option>
-          {% for cat in categories %}
-            <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }} ({{ cat.get_category_type_display }})</option>
-          {% endfor %}
-          <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="tx-pm">Payment Method</label>
-        <select id="tx-pm" name="payment_method" class="form-input">
-          <option value="" {% if not pm_filter %}selected{% endif %}>All Methods</option>
-          {% for pm in payment_methods %}
-            <option value="{{ pm.pk }}" {% if pm_filter == pm.pk|stringformat:"s" %}selected{% endif %}>{{ pm.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="tx-from">From Date</label>
-        <input id="tx-from" type="date" name="date_from" value="{{ date_from }}" class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="tx-to">To Date</label>
-        <input id="tx-to" type="date" name="date_to" value="{{ date_to }}" class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="tx-sort">Sort</label>
-        <select id="tx-sort" name="sort" class="form-input">
-          <option value="-date" {% if sort_by == '-date' %}selected{% endif %}>Newest Date</option>
-          <option value="date" {% if sort_by == 'date' %}selected{% endif %}>Oldest Date</option>
-          <option value="-amount" {% if sort_by == '-amount' %}selected{% endif %}>Highest Amount</option>
-          <option value="amount" {% if sort_by == 'amount' %}selected{% endif %}>Lowest Amount</option>
-        </select>
-      </div>
+  {% url 'finance:transactions' as filter_clear_url %}
+  {% count_filters 'q' 'tx_type' 'cat_filter' 'pm_filter' 'date_from' 'date_to' sort_by='-date' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='transactions-filter-panel' %}
+    <div id="transactions-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <form method="get" class="filter-bar">
+        <div class="filter-grid">
+          <div>
+            <label class="form-label text-xs" for="tx-q">Search</label>
+            <input id="tx-q" type="text" name="q" value="{{ q }}" placeholder="Description, category, method..." class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="tx-type">Type</label>
+            <select id="tx-type" name="type" class="form-input">
+              <option value="" {% if not tx_type %}selected{% endif %}>All Types</option>
+              <option value="INCOME" {% if tx_type == 'INCOME' %}selected{% endif %}>Income</option>
+              <option value="EXPENSE" {% if tx_type == 'EXPENSE' %}selected{% endif %}>Expense</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="tx-cat">Category</label>
+            <select id="tx-cat" name="category" class="form-input">
+              <option value="" {% if not cat_filter %}selected{% endif %}>All Categories</option>
+              {% for cat in categories %}
+                <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }} ({{ cat.get_category_type_display }})</option>
+              {% endfor %}
+              <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="tx-pm">Payment Method</label>
+            <select id="tx-pm" name="payment_method" class="form-input">
+              <option value="" {% if not pm_filter %}selected{% endif %}>All Methods</option>
+              {% for pm in payment_methods %}
+                <option value="{{ pm.pk }}" {% if pm_filter == pm.pk|stringformat:"s" %}selected{% endif %}>{{ pm.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="tx-from">From Date</label>
+            <input id="tx-from" type="date" name="date_from" value="{{ date_from }}" class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="tx-to">To Date</label>
+            <input id="tx-to" type="date" name="date_to" value="{{ date_to }}" class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="tx-sort">Sort</label>
+            <select id="tx-sort" name="sort" class="form-input">
+              <option value="-date" {% if sort_by == '-date' %}selected{% endif %}>Newest Date</option>
+              <option value="date" {% if sort_by == 'date' %}selected{% endif %}>Oldest Date</option>
+              <option value="-amount" {% if sort_by == '-amount' %}selected{% endif %}>Highest Amount</option>
+              <option value="amount" {% if sort_by == 'amount' %}selected{% endif %}>Lowest Amount</option>
+            </select>
+          </div>
+        </div>
+        <div class="filter-actions" style="margin-top: 0.875rem;">
+          <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+          <a href="{% url 'finance:transactions' %}" class="btn btn-secondary btn-sm">Clear</a>
+        </div>
+      </form>
     </div>
-    <div class="filter-actions" style="margin-top: 0.875rem;">
-      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-      <a href="{% url 'finance:transactions' %}" class="btn btn-secondary btn-sm">Clear</a>
-    </div>
-  </form>
+  </div>
 
   <div class="ledger-sheet">
     {% if page_obj.object_list %}

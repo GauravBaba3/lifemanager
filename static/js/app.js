@@ -5,6 +5,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   initThemeEngine();
   initMobileNavigation();
+  initMobileFilters();
   initMessageAutoDismiss();
   initQuickActionsModal();
   initEventNotifications();
@@ -95,6 +96,23 @@ function initMobileNavigation() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeSidebar();
+  });
+}
+
+/**
+ * 2b. Collapsible Mobile Filter Panels (< md)
+ */
+function initMobileFilters() {
+  const wraps = document.querySelectorAll('[data-filter-collapsible]');
+  wraps.forEach((wrap) => {
+    const toggle = wrap.querySelector('[data-filter-toggle]');
+    const panel = wrap.querySelector('[data-filter-panel]');
+    if (!toggle || !panel) return;
+
+    toggle.addEventListener('click', () => {
+      const isOpen = wrap.classList.toggle('is-open');
+      toggle.setAttribute('aria-expanded', String(isOpen));
+    });
   });
 }
 

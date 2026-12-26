@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 
 {% block title %}Daily Journal - LifeManager{% endblock %}
 {% block breadcrumb %}Daily Journal / Timeline{% endblock %}
@@ -37,41 +38,48 @@
     </div>
   </div>
 
-  <form method="get" class="filter-bar">
-    <div class="filter-grid">
-      <div>
-        <label class="form-label text-xs" for="journal-q">Search Entries</label>
-        <input id="journal-q" type="text" name="q" value="{{ q }}" placeholder="Thoughts, lessons, achievements..." class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="journal-date">Specific Date</label>
-        <input id="journal-date" type="date" name="date" value="{{ date_filter }}" class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="journal-from">From Date</label>
-        <input id="journal-from" type="date" name="date_from" value="{{ date_from }}" class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="journal-to">To Date</label>
-        <input id="journal-to" type="date" name="date_to" value="{{ date_to }}" class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="journal-section">Has Section</label>
-        <select id="journal-section" name="section" class="form-input">
-          <option value="" {% if not section_filter %}selected{% endif %}>All Reflections</option>
-          <option value="thoughts" {% if section_filter == 'thoughts' %}selected{% endif %}>Thoughts</option>
-          <option value="experiences" {% if section_filter == 'experiences' %}selected{% endif %}>Experiences</option>
-          <option value="achievements" {% if section_filter == 'achievements' %}selected{% endif %}>Achievements</option>
-          <option value="mistakes" {% if section_filter == 'mistakes' %}selected{% endif %}>Mistakes</option>
-          <option value="reflections" {% if section_filter == 'reflections' %}selected{% endif %}>Personal Reflections</option>
-        </select>
-      </div>
+  {% url 'journal:list' as filter_clear_url %}
+  {% count_filters 'q' 'date_filter' 'date_from' 'date_to' 'section_filter' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='journal-filter-panel' %}
+    <div id="journal-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <form method="get" class="filter-bar">
+        <div class="filter-grid">
+          <div>
+            <label class="form-label text-xs" for="journal-q">Search Entries</label>
+            <input id="journal-q" type="text" name="q" value="{{ q }}" placeholder="Thoughts, lessons, achievements..." class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="journal-date">Specific Date</label>
+            <input id="journal-date" type="date" name="date" value="{{ date_filter }}" class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="journal-from">From Date</label>
+            <input id="journal-from" type="date" name="date_from" value="{{ date_from }}" class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="journal-to">To Date</label>
+            <input id="journal-to" type="date" name="date_to" value="{{ date_to }}" class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="journal-section">Has Section</label>
+            <select id="journal-section" name="section" class="form-input">
+              <option value="" {% if not section_filter %}selected{% endif %}>All Reflections</option>
+              <option value="thoughts" {% if section_filter == 'thoughts' %}selected{% endif %}>Thoughts</option>
+              <option value="experiences" {% if section_filter == 'experiences' %}selected{% endif %}>Experiences</option>
+              <option value="achievements" {% if section_filter == 'achievements' %}selected{% endif %}>Achievements</option>
+              <option value="mistakes" {% if section_filter == 'mistakes' %}selected{% endif %}>Mistakes</option>
+              <option value="reflections" {% if section_filter == 'reflections' %}selected{% endif %}>Personal Reflections</option>
+            </select>
+          </div>
+        </div>
+        <div class="filter-actions" style="margin-top: 0.875rem;">
+          <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+          <a href="{% url 'journal:list' %}" class="btn btn-secondary btn-sm">Clear</a>
+        </div>
+      </form>
     </div>
-    <div class="filter-actions" style="margin-top: 0.875rem;">
-      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-      <a href="{% url 'journal:list' %}" class="btn btn-secondary btn-sm">Clear</a>
-    </div>
-  </form>
+  </div>
 
   {% if date_groups %}
     <div class="flex flex-col gap-6">

@@ -197,32 +197,13 @@
       <span>Journal By Date</span>
     </a>
 
-    <a href="{% url 'ideas:pipeline' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and request.resolver_match.url_name == 'pipeline' %}active{% endif %}">
+    <a href="{% url 'ideas:pipeline' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' %}active{% endif %}">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 18h6"></path>
         <path d="M10 22h4"></path>
         <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"></path>
       </svg>
-      <span>Ideas Pipeline</span>
-    </a>
-
-    <a href="{% url 'ideas:list' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and request.resolver_match.url_name in 'list,detail,create,edit' %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="8" y1="6" x2="21" y2="6"></line>
-        <line x1="8" y1="12" x2="21" y2="12"></line>
-        <line x1="8" y1="18" x2="21" y2="18"></line>
-        <line x1="3" y1="6" x2="3.01" y2="6"></line>
-        <line x1="3" y1="12" x2="3.01" y2="12"></line>
-        <line x1="3" y1="18" x2="3.01" y2="18"></line>
-      </svg>
-      <span>All Ideas</span>
-    </a>
-
-    <a href="{% url 'ideas:categories' %}" class="nav-item {% if request.resolver_match.app_name == 'ideas' and 'categor' in request.resolver_match.url_name %}active{% endif %}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-      </svg>
-      <span>Idea Categories</span>
+      <span>Ideas</span>
     </a>
 
     <div class="nav-group-label">Personal Finance</div>

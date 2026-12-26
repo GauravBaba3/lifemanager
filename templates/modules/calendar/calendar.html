@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 
 {% block title %}Unified Calendar — {{ window.title }} — LifeManager{% endblock %}
 {% block breadcrumb %}Daily Flow / Unified Calendar{% endblock %}
@@ -44,37 +45,43 @@
     </div>
   </div>
 
-  <form method="get" class="filter-bar">
-    <input type="hidden" name="view" value="{{ view_mode }}">
-    <input type="hidden" name="date" value="{{ window.anchor|date:'Y-m-d' }}">
-    <div class="flex flex-col gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs font-semibold text-muted" style="margin-right: 0.25rem;">Sources:</span>
-        {% for code, label, color in source_options %}
-        <label class="check-row" style="padding: 0.3rem 0.6rem;">
-          <input type="checkbox" name="sources" value="{{ code }}" {% if code in selected_sources %}checked{% endif %} class="form-checkbox">
-          <span class="chip-dot" style="background-color: {{ color }};"></span>
-          <span class="text-xs font-medium">{{ label }}</span>
-        </label>
-        {% endfor %}
-      </div>
-
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div class="form-group" style="margin-bottom: 0; min-width: 210px;">
-          <label class="form-label" for="cal-record-type">Record Type Filter</label>
-          <select id="cal-record-type" name="type" class="form-input">
-            {% for val, lbl in record_type_choices %}
-              <option value="{{ val }}" {% if record_type == val %}selected{% endif %}>{{ lbl }}</option>
+  {% count_filters 'sources_filtered' record_type='all' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=clear_filter_url target_id='calendar-filter-panel' %}
+    <div id="calendar-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <form method="get" class="filter-bar">
+        <input type="hidden" name="view" value="{{ view_mode }}">
+        <input type="hidden" name="date" value="{{ window.anchor|date:'Y-m-d' }}">
+        <div class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-muted" style="margin-right: 0.25rem;">Sources:</span>
+            {% for code, label, color in source_options %}
+            <label class="check-row" style="padding: 0.3rem 0.6rem;">
+              <input type="checkbox" name="sources" value="{{ code }}" {% if code in selected_sources %}checked{% endif %} class="form-checkbox">
+              <span class="chip-dot" style="background-color: {{ color }};"></span>
+              <span class="text-xs font-medium">{{ label }}</span>
+            </label>
             {% endfor %}
-          </select>
+          </div>
+
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div class="form-group" style="margin-bottom: 0; min-width: 210px;">
+              <label class="form-label" for="cal-record-type">Record Type Filter</label>
+              <select id="cal-record-type" name="type" class="form-input">
+                {% for val, lbl in record_type_choices %}
+                  <option value="{{ val }}" {% if record_type == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+              <a href="{% url 'calendarapp:view' %}?view={{ view_mode }}&date={{ window.anchor|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Reset Filters</a>
+            </div>
+          </div>
         </div>
-        <div class="flex items-center gap-2">
-          <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-          <a href="{% url 'calendarapp:view' %}?view={{ view_mode }}&date={{ window.anchor|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Reset Filters</a>
-        </div>
-      </div>
+      </form>
     </div>
-  </form>
+  </div>
 
   {% if view_mode == 'month' %}
   <div class="cal-month-wrap" role="grid" aria-label="Monthly calendar grid">

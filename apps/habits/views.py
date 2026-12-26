@@ -1,5 +1,6 @@
 import datetime
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
 from django.contrib import messages
@@ -122,6 +123,7 @@ def habit_list_view(request):
         'tag_id': tag_id,
         'state_filter': state_filter,
         'sort_by': sort_by,
+        'clear_filter_url': f"{reverse('habits:list')}?date={target_date.isoformat()}",
     }
     return render(request, 'modules/habits/habit_list.html', context)
 

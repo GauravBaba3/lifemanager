@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n ui_tags %}
 
 {% block title %}Habit Tracker | LifeManager{% endblock %}
 {% block breadcrumb %}Habits &amp; Goals / Habits{% endblock %}
@@ -73,50 +73,56 @@
     </div>
   </div>
 
-  <div class="filter-bar">
-    <form method="GET" action="{% url 'habits:list' %}" class="flex flex-col gap-3" style="margin: 0;">
-      <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
-      <div class="flex flex-wrap gap-2">
-        <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search habits by title or description..." style="flex: 1; min-width: min(100%, 200px);">
-        <button type="submit" class="btn btn-primary btn-sm">Search</button>
-        {% if query or freq_filter or tag_id or state_filter != 'active' or sort_by != 'title' %}
-        <a href="{% url 'habits:list' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Reset</a>
-        {% endif %}
+  {% count_filters 'query' 'freq_filter' 'tag_id' state_filter='active' sort_by='title' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=clear_filter_url target_id='habits-filter-panel' %}
+    <div id="habits-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <div class="filter-bar">
+        <form method="GET" action="{% url 'habits:list' %}" class="flex flex-col gap-3" style="margin: 0;">
+          <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
+          <div class="flex flex-wrap gap-2">
+            <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search habits by title or description..." style="flex: 1; min-width: min(100%, 200px);">
+            <button type="submit" class="btn btn-primary btn-sm">Search</button>
+            {% if query or freq_filter or tag_id or state_filter != 'active' or sort_by != 'title' %}
+            <a href="{% url 'habits:list' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Reset</a>
+            {% endif %}
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-2">
+              <a href="?date={{ target_date|date:'Y-m-d' }}&state=active{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'active' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Active Habits</a>
+              <a href="?date={{ target_date|date:'Y-m-d' }}&state=scheduled_date{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'scheduled_date' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Scheduled on Date</a>
+              <a href="?date={{ target_date|date:'Y-m-d' }}&state=archived{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'archived' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Archived</a>
+              <a href="?date={{ target_date|date:'Y-m-d' }}&state=all{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'all' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">All</a>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <select name="frequency" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                <option value="">All Frequencies</option>
+                <option value="DAILY" {% if freq_filter == 'DAILY' %}selected{% endif %}>Daily</option>
+                <option value="WEEKLY" {% if freq_filter == 'WEEKLY' %}selected{% endif %}>Weekly</option>
+                <option value="CUSTOM" {% if freq_filter == 'CUSTOM' %}selected{% endif %}>Custom</option>
+              </select>
+
+              <select name="tag" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                <option value="">All Areas / Tags</option>
+                {% for tag in tags %}
+                <option value="{{ tag.id }}" {% if tag_id == tag.id|stringformat:'s' %}selected{% endif %}>#{{ tag.name }}</option>
+                {% endfor %}
+              </select>
+
+              <select name="sort" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Sort: Title (A-Z)</option>
+                <option value="-title" {% if sort_by == '-title' %}selected{% endif %}>Sort: Title (Z-A)</option>
+                <option value="-streak" {% if sort_by == '-streak' %}selected{% endif %}>Sort: Highest Streak</option>
+                <option value="start_date" {% if sort_by == 'start_date' %}selected{% endif %}>Sort: Start Date</option>
+                <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Sort: Recently Created</option>
+              </select>
+            </div>
+          </div>
+        </form>
       </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap gap-2">
-          <a href="?date={{ target_date|date:'Y-m-d' }}&state=active{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'active' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Active Habits</a>
-          <a href="?date={{ target_date|date:'Y-m-d' }}&state=scheduled_date{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'scheduled_date' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Scheduled on Date</a>
-          <a href="?date={{ target_date|date:'Y-m-d' }}&state=archived{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'archived' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Archived</a>
-          <a href="?date={{ target_date|date:'Y-m-d' }}&state=all{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'all' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">All</a>
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-          <select name="frequency" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Frequencies</option>
-            <option value="DAILY" {% if freq_filter == 'DAILY' %}selected{% endif %}>Daily</option>
-            <option value="WEEKLY" {% if freq_filter == 'WEEKLY' %}selected{% endif %}>Weekly</option>
-            <option value="CUSTOM" {% if freq_filter == 'CUSTOM' %}selected{% endif %}>Custom</option>
-          </select>
-
-          <select name="tag" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Areas / Tags</option>
-            {% for tag in tags %}
-            <option value="{{ tag.id }}" {% if tag_id == tag.id|stringformat:'s' %}selected{% endif %}>#{{ tag.name }}</option>
-            {% endfor %}
-          </select>
-
-          <select name="sort" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Sort: Title (A-Z)</option>
-            <option value="-title" {% if sort_by == '-title' %}selected{% endif %}>Sort: Title (Z-A)</option>
-            <option value="-streak" {% if sort_by == '-streak' %}selected{% endif %}>Sort: Highest Streak</option>
-            <option value="start_date" {% if sort_by == 'start_date' %}selected{% endif %}>Sort: Start Date</option>
-            <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Sort: Recently Created</option>
-          </select>
-        </div>
-      </div>
-    </form>
+    </div>
   </div>
 
   <div class="ledger-sheet">

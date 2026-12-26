@@ -87,6 +87,8 @@ def calendar_view(request):
         'window': window,
         'view_mode': view_mode,
         'selected_sources': selected_sources,
+        'sources_filtered': len(selected_sources) != len(SOURCE_DEFS),
+        'clear_filter_url': f"{reverse('calendarapp:view')}?view={view_mode}&date={window['anchor'].isoformat()}",
         'source_options': [(k, v['label'], v['color']) for k, v in SOURCE_DEFS.items()],
         'record_type': record_type,
         'record_type_choices': RECORD_TYPE_CHOICES,

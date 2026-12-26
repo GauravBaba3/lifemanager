@@ -1443,3 +1443,63 @@ class UnifiedAreasTagsViewTests(TestCase):
         tag.refresh_from_db()
         self.assertFalse(tag.is_deleted)
         self.assertEqual(tag.color, '#10B981')
+
+
+class MobileFilterToggleMarkupTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email='mobile_filter_u@example.com',
+            username='mobile_filter_u',
+            password='Password123!',
+        )
+        self.client.force_login(self.user)
+
+    def test_sidebar_renders_single_unified_ideas_navigation_link(self):
+        resp = self.client.get(reverse('tasks:list'))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode('utf-8')
+        self.assertIn('<span>Ideas</span>', html)
+        self.assertNotIn('<span>Ideas Pipeline</span>', html)
+        self.assertNotIn('<span>All Ideas</span>', html)
+        self.assertNotIn('<span>Idea Categories</span>', html)
+
+    def test_mobile_filter_panels_collapsed_markup_and_active_counts_across_modules(self):
+        unfiltered_urls = [
+            reverse('tasks:list'),
+            reverse('habits:list'),
+            reverse('goals:list'),
+            reverse('events:list'),
+            reverse('finance:transactions'),
+            reverse('finance:debts'),
+            reverse('notes:list'),
+            reverse('journal:list'),
+            reverse('study:subjects'),
+            reverse('study:hours'),
+            reverse('calendarapp:view'),
+            reverse('common:activity_log'),
+        ]
+        for url in unfiltered_urls:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, msg=f'Expected 200 for {url}')
+            html = resp.content.decode('utf-8')
+            self.assertIn('data-filter-collapsible', html, msg=f'Missing collapsible wrapper on {url}')
+            self.assertIn('data-filter-toggle', html, msg=f'Missing mobile filter toggle on {url}')
+            self.assertIn('aria-expanded="false"', html, msg=f'Expected collapsed default on {url}')
+            self.assertIn('data-filter-panel', html, msg=f'Missing filter panel container on {url}')
+            self.assertNotIn('data-filter-count=', html, msg=f'Unexpected active badge on unfiltered {url}')
+
+        filtered_cases = [
+            (reverse('tasks:list'), {'q': 'alpha', 'priority': 'HIGH'}, '2'),
+            (reverse('habits:list'), {'q': 'run'}, '1'),
+            (reverse('goals:list'), {'state': 'archived', 'sort': '-progress'}, '2'),
+            (reverse('events:list'), {'timeframe': 'today', 'priority': 'HIGH'}, '2'),
+            (reverse('finance:debts'), {'type': 'LENT', 'status': 'UNPAID'}, '2'),
+            (reverse('common:activity_log'), {'action': 'CREATE', 'q': 'Record'}, '2'),
+            (reverse('calendarapp:view'), {'type': 'task'}, '1'),
+            (reverse('study:hours'), {'period': 'weekly'}, '1'),
+        ]
+        for url, params, expected_count in filtered_cases:
+            resp = self.client.get(url, params)
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, f'data-filter-count="{expected_count}"', msg_prefix=f'{url} {params}')
+

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 
 {% block title %}Notes - LifeManager{% endblock %}
 {% block breadcrumb %}Notes / All Notes{% endblock %}
@@ -20,54 +21,61 @@
     </div>
   </div>
 
-  <form method="get" class="filter-bar">
-    <div class="filter-grid">
-      <div>
-        <label class="form-label text-xs" for="note-q">Search</label>
-        <input id="note-q" type="text" name="q" value="{{ q }}" placeholder="Title, content, category, tag..." class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="note-cat">Category</label>
-        <select id="note-cat" name="category" class="form-input">
-          <option value="" {% if not category_filter %}selected{% endif %}>All Categories</option>
-          {% for cat in categories %}
-            <option value="{{ cat.pk }}" {% if category_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }} ({{ cat.note_count }})</option>
-          {% endfor %}
-          <option value="uncategorized" {% if category_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="note-tag">Tag</label>
-        <select id="note-tag" name="tag" class="form-input">
-          <option value="" {% if not tag_filter %}selected{% endif %}>All Tags</option>
-          {% for tag in tags %}
-            <option value="{{ tag.pk }}" {% if tag_filter == tag.pk|stringformat:"s" %}selected{% endif %}>#{{ tag.name }} ({{ tag.note_count }})</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="note-pin">Pinned</label>
-        <select id="note-pin" name="pinned" class="form-input">
-          <option value="" {% if not pinned_filter %}selected{% endif %}>All Notes</option>
-          <option value="pinned" {% if pinned_filter == 'pinned' %}selected{% endif %}>Pinned Only</option>
-          <option value="unpinned" {% if pinned_filter == 'unpinned' %}selected{% endif %}>Unpinned Only</option>
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="note-sort">Sort</label>
-        <select id="note-sort" name="sort" class="form-input">
-          <option value="-pinned_updated" {% if sort_by == '-pinned_updated' %}selected{% endif %}>Pinned + Recently Edited</option>
-          <option value="-updated_at" {% if sort_by == '-updated_at' %}selected{% endif %}>Recently Edited</option>
-          <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Newest Created</option>
-          <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title (A-Z)</option>
-        </select>
-      </div>
+  {% url 'notes:list' as filter_clear_url %}
+  {% count_filters 'q' 'category_filter' 'tag_filter' 'pinned_filter' sort_by='-pinned_updated' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='notes-filter-panel' %}
+    <div id="notes-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <form method="get" class="filter-bar">
+        <div class="filter-grid">
+          <div>
+            <label class="form-label text-xs" for="note-q">Search</label>
+            <input id="note-q" type="text" name="q" value="{{ q }}" placeholder="Title, content, category, tag..." class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="note-cat">Category</label>
+            <select id="note-cat" name="category" class="form-input">
+              <option value="" {% if not category_filter %}selected{% endif %}>All Categories</option>
+              {% for cat in categories %}
+                <option value="{{ cat.pk }}" {% if category_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }} ({{ cat.note_count }})</option>
+              {% endfor %}
+              <option value="uncategorized" {% if category_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="note-tag">Tag</label>
+            <select id="note-tag" name="tag" class="form-input">
+              <option value="" {% if not tag_filter %}selected{% endif %}>All Tags</option>
+              {% for tag in tags %}
+                <option value="{{ tag.pk }}" {% if tag_filter == tag.pk|stringformat:"s" %}selected{% endif %}>#{{ tag.name }} ({{ tag.note_count }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="note-pin">Pinned</label>
+            <select id="note-pin" name="pinned" class="form-input">
+              <option value="" {% if not pinned_filter %}selected{% endif %}>All Notes</option>
+              <option value="pinned" {% if pinned_filter == 'pinned' %}selected{% endif %}>Pinned Only</option>
+              <option value="unpinned" {% if pinned_filter == 'unpinned' %}selected{% endif %}>Unpinned Only</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="note-sort">Sort</label>
+            <select id="note-sort" name="sort" class="form-input">
+              <option value="-pinned_updated" {% if sort_by == '-pinned_updated' %}selected{% endif %}>Pinned + Recently Edited</option>
+              <option value="-updated_at" {% if sort_by == '-updated_at' %}selected{% endif %}>Recently Edited</option>
+              <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Newest Created</option>
+              <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title (A-Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="filter-actions" style="margin-top: 0.875rem;">
+          <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+          <a href="{% url 'notes:list' %}" class="btn btn-secondary btn-sm">Clear</a>
+        </div>
+      </form>
     </div>
-    <div class="filter-actions" style="margin-top: 0.875rem;">
-      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-      <a href="{% url 'notes:list' %}" class="btn btn-secondary btn-sm">Clear</a>
-    </div>
-  </form>
+  </div>
 
   {% if page_obj.object_list %}
     <div class="split-auto" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-items: stretch;">

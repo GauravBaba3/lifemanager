@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n ui_tags %}
 
 {% block title %}Goal Management | LifeManager{% endblock %}
 {% block breadcrumb %}Habits &amp; Goals / Goals{% endblock %}
@@ -44,58 +44,65 @@
     </div>
   </div>
 
-  <div class="filter-bar">
-    <form method="GET" action="{% url 'goals:list' %}" class="flex flex-col gap-3" style="margin: 0;">
-      <div class="flex flex-wrap gap-2">
-        <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search goals by title or description..." style="flex: 1; min-width: min(100%, 200px);">
-        <button type="submit" class="btn btn-primary btn-sm">Search</button>
-        {% if query or status_filter or priority_filter or tag_id or state_filter != 'active' or sort_by != 'deadline' %}
-        <a href="{% url 'goals:list' %}" class="btn btn-secondary btn-sm">Reset</a>
-        {% endif %}
+  {% url 'goals:list' as filter_clear_url %}
+  {% count_filters 'query' 'status_filter' 'priority_filter' 'tag_id' state_filter='active' sort_by='deadline' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='goals-filter-panel' %}
+    <div id="goals-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <div class="filter-bar">
+        <form method="GET" action="{% url 'goals:list' %}" class="flex flex-col gap-3" style="margin: 0;">
+          <div class="flex flex-wrap gap-2">
+            <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search goals by title or description..." style="flex: 1; min-width: min(100%, 200px);">
+            <button type="submit" class="btn btn-primary btn-sm">Search</button>
+            {% if query or status_filter or priority_filter or tag_id or state_filter != 'active' or sort_by != 'deadline' %}
+            <a href="{% url 'goals:list' %}" class="btn btn-secondary btn-sm">Reset</a>
+            {% endif %}
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-2">
+              <a href="?state=active{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'active' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Active Goals</a>
+              <a href="?state=archived{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'archived' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Archived</a>
+              <a href="?state=all{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'all' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">All</a>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <select name="status" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                <option value="">All Statuses</option>
+                <option value="NOT_STARTED" {% if status_filter == 'NOT_STARTED' %}selected{% endif %}>Not Started</option>
+                <option value="IN_PROGRESS" {% if status_filter == 'IN_PROGRESS' %}selected{% endif %}>In Progress</option>
+                <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Completed</option>
+                <option value="ON_HOLD" {% if status_filter == 'ON_HOLD' %}selected{% endif %}>On Hold</option>
+              </select>
+
+              <select name="priority" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                <option value="">All Priorities</option>
+                <option value="HIGH" {% if priority_filter == 'HIGH' %}selected{% endif %}>High Priority</option>
+                <option value="MEDIUM" {% if priority_filter == 'MEDIUM' %}selected{% endif %}>Medium Priority</option>
+                <option value="LOW" {% if priority_filter == 'LOW' %}selected{% endif %}>Low Priority</option>
+              </select>
+
+              <select name="tag" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                <option value="">All Areas / Tags</option>
+                {% for tag in tags %}
+                <option value="{{ tag.id }}" {% if tag_id == tag.id|stringformat:'s' %}selected{% endif %}>#{{ tag.name }}</option>
+                {% endfor %}
+              </select>
+
+              <select name="sort" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                <option value="deadline" {% if sort_by == 'deadline' %}selected{% endif %}>Sort: Deadline (Earliest)</option>
+                <option value="-deadline" {% if sort_by == '-deadline' %}selected{% endif %}>Sort: Deadline (Latest)</option>
+                <option value="-progress" {% if sort_by == '-progress' %}selected{% endif %}>Sort: Highest Progress</option>
+                <option value="progress" {% if sort_by == 'progress' %}selected{% endif %}>Sort: Lowest Progress</option>
+                <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>Sort: Priority</option>
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Sort: Title (A-Z)</option>
+                <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Sort: Recently Created</option>
+              </select>
+            </div>
+          </div>
+        </form>
       </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap gap-2">
-          <a href="?state=active{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'active' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Active Goals</a>
-          <a href="?state=archived{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'archived' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Archived</a>
-          <a href="?state=all{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if state_filter == 'all' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">All</a>
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-          <select name="status" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Statuses</option>
-            <option value="NOT_STARTED" {% if status_filter == 'NOT_STARTED' %}selected{% endif %}>Not Started</option>
-            <option value="IN_PROGRESS" {% if status_filter == 'IN_PROGRESS' %}selected{% endif %}>In Progress</option>
-            <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Completed</option>
-            <option value="ON_HOLD" {% if status_filter == 'ON_HOLD' %}selected{% endif %}>On Hold</option>
-          </select>
-
-          <select name="priority" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Priorities</option>
-            <option value="HIGH" {% if priority_filter == 'HIGH' %}selected{% endif %}>High Priority</option>
-            <option value="MEDIUM" {% if priority_filter == 'MEDIUM' %}selected{% endif %}>Medium Priority</option>
-            <option value="LOW" {% if priority_filter == 'LOW' %}selected{% endif %}>Low Priority</option>
-          </select>
-
-          <select name="tag" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Areas / Tags</option>
-            {% for tag in tags %}
-            <option value="{{ tag.id }}" {% if tag_id == tag.id|stringformat:'s' %}selected{% endif %}>#{{ tag.name }}</option>
-            {% endfor %}
-          </select>
-
-          <select name="sort" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="deadline" {% if sort_by == 'deadline' %}selected{% endif %}>Sort: Deadline (Earliest)</option>
-            <option value="-deadline" {% if sort_by == '-deadline' %}selected{% endif %}>Sort: Deadline (Latest)</option>
-            <option value="-progress" {% if sort_by == '-progress' %}selected{% endif %}>Sort: Highest Progress</option>
-            <option value="progress" {% if sort_by == 'progress' %}selected{% endif %}>Sort: Lowest Progress</option>
-            <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>Sort: Priority</option>
-            <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Sort: Title (A-Z)</option>
-            <option value="-created_at" {% if sort_by == '-created_at' %}selected{% endif %}>Sort: Recently Created</option>
-          </select>
-        </div>
-      </div>
-    </form>
+    </div>
   </div>
 
   <div class="ledger-sheet">

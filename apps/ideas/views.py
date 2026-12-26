@@ -3,7 +3,7 @@ from collections import OrderedDict
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
@@ -17,6 +17,16 @@ from apps.tasks.models import Task
 from .forms import IdeaCategoryForm, IdeaForm, IdeaQuickNoteForm, IdeaQuickTaskForm
 from .models import Idea, IdeaCategory, IdeaGoalLink, IdeaNoteLink, IdeaTaskLink
 from .services import IdeaService
+
+
+VALID_IDEA_TABS = ('pipeline', 'list', 'categories')
+
+
+def _ideas_tab_url(tab='pipeline'):
+    base = reverse('ideas:pipeline')
+    if tab and tab != 'pipeline':
+        return f'{base}?tab={tab}'
+    return base
 
 
 def _safe_next_url(request, default_url):
@@ -93,8 +103,31 @@ def _filter_ideas_queryset(request):
 
 @login_required
 def idea_pipeline_view(request):
+    active_tab = request.GET.get('tab', 'pipeline').strip().lower()
+    if active_tab not in VALID_IDEA_TABS:
+        active_tab = 'pipeline'
+
+    all_user_ideas = list(Idea.objects.filter(user=request.user, is_deleted=False))
+    total_count = len(all_user_ideas)
+    in_progress_count = sum(1 for i in all_user_ideas if i.status == 'IN_PROGRESS')
+    implemented_count = sum(1 for i in all_user_ideas if i.status == 'IMPLEMENTED')
+    rejected_count = sum(1 for i in all_user_ideas if i.status == 'REJECTED')
+    pinned_count = sum(1 for i in all_user_ideas if i.is_pinned)
+
+    categories = list(
+        IdeaCategory.objects.filter(user=request.user)
+        .annotate(idea_count=Count('ideas', filter=Q(ideas__is_deleted=False)))
+        .order_by('name')
+    )
+    cat_rows = [{'category': c, 'idea_count': c.idea_count} for c in categories]
+
     qs, filters = _filter_ideas_queryset(request)
-    ideas = list(qs)
+    ideas = list(qs) if active_tab in ('pipeline', 'list') else []
+    tags = (
+        list(Tag.objects.filter(user=request.user, is_deleted=False).order_by('name'))
+        if active_tab in ('pipeline', 'list')
+        else []
+    )
 
     show_rejected = request.GET.get('show_rejected') == '1' or filters['status_filter'] == 'REJECTED'
 
@@ -111,22 +144,15 @@ def idea_pipeline_view(request):
     for code, label, color in stage_meta:
         columns[code] = {'code': code, 'label': label, 'color': color, 'items': []}
 
-    all_user_ideas = list(Idea.objects.filter(user=request.user, is_deleted=False))
-    total_count = len(all_user_ideas)
-    in_progress_count = sum(1 for i in all_user_ideas if i.status == 'IN_PROGRESS')
-    implemented_count = sum(1 for i in all_user_ideas if i.status == 'IMPLEMENTED')
-    rejected_count = sum(1 for i in all_user_ideas if i.status == 'REJECTED')
-    pinned_count = sum(1 for i in all_user_ideas if i.is_pinned)
-
-    for idea in ideas:
-        if idea.status in columns:
-            columns[idea.status]['items'].append(idea)
-
-    categories = list(IdeaCategory.objects.filter(user=request.user).order_by('name'))
-    tags = list(Tag.objects.filter(user=request.user, is_deleted=False).order_by('name'))
+    if active_tab == 'pipeline':
+        for idea in ideas:
+            if idea.status in columns:
+                columns[idea.status]['items'].append(idea)
 
     return render(request, 'modules/ideas/pipeline.html', {
+        'active_tab': active_tab,
         'columns': list(columns.values()),
+        'ideas': ideas,
         'ideas_count': len(ideas),
         'total_count': total_count,
         'in_progress_count': in_progress_count,
@@ -135,28 +161,21 @@ def idea_pipeline_view(request):
         'pinned_count': pinned_count,
         'show_rejected': show_rejected,
         'categories': categories,
+        'cat_rows': cat_rows,
+        'categories_count': len(cat_rows),
         'tags': tags,
         'priority_choices': Idea.PRIORITY_CHOICES,
         'status_choices': Idea.STATUS_CHOICES,
+        'clear_filter_url': _ideas_tab_url(active_tab),
         **filters,
     })
 
 
 @login_required
 def idea_list_view(request):
-    qs, filters = _filter_ideas_queryset(request)
-    ideas = list(qs)
-    categories = list(IdeaCategory.objects.filter(user=request.user).order_by('name'))
-    tags = list(Tag.objects.filter(user=request.user, is_deleted=False).order_by('name'))
-
-    return render(request, 'modules/ideas/idea_list.html', {
-        'ideas': ideas,
-        'categories': categories,
-        'tags': tags,
-        'priority_choices': Idea.PRIORITY_CHOICES,
-        'status_choices': Idea.STATUS_CHOICES,
-        **filters,
-    })
+    params = request.GET.copy()
+    params['tab'] = 'list'
+    return redirect(f"{reverse('ideas:pipeline')}?{params.urlencode()}")
 
 
 # =============================================================================
@@ -313,12 +332,7 @@ def idea_delete_view(request, pk):
 
 @login_required
 def category_list_view(request):
-    categories = list(IdeaCategory.objects.filter(user=request.user).order_by('name'))
-    cat_rows = [
-        {'category': c, 'idea_count': c.ideas.filter(is_deleted=False).count()}
-        for c in categories
-    ]
-    return render(request, 'modules/ideas/category_list.html', {'cat_rows': cat_rows})
+    return redirect(_ideas_tab_url('categories'))
 
 
 @login_required
@@ -336,7 +350,7 @@ def category_create_view(request):
                     icon=c.get('icon', 'lightbulb'),
                 )
                 messages.success(request, _("Idea category created."))
-                return redirect('ideas:categories')
+                return redirect(_ideas_tab_url('categories'))
             except ValidationError as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -362,7 +376,7 @@ def category_edit_view(request, pk):
                     icon=c.get('icon', 'lightbulb'),
                 )
                 messages.success(request, _("Idea category updated."))
-                return redirect('ideas:categories')
+                return redirect(_ideas_tab_url('categories'))
             except ValidationError as exc:
                 msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
                 form.add_error(None, msg)
@@ -382,7 +396,7 @@ def category_delete_view(request, pk):
         reassign_obj = get_object_or_404(IdeaCategory, pk=reassign_id, user=request.user) if reassign_id else None
         IdeaService.delete_category(request.user, category, reassign_to=reassign_obj)
         messages.success(request, _("Idea category deleted safely; existing ideas preserved."))
-        return redirect('ideas:categories')
+        return redirect(_ideas_tab_url('categories'))
 
     return render(request, 'modules/ideas/category_confirm_delete.html', {
         'category': category,

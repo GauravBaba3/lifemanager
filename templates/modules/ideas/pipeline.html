@@ -1,155 +1,325 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 
-{% block title %}Ideas Pipeline - LifeManager{% endblock %}
-{% block breadcrumb %}Ideas Management / Pipeline{% endblock %}
+{% block title %}{% if active_tab == 'list' %}All Ideas - {% elif active_tab == 'categories' %}Categories - {% endif %}Ideas - LifeManager{% endblock %}
+{% block breadcrumb %}Ideas / {% if active_tab == 'list' %}All Ideas{% elif active_tab == 'categories' %}Categories{% else %}Pipeline{% endif %}{% endblock %}
 
 {% block content %}
 <div class="flex flex-col gap-6">
   <div class="page-header">
     <div class="page-header-copy">
-      <h1 class="page-title">Ideas Pipeline</h1>
+      <h1 class="page-title">Ideas</h1>
       <p class="page-subtitle">
-        Evaluate and graduate ideas from <strong>New</strong> through <strong>Exploring</strong> and <strong>In Progress</strong> to <strong>Implemented</strong>, or park via Rejected.
+        Capture sparks, graduate concepts from <strong>New</strong> through <strong>In Progress</strong> to <strong>Implemented</strong>, and organize by category.
       </p>
     </div>
     <div class="page-actions">
-      <a href="{% url 'ideas:create' %}" class="btn btn-primary btn-sm">+ Capture Idea</a>
-      <a href="{% url 'ideas:list' %}" class="btn btn-secondary btn-sm">List View</a>
-      <a href="{% url 'ideas:categories' %}" class="btn btn-secondary btn-sm">Categories</a>
+      {% if active_tab == 'categories' %}
+        <a href="{% url 'ideas:category_create' %}" class="btn btn-primary btn-sm">+ New Category</a>
+        <a href="{% url 'ideas:create' %}" class="btn btn-secondary btn-sm">+ Capture Idea</a>
+      {% else %}
+        <a href="{% url 'ideas:create' %}" class="btn btn-primary btn-sm">+ Capture Idea</a>
+        <a href="{% url 'ideas:category_create' %}" class="btn btn-secondary btn-sm">+ New Category</a>
+      {% endif %}
     </div>
   </div>
 
-  <div class="kpi-strip">
-    <div class="kpi-cell">
-      <div class="kpi-label">Total Active Ideas</div>
-      <div class="kpi-value">{{ total_count }}</div>
-      <div class="text-xs text-muted font-mono tabular-nums">{{ pinned_count }} pinned</div>
-    </div>
-    <div class="kpi-cell">
-      <div class="kpi-label">In Progress</div>
-      <div class="kpi-value text-warning">{{ in_progress_count }}</div>
-      <div class="text-xs text-muted">Under active execution</div>
-    </div>
-    <div class="kpi-cell">
-      <div class="kpi-label">Implemented</div>
-      <div class="kpi-value text-success">{{ implemented_count }}</div>
-      <div class="text-xs text-muted">Shipped or completed</div>
-    </div>
-    <div class="kpi-cell">
-      <div class="kpi-label">Rejected</div>
-      <div class="kpi-value text-danger">{{ rejected_count }}</div>
-      <div class="text-xs text-muted">Evaluated &amp; parked</div>
-    </div>
-  </div>
+  <nav class="workspace-tabs" aria-label="Ideas workspace views" role="tablist">
+    <a href="{% url 'ideas:pipeline' %}?tab=pipeline" class="workspace-tab {% if active_tab == 'pipeline' %}is-active{% endif %}" role="tab" aria-selected="{% if active_tab == 'pipeline' %}true{% else %}false{% endif %}">
+      <span>Pipeline</span>
+      <span class="workspace-tab-count font-mono tabular-nums">{{ total_count }}</span>
+    </a>
+    <a href="{% url 'ideas:pipeline' %}?tab=list" class="workspace-tab {% if active_tab == 'list' %}is-active{% endif %}" role="tab" aria-selected="{% if active_tab == 'list' %}true{% else %}false{% endif %}">
+      <span>All Ideas</span>
+      <span class="workspace-tab-count font-mono tabular-nums">{{ total_count }}</span>
+    </a>
+    <a href="{% url 'ideas:pipeline' %}?tab=categories" class="workspace-tab {% if active_tab == 'categories' %}is-active{% endif %}" role="tab" aria-selected="{% if active_tab == 'categories' %}true{% else %}false{% endif %}">
+      <span>Categories</span>
+      <span class="workspace-tab-count font-mono tabular-nums">{{ categories_count }}</span>
+    </a>
+  </nav>
 
-  <form method="get" class="filter-bar">
-    <div class="filter-grid">
-      <div>
-        <label class="form-label text-xs" for="p-q">Search</label>
-        <input id="p-q" type="text" name="q" value="{{ q }}" class="form-input" placeholder="Title, description, #tag...">
+  {% if active_tab == 'pipeline' %}
+    <div class="kpi-strip">
+      <div class="kpi-cell">
+        <div class="kpi-label">Total Active Ideas</div>
+        <div class="kpi-value">{{ total_count }}</div>
+        <div class="text-xs text-muted font-mono tabular-nums">{{ pinned_count }} pinned</div>
       </div>
-      <div>
-        <label class="form-label text-xs" for="p-cat">Category</label>
-        <select id="p-cat" name="category" class="form-select">
-          <option value="">All Categories</option>
-          {% for cat in categories %}
-            <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
-          {% endfor %}
-          <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
-        </select>
+      <div class="kpi-cell">
+        <div class="kpi-label">In Progress</div>
+        <div class="kpi-value text-warning">{{ in_progress_count }}</div>
+        <div class="text-xs text-muted">Under active execution</div>
       </div>
-      <div>
-        <label class="form-label text-xs" for="p-tag">Tag</label>
-        <select id="p-tag" name="tag" class="form-select">
-          <option value="">All Tags</option>
-          {% for tg in tags %}
-            <option value="{{ tg.pk }}" {% if tag_filter == tg.pk|stringformat:"s" %}selected{% endif %}>#{{ tg.name }}</option>
-          {% endfor %}
-        </select>
+      <div class="kpi-cell">
+        <div class="kpi-label">Implemented</div>
+        <div class="kpi-value text-success">{{ implemented_count }}</div>
+        <div class="text-xs text-muted">Shipped or completed</div>
       </div>
-      <div>
-        <label class="form-label text-xs" for="p-prio">Priority</label>
-        <select id="p-prio" name="priority" class="form-select">
-          <option value="">All Priorities</option>
-          {% for code, label in priority_choices %}
-            <option value="{{ code }}" {% if priority_filter == code %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="check-row text-xs">
-          <input type="checkbox" name="show_rejected" value="1" class="form-checkbox" {% if show_rejected %}checked{% endif %}>
-          <span>Show Rejected column</span>
-        </label>
+      <div class="kpi-cell">
+        <div class="kpi-label">Rejected</div>
+        <div class="kpi-value text-danger">{{ rejected_count }}</div>
+        <div class="text-xs text-muted">Evaluated &amp; parked</div>
       </div>
     </div>
-    <div class="filter-actions" style="margin-top: 0.875rem;">
-      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-      <a href="{% url 'ideas:pipeline' %}" class="btn btn-secondary btn-sm">Clear</a>
-    </div>
-  </form>
 
-  <div class="kanban-board">
-    {% for col in columns %}
-    <div class="kanban-lane">
-      <div class="kanban-lane-header">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="chip-dot" style="background-color: {{ col.color }};"></span>
-          <h2 class="card-title">{{ col.label }}</h2>
-        </div>
-        <span class="badge badge-secondary font-mono tabular-nums">{{ col.items|length }}</span>
-      </div>
-
-      {% if col.items %}
-        <div class="flex flex-col gap-3">
-          {% for idea in col.items %}
-          <div class="kanban-card">
-            <div class="flex justify-between items-center gap-2 flex-wrap">
-              <span class="badge {% if idea.priority == 'HIGH' %}badge-danger{% elif idea.priority == 'MEDIUM' %}badge-warning{% else %}badge-secondary{% endif %}">{{ idea.get_priority_display }}</span>
-              {% if idea.is_pinned %}<span class="badge badge-primary">Pinned</span>{% endif %}
+    {% count_filters 'q' 'cat_filter' 'tag_filter' 'priority_filter' 'show_rejected' as active_filters %}
+    <div class="mobile-filter-wrap" data-filter-collapsible>
+      {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=clear_filter_url target_id='ideas-pipeline-filter-panel' %}
+      <div id="ideas-pipeline-filter-panel" class="mobile-filter-panel" data-filter-panel>
+        <form method="get" action="{% url 'ideas:pipeline' %}" class="filter-bar">
+          <input type="hidden" name="tab" value="pipeline">
+          <div class="filter-grid">
+            <div>
+              <label class="form-label text-xs" for="p-q">Search</label>
+              <input id="p-q" type="text" name="q" value="{{ q }}" class="form-input" placeholder="Title, description, #tag...">
             </div>
+            <div>
+              <label class="form-label text-xs" for="p-cat">Category</label>
+              <select id="p-cat" name="category" class="form-select">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                  <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+                {% endfor %}
+                <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="p-tag">Tag</label>
+              <select id="p-tag" name="tag" class="form-select">
+                <option value="">All Tags</option>
+                {% for tg in tags %}
+                  <option value="{{ tg.pk }}" {% if tag_filter == tg.pk|stringformat:"s" %}selected{% endif %}>#{{ tg.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="p-prio">Priority</label>
+              <select id="p-prio" name="priority" class="form-select">
+                <option value="">All Priorities</option>
+                {% for code, label in priority_choices %}
+                  <option value="{{ code }}" {% if priority_filter == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="check-row text-xs">
+                <input type="checkbox" name="show_rejected" value="1" class="form-checkbox" {% if show_rejected %}checked{% endif %}>
+                <span>Show Rejected column</span>
+              </label>
+            </div>
+          </div>
+          <div class="filter-actions" style="margin-top: 0.875rem;">
+            <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+            <a href="{% url 'ideas:pipeline' %}?tab=pipeline" class="btn btn-secondary btn-sm">Clear</a>
+          </div>
+        </form>
+      </div>
+    </div>
 
-            <a href="{% url 'ideas:detail' idea.pk %}" class="font-semibold text-sm text-primary" style="text-decoration: none; line-height: 1.35;">
-              {{ idea.title }}
-            </a>
-            <p class="text-xs text-muted" style="margin: 0; line-height: 1.45;">{{ idea.excerpt|truncatewords:18 }}</p>
+    <div class="kanban-board">
+      {% for col in columns %}
+      <div class="kanban-lane">
+        <div class="kanban-lane-header">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="chip-dot" style="background-color: {{ col.color }};"></span>
+            <h2 class="card-title">{{ col.label }}</h2>
+          </div>
+          <span class="badge badge-secondary font-mono tabular-nums">{{ col.items|length }}</span>
+        </div>
 
-            <div class="flex flex-wrap gap-1">
+        {% if col.items %}
+          <div class="flex flex-col gap-3">
+            {% for idea in col.items %}
+            <div class="kanban-card">
+              <div class="flex justify-between items-center gap-2 flex-wrap">
+                <span class="badge {% if idea.priority == 'HIGH' %}badge-danger{% elif idea.priority == 'MEDIUM' %}badge-warning{% else %}badge-secondary{% endif %}">{{ idea.get_priority_display }}</span>
+                {% if idea.is_pinned %}<span class="badge badge-primary">Pinned</span>{% endif %}
+              </div>
+
+              <a href="{% url 'ideas:detail' idea.pk %}" class="font-semibold text-sm text-primary" style="text-decoration: none; line-height: 1.35;">
+                {{ idea.title }}
+              </a>
+              <p class="text-xs text-muted" style="margin: 0; line-height: 1.45;">{{ idea.excerpt|truncatewords:18 }}</p>
+
+              <div class="flex flex-wrap gap-1">
+                <span class="chip">
+                  <span class="chip-dot" style="background-color: {{ idea.effective_category_color }};"></span>
+                  {{ idea.effective_category_name }}
+                </span>
+                {% for tg in idea.active_tags|slice:":3" %}
+                  <span class="badge badge-secondary">#{{ tg.name }}</span>
+                {% endfor %}
+              </div>
+
+              <div class="text-xs text-muted font-mono tabular-nums">
+                {{ idea.task_links.count }} Tasks / {{ idea.goal_links.count }} Goals / {{ idea.note_links.count }} Notes
+              </div>
+
+              {% if idea.allowed_next_statuses %}
+              <div class="flex flex-wrap gap-1" style="padding-top: 0.35rem; border-top: 1px solid var(--border-subtle);">
+                {% for st_code, st_label in idea.allowed_next_statuses %}
+                <form method="post" action="{% url 'ideas:transition' idea.pk %}" style="margin: 0;">
+                  {% csrf_token %}
+                  <input type="hidden" name="status" value="{{ st_code }}">
+                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                  <button type="submit" class="btn btn-xs {% if st_code == 'IMPLEMENTED' %}btn-primary{% elif st_code == 'REJECTED' %}btn-danger{% else %}btn-secondary{% endif %}">
+                    {{ st_label }}
+                  </button>
+                </form>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-xs text-muted" style="margin: 0; padding: 0.5rem 0;">No ideas in {{ col.label }}.</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+  {% elif active_tab == 'list' %}
+    {% count_filters 'q' 'status_filter' 'cat_filter' 'priority_filter' sort_by='-pinned_updated' as active_filters %}
+    <div class="mobile-filter-wrap" data-filter-collapsible>
+      {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=clear_filter_url target_id='ideas-list-filter-panel' %}
+      <div id="ideas-list-filter-panel" class="mobile-filter-panel" data-filter-panel>
+        <form method="get" action="{% url 'ideas:pipeline' %}" class="filter-bar">
+          <input type="hidden" name="tab" value="list">
+          <div class="filter-grid">
+            <div>
+              <label class="form-label text-xs" for="l-q">Search</label>
+              <input id="l-q" type="text" name="q" value="{{ q }}" class="form-input" placeholder="Search ideas...">
+            </div>
+            <div>
+              <label class="form-label text-xs" for="l-status">Stage</label>
+              <select id="l-status" name="status" class="form-select">
+                <option value="">All Stages</option>
+                {% for code, label in status_choices %}
+                  <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="l-cat">Category</label>
+              <select id="l-cat" name="category" class="form-select">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                  <option value="{{ cat.pk }}" {% if cat_filter == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+                {% endfor %}
+                <option value="uncategorized" {% if cat_filter == 'uncategorized' %}selected{% endif %}>Uncategorized</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="l-prio">Priority</label>
+              <select id="l-prio" name="priority" class="form-select">
+                <option value="">All Priorities</option>
+                {% for code, label in priority_choices %}
+                  <option value="{{ code }}" {% if priority_filter == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="form-label text-xs" for="l-sort">Sort</label>
+              <select id="l-sort" name="sort" class="form-select">
+                <option value="-pinned_updated" {% if sort_by == '-pinned_updated' %}selected{% endif %}>Pinned First</option>
+                <option value="-updated" {% if sort_by == '-updated' %}selected{% endif %}>Recently Updated</option>
+                <option value="-created" {% if sort_by == '-created' %}selected{% endif %}>Newest Created</option>
+                <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>Priority</option>
+                <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Title (A–Z)</option>
+              </select>
+            </div>
+          </div>
+          <div class="filter-actions" style="margin-top: 0.875rem;">
+            <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+            <a href="{% url 'ideas:pipeline' %}?tab=list" class="btn btn-secondary btn-sm">Clear</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% if ideas %}
+      <div class="ledger-sheet">
+        <div class="ledger-header">
+          <h2 class="ledger-title">All Ideas (<span class="font-mono tabular-nums">{{ ideas|length }}</span>)</h2>
+          <span class="text-xs text-muted">Filtered across stages, priority, and categories</span>
+        </div>
+        {% for idea in ideas %}
+        <div class="ledger-row" style="align-items: flex-start;">
+          <div class="ledger-main">
+            <div class="ledger-title-line" style="margin-bottom: 0.35rem;">
+              <span class="badge {% if idea.status == 'IMPLEMENTED' %}badge-success{% elif idea.status == 'REJECTED' %}badge-danger{% elif idea.status == 'EXPLORING' %}badge-warning{% else %}badge-primary{% endif %}">{{ idea.get_status_display }}</span>
+              <span class="badge {% if idea.priority == 'HIGH' %}badge-danger{% elif idea.priority == 'MEDIUM' %}badge-warning{% else %}badge-secondary{% endif %}">{{ idea.get_priority_display }}</span>
               <span class="chip">
                 <span class="chip-dot" style="background-color: {{ idea.effective_category_color }};"></span>
                 {{ idea.effective_category_name }}
               </span>
-              {% for tg in idea.active_tags|slice:":3" %}
+              {% if idea.is_pinned %}<span class="badge badge-primary">Pinned</span>{% endif %}
+            </div>
+
+            <a href="{% url 'ideas:detail' idea.pk %}" class="ledger-item-title text-primary" style="text-decoration: none;">
+              {{ idea.title }}
+            </a>
+            <p class="text-sm text-muted" style="margin: 0.25rem 0 0.45rem;">{{ idea.excerpt }}</p>
+
+            {% if idea.active_tags %}
+            <div class="flex flex-wrap gap-1">
+              {% for tg in idea.active_tags %}
                 <span class="badge badge-secondary">#{{ tg.name }}</span>
-              {% endfor %}
-            </div>
-
-            <div class="text-xs text-muted font-mono tabular-nums">
-              {{ idea.task_links.count }} Tasks / {{ idea.goal_links.count }} Goals / {{ idea.note_links.count }} Notes
-            </div>
-
-            {% if idea.allowed_next_statuses %}
-            <div class="flex flex-wrap gap-1" style="padding-top: 0.35rem; border-top: 1px solid var(--border-subtle);">
-              {% for st_code, st_label in idea.allowed_next_statuses %}
-              <form method="post" action="{% url 'ideas:transition' idea.pk %}" style="margin: 0;">
-                {% csrf_token %}
-                <input type="hidden" name="status" value="{{ st_code }}">
-                <input type="hidden" name="next" value="{% url 'ideas:pipeline' %}{% if show_rejected %}?show_rejected=1{% endif %}">
-                <button type="submit" class="btn btn-xs {% if st_code == 'IMPLEMENTED' %}btn-primary{% elif st_code == 'REJECTED' %}btn-danger{% else %}btn-secondary{% endif %}">
-                  {{ st_label }}
-                </button>
-              </form>
               {% endfor %}
             </div>
             {% endif %}
           </div>
-          {% endfor %}
+
+          <div class="ledger-actions">
+            <a href="{% url 'ideas:detail' idea.pk %}" class="btn btn-secondary btn-sm">Open &amp; Links</a>
+            <form method="post" action="{% url 'ideas:toggle_pin' idea.pk %}" style="margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-secondary btn-sm">{% if idea.is_pinned %}Unpin{% else %}Pin{% endif %}</button>
+            </form>
+          </div>
         </div>
-      {% else %}
-        <p class="text-xs text-muted" style="margin: 0; padding: 0.5rem 0;">No ideas in {{ col.label }}.</p>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state-title">No Ideas Found</div>
+        <p class="text-sm text-muted" style="margin-bottom: 1rem;">Capture product concepts, process improvements, or creative sparks into your pipeline.</p>
+        <a href="{% url 'ideas:create' %}" class="btn btn-primary btn-sm">+ Capture First Idea</a>
+      </div>
+    {% endif %}
+
+  {% else %}
+    {% if cat_rows %}
+      <div class="split-auto">
+        {% for row in cat_rows %}
+        <div class="card flex flex-col gap-3">
+          <div class="flex justify-between items-center gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="swatch-dot" style="background-color: {{ row.category.color }};"></span>
+              <h2 class="card-title">{{ row.category.name }}</h2>
+            </div>
+            <span class="badge badge-secondary font-mono tabular-nums">{{ row.idea_count }} idea{{ row.idea_count|pluralize }}</span>
+          </div>
+          {% if row.category.description %}
+            <p class="text-sm text-muted" style="margin: 0;">{{ row.category.description }}</p>
+          {% endif %}
+          <div class="flex gap-2 flex-wrap" style="margin-top: auto; padding-top: 0.5rem;">
+            <a href="{% url 'ideas:category_edit' row.category.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+            <a href="{% url 'ideas:category_delete' row.category.pk %}" class="btn btn-danger btn-sm">Delete</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-state-title">No Idea Categories Yet</div>
+        <p class="text-sm text-muted" style="margin-bottom: 1rem;">Create categories like Product Concepts, Writing, Engineering, or Lifestyle.</p>
+        <a href="{% url 'ideas:category_create' %}" class="btn btn-primary btn-sm">+ Create First Category</a>
+      </div>
+    {% endif %}
+  {% endif %}
 </div>
 {% endblock %}

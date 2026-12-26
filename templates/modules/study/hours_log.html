@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 
 {% block title %}Study Hours &amp; Analytics - Study Management{% endblock %}
 {% block breadcrumb %}Study Management / Study Hours{% endblock %}
@@ -15,38 +16,45 @@
     </div>
   </div>
 
-  <form method="get" class="filter-bar flex flex-col gap-3">
-    <div class="flex gap-2 flex-wrap">
-      <a href="?period=daily{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'daily' %}btn-primary{% else %}btn-secondary{% endif %}">Daily</a>
-      <a href="?period=weekly{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'weekly' %}btn-primary{% else %}btn-secondary{% endif %}">Weekly</a>
-      <a href="?period=monthly{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'monthly' %}btn-primary{% else %}btn-secondary{% endif %}">Monthly</a>
-      <a href="?period=custom&date_from={{ start_date|date:'Y-m-d' }}&date_to={{ end_date|date:'Y-m-d' }}{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'custom' %}btn-primary{% else %}btn-secondary{% endif %}">Custom Range</a>
-    </div>
+  {% url 'study:hours' as filter_clear_url %}
+  {% count_filters 'selected_subject' period='monthly' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='study-hours-filter-panel' %}
+    <div id="study-hours-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <form method="get" class="filter-bar flex flex-col gap-3">
+        <div class="flex gap-2 flex-wrap">
+          <a href="?period=daily{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'daily' %}btn-primary{% else %}btn-secondary{% endif %}">Daily</a>
+          <a href="?period=weekly{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'weekly' %}btn-primary{% else %}btn-secondary{% endif %}">Weekly</a>
+          <a href="?period=monthly{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'monthly' %}btn-primary{% else %}btn-secondary{% endif %}">Monthly</a>
+          <a href="?period=custom&date_from={{ start_date|date:'Y-m-d' }}&date_to={{ end_date|date:'Y-m-d' }}{% if selected_subject %}&subject={{ selected_subject.pk }}{% endif %}" class="btn btn-sm {% if period == 'custom' %}btn-primary{% else %}btn-secondary{% endif %}">Custom Range</a>
+        </div>
 
-    <div class="filter-grid">
-      <input type="hidden" name="period" value="custom">
-      <div>
-        <label class="form-label text-xs" for="hours-subj">Subject</label>
-        <select id="hours-subj" name="subject" class="form-select">
-          <option value="">All Subjects &amp; Snapshots</option>
-          {% for s in subjects %}
-            <option value="{{ s.pk }}" {% if selected_subject and selected_subject.pk == s.pk %}selected{% endif %}>{{ s.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="hours-from">From Date</label>
-        <input id="hours-from" type="date" name="date_from" value="{{ start_date|date:'Y-m-d' }}" class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="hours-to">To Date</label>
-        <input id="hours-to" type="date" name="date_to" value="{{ end_date|date:'Y-m-d' }}" class="form-input">
-      </div>
-      <div>
-        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-      </div>
+        <div class="filter-grid">
+          <input type="hidden" name="period" value="custom">
+          <div>
+            <label class="form-label text-xs" for="hours-subj">Subject</label>
+            <select id="hours-subj" name="subject" class="form-select">
+              <option value="">All Subjects &amp; Snapshots</option>
+              {% for s in subjects %}
+                <option value="{{ s.pk }}" {% if selected_subject and selected_subject.pk == s.pk %}selected{% endif %}>{{ s.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="hours-from">From Date</label>
+            <input id="hours-from" type="date" name="date_from" value="{{ start_date|date:'Y-m-d' }}" class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="hours-to">To Date</label>
+            <input id="hours-to" type="date" name="date_to" value="{{ end_date|date:'Y-m-d' }}" class="form-input">
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+          </div>
+        </div>
+      </form>
     </div>
-  </form>
+  </div>
 
   <div class="split-2col">
     <div class="card flex flex-col gap-2">

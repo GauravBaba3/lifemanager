@@ -241,10 +241,20 @@ class IdeaIntegrationPrivacySearchAndViewsTests(TestCase):
         self.assertIsNotNone(other_idea.pk)
 
     def test_http_end_to_end_pipeline_workflows_and_cross_user_404(self):
-        # 1. Pipeline, List, Categories render cleanly
+        # 1. Unified tabbed workspace & backwards-compatible redirects
         self.assertEqual(self.client.get(reverse('ideas:pipeline')).status_code, 200)
-        self.assertEqual(self.client.get(reverse('ideas:list')).status_code, 200)
-        self.assertEqual(self.client.get(reverse('ideas:categories')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('ideas:pipeline'), {'tab': 'list'}).status_code, 200)
+        self.assertEqual(self.client.get(reverse('ideas:pipeline'), {'tab': 'categories'}).status_code, 200)
+        self.assertRedirects(
+            self.client.get(reverse('ideas:list')),
+            f"{reverse('ideas:pipeline')}?tab=list",
+            fetch_redirect_response=True,
+        )
+        self.assertRedirects(
+            self.client.get(reverse('ideas:categories')),
+            f"{reverse('ideas:pipeline')}?tab=categories",
+            fetch_redirect_response=True,
+        )
 
         # 2. Create Category & Idea via HTTP POST
         self.client.post(
@@ -387,3 +397,52 @@ class IdeaIntegrationPrivacySearchAndViewsTests(TestCase):
         self.client.post(reverse('ideas:delete', kwargs={'pk': idea.pk}), follow=True)
         self.assertFalse(Idea.objects.filter(pk=idea.pk).exists())
         self.assertTrue(Goal.objects.filter(pk=goal.pk, is_deleted=False).exists())
+
+    def test_unified_ideas_tabbed_workspace_redirects_isolation_and_mobile_filters(self):
+        cat_a = IdeaService.create_category(self.user, 'Private Workspace Cat', color='#3B82F6')
+        idea_a = IdeaService.create_idea(
+            self.user,
+            'Private Alpha Concept',
+            'Scoped strictly to self.user across all Ideas tabs.',
+            category=cat_a,
+            priority='HIGH',
+        )
+
+        # Unified workspace renders tabs cleanly & defaults unknown ?tab= safely to pipeline
+        pipe_resp = self.client.get(reverse('ideas:pipeline'), {'tab': 'invalid'})
+        self.assertEqual(pipe_resp.status_code, 200)
+        self.assertContains(pipe_resp, 'role="tablist"')
+        self.assertContains(pipe_resp, 'Private Alpha Concept')
+        self.assertContains(pipe_resp, 'data-filter-collapsible')
+        self.assertContains(pipe_resp, 'aria-expanded="false"')
+        self.assertNotContains(pipe_resp, 'data-filter-count=')
+
+        # Active filter count badge appears when filters are applied on Pipeline or All Ideas tabs
+        pipe_filtered = self.client.get(reverse('ideas:pipeline'), {'tab': 'pipeline', 'q': 'Alpha', 'show_rejected': '1'})
+        self.assertContains(pipe_filtered, 'data-filter-count="2"')
+
+        list_filtered = self.client.get(reverse('ideas:pipeline'), {'tab': 'list', 'q': 'Alpha', 'priority': 'HIGH'})
+        self.assertEqual(list_filtered.status_code, 200)
+        self.assertContains(list_filtered, 'data-filter-count="2"')
+        self.assertContains(list_filtered, 'Private Alpha Concept')
+
+        cat_tab = self.client.get(reverse('ideas:pipeline'), {'tab': 'categories'})
+        self.assertEqual(cat_tab.status_code, 200)
+        self.assertContains(cat_tab, 'Private Workspace Cat')
+
+        # Backwards-compatible legacy /ideas/list/ preserves query params on redirect
+        legacy_list = self.client.get(reverse('ideas:list'), {'q': 'Alpha', 'priority': 'HIGH'})
+        self.assertEqual(legacy_list.status_code, 302)
+        self.assertIn('tab=list', legacy_list['Location'])
+        self.assertIn('q=Alpha', legacy_list['Location'])
+        legacy_followed = self.client.get(reverse('ideas:list'), {'q': 'Alpha', 'priority': 'HIGH'}, follow=True)
+        self.assertContains(legacy_followed, 'Private Alpha Concept')
+        self.assertContains(legacy_followed, 'data-filter-count="2"')
+
+        # Per-user isolation across ALL 3 tabs
+        self.client.force_login(self.other)
+        for tab in ('pipeline', 'list', 'categories'):
+            other_resp = self.client.get(reverse('ideas:pipeline'), {'tab': tab})
+            self.assertEqual(other_resp.status_code, 200)
+            self.assertNotContains(other_resp, idea_a.title)
+            self.assertNotContains(other_resp, cat_a.name)

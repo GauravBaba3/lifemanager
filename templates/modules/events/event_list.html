@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load ui_tags %}
 
 {% block title %}All Events - LifeManager{% endblock %}
 {% block breadcrumb %}Events &amp; Reminders / All Events{% endblock %}
@@ -17,62 +18,69 @@
     </div>
   </div>
 
-  <form method="get" class="filter-bar">
-    <div class="filter-grid">
-      <div>
-        <label class="form-label text-xs" for="id_q">Search</label>
-        <input type="text" id="id_q" name="q" value="{{ q }}" placeholder="Title, location, notes..." class="form-input">
-      </div>
-      <div>
-        <label class="form-label text-xs" for="id_timeframe">Timeframe</label>
-        <select id="id_timeframe" name="timeframe" class="form-select">
-          <option value="all" {% if timeframe == 'all' %}selected{% endif %}>All Timeframes</option>
-          <option value="today" {% if timeframe == 'today' %}selected{% endif %}>Today</option>
-          <option value="upcoming" {% if timeframe == 'upcoming' %}selected{% endif %}>Upcoming</option>
-          <option value="past" {% if timeframe == 'past' %}selected{% endif %}>Past / Finished</option>
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="id_category">Event Type</label>
-        <select id="id_category" name="category" class="form-select">
-          <option value="">All Types</option>
-          {% for code, label in category_choices %}
-            <option value="{{ code }}" {% if category == code %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="id_priority">Priority</label>
-        <select id="id_priority" name="priority" class="form-select">
-          <option value="">All Priorities</option>
-          {% for code, label in priority_choices %}
-            <option value="{{ code }}" {% if priority == code %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="id_status">Status</label>
-        <select id="id_status" name="status" class="form-select">
-          <option value="">All Statuses</option>
-          {% for code, label in status_choices %}
-            <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="form-label text-xs" for="id_recurrence">Recurrence</label>
-        <select id="id_recurrence" name="recurrence" class="form-select">
-          <option value="" {% if not recurrence %}selected{% endif %}>All</option>
-          <option value="recurring" {% if recurrence == 'recurring' %}selected{% endif %}>Recurring Only</option>
-          <option value="one_time" {% if recurrence == 'one_time' %}selected{% endif %}>One-Time Only</option>
-        </select>
-      </div>
+  {% url 'events:list' as filter_clear_url %}
+  {% count_filters 'q' 'category' 'priority' 'status_filter' 'recurrence' timeframe='all' as active_filters %}
+  <div class="mobile-filter-wrap" data-filter-collapsible>
+    {% include 'includes/_mobile_filter_toggle.html' with active_count=active_filters clear_url=filter_clear_url target_id='events-filter-panel' %}
+    <div id="events-filter-panel" class="mobile-filter-panel" data-filter-panel>
+      <form method="get" class="filter-bar">
+        <div class="filter-grid">
+          <div>
+            <label class="form-label text-xs" for="id_q">Search</label>
+            <input type="text" id="id_q" name="q" value="{{ q }}" placeholder="Title, location, notes..." class="form-input">
+          </div>
+          <div>
+            <label class="form-label text-xs" for="id_timeframe">Timeframe</label>
+            <select id="id_timeframe" name="timeframe" class="form-select">
+              <option value="all" {% if timeframe == 'all' %}selected{% endif %}>All Timeframes</option>
+              <option value="today" {% if timeframe == 'today' %}selected{% endif %}>Today</option>
+              <option value="upcoming" {% if timeframe == 'upcoming' %}selected{% endif %}>Upcoming</option>
+              <option value="past" {% if timeframe == 'past' %}selected{% endif %}>Past / Finished</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="id_category">Event Type</label>
+            <select id="id_category" name="category" class="form-select">
+              <option value="">All Types</option>
+              {% for code, label in category_choices %}
+                <option value="{{ code }}" {% if category == code %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="id_priority">Priority</label>
+            <select id="id_priority" name="priority" class="form-select">
+              <option value="">All Priorities</option>
+              {% for code, label in priority_choices %}
+                <option value="{{ code }}" {% if priority == code %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="id_status">Status</label>
+            <select id="id_status" name="status" class="form-select">
+              <option value="">All Statuses</option>
+              {% for code, label in status_choices %}
+                <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="form-label text-xs" for="id_recurrence">Recurrence</label>
+            <select id="id_recurrence" name="recurrence" class="form-select">
+              <option value="" {% if not recurrence %}selected{% endif %}>All</option>
+              <option value="recurring" {% if recurrence == 'recurring' %}selected{% endif %}>Recurring Only</option>
+              <option value="one_time" {% if recurrence == 'one_time' %}selected{% endif %}>One-Time Only</option>
+            </select>
+          </div>
+        </div>
+        <div class="filter-actions" style="margin-top: 0.875rem;">
+          <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+          <a href="{% url 'events:list' %}" class="btn btn-secondary btn-sm">Clear</a>
+        </div>
+      </form>
     </div>
-    <div class="filter-actions" style="margin-top: 0.875rem;">
-      <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
-      <a href="{% url 'events:list' %}" class="btn btn-secondary btn-sm">Clear</a>
-    </div>
-  </form>
+  </div>
 
   <div class="ledger-sheet">
     {% if page_obj %}

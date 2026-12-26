@@ -1708,3 +1708,100 @@ a.mini-row:hover {
   }
 }
 
+/* Unified Workspace Tabs */
+.workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.9rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.workspace-tab:hover {
+  color: var(--text-main);
+  background-color: var(--bg-surface-hover);
+  border-top-left-radius: var(--radius-xs);
+  border-top-right-radius: var(--radius-xs);
+}
+
+.workspace-tab.is-active {
+  color: var(--color-primary);
+  font-weight: 600;
+  border-bottom-color: var(--color-primary);
+}
+
+.workspace-tab-count {
+  font-size: 0.72rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: var(--radius-full);
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.workspace-tab.is-active .workspace-tab-count {
+  background-color: var(--color-primary-subtle);
+  color: var(--color-primary);
+  border-color: var(--color-primary-border);
+}
+
+/* Collapsible Mobile Filter Bar (< md: collapsed below 768px) */
+.mobile-filter-bar-head {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .mobile-filter-bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .mobile-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .mobile-filter-wrap[data-filter-collapsible] .mobile-filter-panel {
+    display: none;
+    margin-top: 0.625rem;
+  }
+
+  .mobile-filter-wrap[data-filter-collapsible].is-open .mobile-filter-panel {
+    display: block;
+  }
+
+  .mobile-filter-chevron {
+    transition: transform var(--transition-fast);
+  }
+
+  .mobile-filter-wrap.is-open .mobile-filter-chevron {
+    transform: rotate(180deg);
+  }
+
+  .filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filter-grid > * {
+    grid-column: span 1 !important;
+  }
+}
+
