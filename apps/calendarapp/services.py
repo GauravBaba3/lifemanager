@@ -14,8 +14,6 @@ from apps.finance.utils import get_user_first_day_of_week, get_week_bounds
 from apps.habits.models import Habit, HabitLog, HabitRescheduleLog, HabitScheduleRule
 from apps.habits.services import HabitService, get_user_timezone, get_user_today
 from apps.journal.models import JournalEntry
-from apps.routines.models import ActivityOccurrence, RecurringSchedule
-from apps.routines.services import RoutineService
 from apps.study.models import StudySchedule
 from apps.study.services import StudyService
 from apps.tasks.models import Task
@@ -23,7 +21,6 @@ from apps.tasks.services import TaskService
 
 
 SOURCE_DEFS = {
-    'routines': {'label': 'Routines', 'color': 'var(--color-primary)'},
     'tasks': {'label': 'Tasks', 'color': 'var(--color-accent-slate)'},
     'habits': {'label': 'Habits', 'color': 'var(--color-success)'},
     'events': {'label': 'Events & Reminders', 'color': 'var(--color-warning)'},
@@ -32,7 +29,7 @@ SOURCE_DEFS = {
     'finance': {'label': 'Finance Due', 'color': 'var(--color-danger)'},
 }
 
-DEFAULT_SOURCES = ('routines', 'tasks', 'habits', 'events', 'study', 'journal', 'finance')
+DEFAULT_SOURCES = ('tasks', 'habits', 'events', 'study', 'journal', 'finance')
 
 
 def _shift_month(anchor_date, delta_months):
@@ -174,98 +171,14 @@ class UnifiedCalendarService:
         user_tz = get_user_timezone(user)
         items = []
 
-        # 1. Routines (concrete occurrences + non-duplicate projected recurring schedules)
-        if 'routines' in active_sources:
-            occurrences = list(
-                ActivityOccurrence.objects.filter(
-                    user=user,
-                    is_deleted=False,
-                    is_superseded=False,
-                    date__range=(start_date, end_date),
-                ).select_related('category', 'schedule')
-            )
-            materialized_keys = set()
-            for occ in occurrences:
-                if occ.schedule_id:
-                    materialized_keys.add((occ.schedule_id, occ.date))
-                    if occ.original_date:
-                        materialized_keys.add((occ.schedule_id, occ.original_date))
-                items.append({
-                    'id': str(occ.pk),
-                    'source_module': 'routines',
-                    'source_label': 'Routine',
-                    'record_type': 'activity',
-                    'title': occ.title,
-                    'date': occ.date,
-                    'start_time': occ.start_time,
-                    'end_time': occ.end_time,
-                    'is_all_day': False,
-                    'status': occ.status,
-                    'status_label': occ.get_status_display(),
-                    'priority': occ.priority,
-                    'color': occ.category.color if occ.category else SOURCE_DEFS['routines']['color'],
-                    'detail_url': reverse('routines:occurrence_edit', args=[occ.pk]),
-                    'can_reschedule': True,
-                    'reschedule_kind': 'routine_occurrence',
-                    'subtitle': f"{occ.start_time.strftime('%H:%M')}–{occ.end_time.strftime('%H:%M')}",
-                })
-
-            # Also guard against materialized occurrences whose original_date lies in range even if rescheduled out of range
-            rescheduled_orig_keys = set(
-                ActivityOccurrence.objects.filter(
-                    user=user,
-                    is_deleted=False,
-                    schedule_id__isnull=False,
-                    original_date__range=(start_date, end_date),
-                ).values_list('schedule_id', 'original_date')
-            )
-            materialized_keys.update(rescheduled_orig_keys)
-
-            schedules = list(
-                RecurringSchedule.objects.filter(
-                    user=user,
-                    is_active=True,
-                    start_date__lte=end_date,
-                )
-                .filter(Q(end_date__isnull=True) | Q(end_date__gte=start_date))
-                .select_related('category')
-            )
-            if schedules:
-                curr = start_date
-                while curr <= end_date:
-                    for sched in schedules:
-                        if (sched.pk, curr) in materialized_keys:
-                            continue
-                        if RoutineService.is_schedule_due_on_date(sched, curr):
-                            materialized_keys.add((sched.pk, curr))
-                            items.append({
-                                'id': str(sched.pk),
-                                'source_module': 'routines',
-                                'source_label': 'Routine (Scheduled)',
-                                'record_type': 'projected_routine',
-                                'title': sched.title,
-                                'date': curr,
-                                'start_time': sched.start_time,
-                                'end_time': sched.end_time,
-                                'is_all_day': False,
-                                'status': 'PROJECTED',
-                                'status_label': 'Scheduled',
-                                'priority': sched.priority,
-                                'color': sched.category.color if sched.category else SOURCE_DEFS['routines']['color'],
-                                'detail_url': f"{reverse('routines:planner')}?date={curr.isoformat()}",
-                                'can_reschedule': False,
-                                'reschedule_kind': '',
-                                'subtitle': f"{sched.start_time.strftime('%H:%M')}–{sched.end_time.strftime('%H:%M')}",
-                            })
-                    curr += timedelta(days=1)
-
-        # 2. Tasks with due_date
+        # 1. Tasks with due_date
         if 'tasks' in active_sources:
             tasks = (
                 Task.objects.filter(user=user, is_deleted=False, due_date__range=(start_date, end_date))
-                .select_related('category')
+                .prefetch_related('tags')
             )
             for t in tasks:
+                first_tag = next((tag for tag in t.tags.all() if not tag.is_deleted), None)
                 items.append({
                     'id': str(t.pk),
                     'source_module': 'tasks',
@@ -279,7 +192,7 @@ class UnifiedCalendarService:
                     'status': t.status,
                     'status_label': t.get_status_display(),
                     'priority': t.priority,
-                    'color': t.category.color if t.category else SOURCE_DEFS['tasks']['color'],
+                    'color': first_tag.color if first_tag else SOURCE_DEFS['tasks']['color'],
                     'detail_url': reverse('tasks:detail', args=[t.pk]),
                     'can_reschedule': True,
                     'reschedule_kind': 'task',
@@ -296,7 +209,7 @@ class UnifiedCalendarService:
                     start_date__lte=end_date,
                 )
                 .filter(Q(end_date__isnull=True) | Q(end_date__gte=start_date))
-                .select_related('category')
+                .prefetch_related('tags')
             )
             if habits:
                 habit_ids = [h.pk for h in habits]
@@ -329,6 +242,7 @@ class UnifiedCalendarService:
                             is_skipped = day_log is not None and day_log.status == 'SKIPPED'
                             status_code = 'COMPLETED' if is_done else ('SKIPPED' if is_skipped else 'SCHEDULED')
                             status_txt = 'Completed' if is_done else ('Skipped' if is_skipped else 'Scheduled')
+                            first_tag = next((tag for tag in h.tags.all() if not tag.is_deleted), None)
                             items.append({
                                 'id': str(h.pk),
                                 'source_module': 'habits',
@@ -342,7 +256,7 @@ class UnifiedCalendarService:
                                 'status': status_code,
                                 'status_label': status_txt,
                                 'priority': '',
-                                'color': h.category.color if h.category else SOURCE_DEFS['habits']['color'],
+                                'color': first_tag.color if first_tag else SOURCE_DEFS['habits']['color'],
                                 'detail_url': reverse('habits:detail', args=[h.pk]),
                                 'can_reschedule': False,
                                 'reschedule_kind': '',
@@ -557,16 +471,6 @@ class UnifiedCalendarService:
                 return None
             return EventService.reschedule_event(user, event, new_date=new_date, reason=reason or 'Rescheduled via Calendar')
 
-        if kind == 'routine_occurrence':
-            occ = ActivityOccurrence.objects.filter(pk=record_id, user=user, is_deleted=False).first()
-            if not occ:
-                return None
-            updated_occ, _log, _warnings = RoutineService.reschedule_occurrence(
-                user, occ, new_date=new_date, new_start_time=occ.start_time, new_end_time=occ.end_time,
-                reason=reason or 'Rescheduled via Calendar',
-            )
-            return updated_occ
-
         if kind == 'study':
             sched = StudySchedule.objects.filter(pk=record_id, user=user, is_deleted=False).first()
             if not sched:
@@ -574,3 +478,98 @@ class UnifiedCalendarService:
             return StudyService.update_schedule(user, sched, scheduled_date=new_date)
 
         raise ValidationError("Selected calendar item cannot be rescheduled inline.")
+
+    @classmethod
+    def get_today_agenda(cls, user):
+        """
+        Unified daily focus view replacing the retired Daily Planner:
+        aggregates overdue/due/repeating tasks, habits due today, events & reminders,
+        study sessions, and today's journal check-in for the authenticated user.
+        """
+        today = get_user_today(user)
+        HabitService.sync_missed_occurrences(user)
+
+        overdue_tasks = list(
+            Task.objects.filter(user=user, is_deleted=False, due_date__lt=today)
+            .exclude(status='COMPLETED')
+            .prefetch_related('tags')
+            .order_by('due_date', 'priority', 'title')
+        )
+        today_tasks = list(
+            Task.objects.filter(user=user, is_deleted=False, due_date=today)
+            .prefetch_related('tags')
+            .order_by('status', 'priority', 'order', 'title')
+        )
+        repeating_backlog = list(
+            Task.objects.filter(user=user, is_deleted=False, due_date__isnull=True)
+            .exclude(repeat_frequency='NONE')
+            .exclude(status='COMPLETED')
+            .prefetch_related('tags')
+            .order_by('priority', 'title')[:10]
+        )
+
+        habits = list(
+            Habit.objects.filter(user=user, is_deleted=False, is_archived=False)
+            .prefetch_related('tags')
+            .order_by('title')
+        )
+        habit_cards = []
+        if habits:
+            habit_ids = [h.pk for h in habits]
+            rules_by_habit = {hid: [] for hid in habit_ids}
+            for rule in HabitScheduleRule.objects.filter(habit_id__in=habit_ids):
+                rules_by_habit[rule.habit_id].append(rule)
+            logs_by_habit = {
+                l.habit_id: l for l in HabitLog.objects.filter(habit_id__in=habit_ids, date=today)
+            }
+            resched_ids = set(
+                HabitRescheduleLog.objects.filter(
+                    habit_id__in=habit_ids, rescheduled_to_date=today, is_active=True
+                ).values_list('habit_id', flat=True)
+            )
+            for h in habits:
+                log = logs_by_habit.get(h.pk)
+                if HabitService.is_scheduled_on_date(
+                    h,
+                    today,
+                    rules_list=rules_by_habit.get(h.pk, []),
+                    log=log,
+                    rescheduled_in_dates={today} if h.pk in resched_ids else set(),
+                ):
+                    day_status = HabitService.get_occurrence_status_for_date(
+                        h, today, log=log, rules_list=rules_by_habit.get(h.pk, []),
+                        rescheduled_in_dates={today} if h.pk in resched_ids else set(),
+                    )
+                    habit_cards.append({
+                        'habit': h,
+                        'log': log,
+                        'status': day_status,
+                    })
+
+        timeline_items = cls.get_items_for_range(
+            user, today, today, sources=['events', 'study', 'finance']
+        )
+        today_events = [i for i in timeline_items if i['source_module'] == 'events']
+        today_study = [i for i in timeline_items if i['source_module'] == 'study']
+        today_finance = [i for i in timeline_items if i['source_module'] == 'finance']
+        today_journal = JournalEntry.objects.filter(user=user, is_deleted=False, date=today).first()
+
+        tasks_done = sum(1 for t in today_tasks if t.status == 'COMPLETED')
+        habits_done = sum(1 for c in habit_cards if c['status'] == 'COMPLETED')
+
+        return {
+            'today': today,
+            'overdue_tasks': overdue_tasks,
+            'today_tasks': today_tasks,
+            'repeating_backlog': repeating_backlog,
+            'habit_cards': habit_cards,
+            'today_events': today_events,
+            'today_study': today_study,
+            'today_finance': today_finance,
+            'today_journal': today_journal,
+            'schedule_count': len(today_events) + len(today_study) + len(today_finance),
+            'tasks_done': tasks_done,
+            'tasks_total': len(today_tasks),
+            'habits_done': habits_done,
+            'habits_total': len(habit_cards),
+        }

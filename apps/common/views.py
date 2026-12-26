@@ -4,8 +4,10 @@ from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.utils.dateparse import parse_date
-from .models import ActivityLog, RecycleBinItem, ModuleRetentionPolicy
-from .services import RecycleBinService, search_registry
+from django.db.models import Count, Q
+from .forms import AreaTagForm
+from .models import ActivityLog, RecycleBinItem, ModuleRetentionPolicy, Tag
+from .services import ActivityLogger, RecycleBinService, search_registry
 
 @login_required
 def activity_log_view(request):
@@ -121,36 +123,6 @@ def recycle_bin_restore_view(request, item_id):
         else:
             messages.success(request, f"Successfully restored '{title}'.")
         return redirect('common:recycle_bin')
-    elif item.model_name.lower() in ('vault.documentfolder', 'vault.documentfile'):
-        from apps.vault.services import VaultRestoreConflictError, VaultService
-        restore_mode = request.POST.get('restore_mode')
-        is_folder = item.model_name.lower() == 'vault.documentfolder'
-        try:
-            conflict_res = 'rename' if restore_mode in ('rename', 'promote_root', 'restore_parent_rename') else 'error'
-            do_restore_parent = restore_mode in ('restore_parent', 'restore_parent_rename')
-            if is_folder:
-                VaultService.restore_folder_from_recycle_bin(
-                    request.user,
-                    item,
-                    conflict_resolution=conflict_res,
-                    promote_to_root=(restore_mode == 'promote_root'),
-                    restore_parent=do_restore_parent,
-                )
-            else:
-                VaultService.restore_document_from_recycle_bin(
-                    request.user,
-                    item,
-                    promote_to_root=(restore_mode == 'promote_root'),
-                    restore_parent=do_restore_parent,
-                )
-            messages.success(request, f"Successfully restored '{title}'.")
-            return redirect('common:recycle_bin')
-        except VaultRestoreConflictError as conflict:
-            return render(request, 'modules/common/recycle_bin_vault_prompt.html', {
-                'item': item,
-                'conflict': conflict,
-                'is_folder': is_folder,
-            })
     else:
         RecycleBinService.restore(item, request.user)
         messages.success(request, f"Successfully restored '{title}'.")
@@ -188,14 +160,7 @@ def recycle_bin_bulk_action_view(request):
 
     if action == 'restore':
         task_items = list(RecycleBinItem.objects.filter(user=request.user, pk__in=item_ids, model_name__iexact='tasks.task'))
-        vault_items = list(
-            RecycleBinItem.objects.filter(
-                user=request.user,
-                pk__in=item_ids,
-                model_name__in=['vault.documentfolder', 'vault.documentfile'],
-            )
-        )
-        handled_ids = {str(t.pk) for t in task_items} | {str(v.pk) for v in vault_items}
+        handled_ids = {str(t.pk) for t in task_items}
         other_item_ids = [i for i in item_ids if str(i) not in handled_ids]
         restored_count = 0
         notices = []
@@ -213,19 +178,6 @@ def recycle_bin_bulk_action_view(request):
                     restored_count += 1
                     if getattr(task, 'restoration_notice', None):
                         notices.append(task.restoration_notice)
-        if vault_items:
-            from apps.vault.services import VaultRestoreConflictError, VaultService
-            for v_item in vault_items:
-                if not RecycleBinItem.objects.filter(pk=v_item.pk).exists():
-                    continue
-                try:
-                    if v_item.model_name.lower() == 'vault.documentfolder':
-                        VaultService.restore_folder_from_recycle_bin(request.user, v_item)
-                    else:
-                        VaultService.restore_document_from_recycle_bin(request.user, v_item)
-                    restored_count += 1
-                except VaultRestoreConflictError as conflict:
-                    notices.append(f"{v_item.record_title}: {conflict.message} Restore individually to resolve.")
         if other_item_ids:
             restored_count += RecycleBinService.bulk_restore(request.user, other_item_ids)
         messages.success(request, f"Successfully restored {restored_count} items.")
@@ -294,3 +246,66 @@ def global_search_view(request):
         'query': query,
         'results': results,
     })
+
+
+@login_required
+def areas_tags_view(request):
+    """Unified Areas & Tags manager shared across Tasks, Habits, Goals, and Notes."""
+    if request.method == 'POST':
+        form = AreaTagForm(request.POST, user=request.user)
+        if form.is_valid():
+            cleaned = form.cleaned_data
+            name = cleaned['name']
+            color = (cleaned.get('color') or '#4F46E5').strip()
+            existing = Tag.all_objects.filter(user=request.user, name__iexact=name).first()
+            if existing is not None:
+                if existing.is_deleted:
+                    existing.restore()
+                existing.name = name
+                existing.color = color
+                existing.save(update_fields=['name', 'color', 'updated_at'])
+                tag = existing
+            else:
+                tag = form.save()
+            ActivityLogger.log(
+                user=request.user,
+                action='CREATE',
+                module_name='common',
+                record_id=tag.pk,
+                record_title=tag.name,
+                changes={'entity': 'Tag', 'color': tag.color},
+            )
+            messages.success(request, f"Area / Tag '#{tag.name}' saved.")
+            return redirect('common:areas')
+    else:
+        form = AreaTagForm(user=request.user)
+
+    tags = list(
+        Tag.objects.filter(user=request.user, is_deleted=False)
+        .annotate(
+            task_count=Count('tasks', filter=Q(tasks__is_deleted=False), distinct=True),
+            habit_count=Count('habits', filter=Q(habits__is_deleted=False), distinct=True),
+            goal_count=Count('goals', filter=Q(goals__is_deleted=False), distinct=True),
+            note_count=Count('notes', filter=Q(notes__is_deleted=False), distinct=True),
+        )
+        .order_by('name')
+    )
+    return render(request, 'modules/common/areas.html', {
+        'form': form,
+        'tags': tags,
+    })
+
+
+@login_required
+@require_POST
+def area_tag_delete_view(request, pk):
+    tag = get_object_or_404(Tag, pk=pk, user=request.user, is_deleted=False)
+    tag_name = tag.name
+    RecycleBinService.soft_delete(
+        instance=tag,
+        user=request.user,
+        module_name='common',
+        record_title=f"Area/Tag: #{tag_name}",
+    )
+    messages.success(request, f"Area / Tag '#{tag_name}' moved to Recycle Bin.")
+    return redirect('common:areas')

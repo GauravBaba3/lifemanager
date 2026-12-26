@@ -5,9 +5,9 @@ from django.urls import reverse
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 
-from apps.common.models import RecycleBinItem, ActivityLog
+from apps.common.models import RecycleBinItem, ActivityLog, Tag
 from apps.common.services import RecycleBinService, search_registry
-from apps.tasks.models import Task, TaskCategory, TaskDependency
+from apps.tasks.models import Task, TaskDependency
 from apps.tasks.services import TaskService
 
 User = get_user_model()
@@ -35,10 +35,9 @@ class TasksBaseTestCase(TestCase):
         self.client2 = Client()
         self.client2.force_login(self.user2)
 
-        self.cat1 = TaskCategory.objects.create(
+        self.cat1 = Tag.objects.create(
             user=self.user1,
             name='Engineering',
-            description='Software engineering tasks',
             color='#3B82F6'
         )
 
@@ -55,7 +54,7 @@ class TaskCRUDAndHierarchyTests(TasksBaseTestCase):
             description='Implement JWT and OAuth',
             priority='HIGH',
             due_date=timezone.localdate() + datetime.timedelta(days=5),
-            category=self.cat1
+            tags=[self.cat1]
         )
         self.assertEqual(task.title, 'Build Auth API')
         self.assertEqual(task.priority, 'HIGH')
@@ -499,38 +498,37 @@ class TaskCategoriesAndAuditLogTests(TasksBaseTestCase):
     Tests for task categories, task retention when category is deleted, and complete ActivityLog coverage.
     """
 
-    def test_category_deletion_preserves_assigned_tasks(self):
-        cat = TaskService.create_category(self.user1, 'Urgent Work', color='#EF4444')
-        task = TaskService.create_task(self.user1, 'Mission Critical Task', category=cat)
+    def test_tag_deletion_preserves_assigned_tasks(self):
+        tag = Tag.objects.create(user=self.user1, name='Urgent Work', color='#EF4444')
+        task = TaskService.create_task(self.user1, 'Mission Critical Task', tags=[tag])
 
-        self.assertEqual(task.category, cat)
+        self.assertIn(tag, task.active_tags)
 
-        # Delete category
-        TaskService.delete_category(self.user1, cat)
+        # Soft-delete tag -> task remains intact cleanly without displaying deleted tag
+        RecycleBinService.soft_delete(tag, self.user1, module_name='tasks', record_title=tag.name)
         task.refresh_from_db()
 
-        # Task remains intact with category=None
-        self.assertIsNone(task.category)
+        self.assertEqual(task.active_tags, [])
         self.assertFalse(task.is_deleted)
 
     def test_activity_log_coverage_on_all_task_mutations(self):
-        # 1. Create task with category, description, and parent
+        # 1. Create task with unified tag, description, and parent
         parent = TaskService.create_task(self.user1, 'Epic Parent')
-        cat1 = TaskService.create_category(self.user1, 'Design', description='UI/UX', color='#8B5CF6')
-        cat2 = TaskService.create_category(self.user1, 'Backend', description='Server logic', color='#10B981')
+        tag1 = Tag.objects.create(user=self.user1, name='Design', color='#8B5CF6')
+        tag2 = Tag.objects.create(user=self.user1, name='Backend', color='#10B981')
 
         subtask = TaskService.create_task(
             self.user1,
             'Subtask Feature',
             description='Initial scope',
-            category=cat1,
+            tags=[tag1],
             parent=parent,
             priority='LOW'
         )
         create_log = ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='CREATE').first()
         self.assertIsNotNone(create_log)
         self.assertEqual(create_log.changes.get('description'), 'Initial scope')
-        self.assertEqual(create_log.changes.get('category'), 'Design')
+        self.assertEqual(create_log.changes.get('tags'), ['Design'])
         self.assertEqual(create_log.changes.get('parent_title'), 'Epic Parent')
         self.assertTrue(create_log.changes.get('is_subtask'))
 
@@ -543,14 +541,14 @@ class TaskCategoriesAndAuditLogTests(TasksBaseTestCase):
         self.assertEqual(desc_log.changes['description']['old'], 'Initial scope')
         self.assertEqual(desc_log.changes['description']['new'], 'Expanded scope with security rules')
 
-        # 3. Category reassignment (subtask category change)
-        TaskService.update_task(self.user1, subtask, {'category': cat2})
-        cat_logs = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
-                    if 'category' in l.changes and l.changes['category'].get('new') == 'Backend']
-        self.assertTrue(len(cat_logs) > 0)
-        cat_log = cat_logs[0]
-        self.assertEqual(cat_log.changes['category']['old'], 'Design')
-        self.assertEqual(cat_log.changes['category']['new'], 'Backend')
+        # 3. Unified tag reassignment
+        TaskService.update_task(self.user1, subtask, {'tags': [tag2]})
+        tag_logs = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
+                    if 'tags' in l.changes and l.changes['tags'].get('new') == ['Backend']]
+        self.assertTrue(len(tag_logs) > 0)
+        tag_log = tag_logs[0]
+        self.assertEqual(tag_log.changes['tags']['old'], ['Design'])
+        self.assertEqual(tag_log.changes['tags']['new'], ['Backend'])
 
         # 4. Parent-child hierarchy change (promote subtask to root)
         TaskService.update_task(self.user1, subtask, {'parent': None})
@@ -575,16 +573,7 @@ class TaskCategoriesAndAuditLogTests(TasksBaseTestCase):
         self.assertFalse(hier_log2.changes['hierarchy_change']['was_subtask'])
         self.assertTrue(hier_log2.changes['hierarchy_change']['is_subtask'])
 
-        # 6. Category model update with old/new values
-        TaskService.update_category(self.user1, cat1, name='Visual Design', description='Design system', color='#EC4899', icon='pen-tool')
-        cat_update_log = ActivityLog.objects.filter(user=self.user1, record_id=cat1.id, action='UPDATE').first()
-        self.assertIsNotNone(cat_update_log)
-        self.assertEqual(cat_update_log.changes['name']['old'], 'Design')
-        self.assertEqual(cat_update_log.changes['name']['new'], 'Visual Design')
-        self.assertEqual(cat_update_log.changes['color']['old'], '#8B5CF6')
-        self.assertEqual(cat_update_log.changes['color']['new'], '#EC4899')
-
-        # 7. Privacy policy adherence: long description truncated to 200 chars
+        # 6. Privacy policy adherence: long description truncated to 200 chars
         long_desc = "X" * 350
         TaskService.update_task(self.user1, subtask, {'description': long_desc})
         long_logs = [l for l in ActivityLog.objects.filter(user=self.user1, record_id=subtask.id, action='UPDATE')
@@ -668,38 +657,53 @@ class TaskViewsAndSecurityTests(TasksBaseTestCase):
         tasks_in_context = list(title_sort_resp.context['tasks'])
         self.assertEqual(tasks_in_context[0].title, 'Apple Task')
 
-    def test_category_crud_views(self):
-        # 1. Create
-        create_resp = self.client1.post('/tasks/categories/new/', {
-            'name': 'Marketing',
-            'description': 'Growth campaigns',
-            'color': '#10B981',
-            'icon': 'trending-up'
+    def test_area_tags_repeating_tasks_and_retired_category_routes(self):
+        # 1. Retired task category routes return 404
+        self.assertEqual(self.client1.get('/tasks/categories/').status_code, 404)
+
+        # 2. Create Task with new inline Area/Tags & repeat cadence via view
+        create_resp = self.client1.post('/tasks/new/', {
+            'title': 'Weekly Sync Prep',
+            'priority': 'HIGH',
+            'status': 'PENDING',
+            'due_date': '2026-11-27',
+            'repeat_frequency': 'WEEKDAYS',
+            'repeat_until': '2026-12-04',
+            'new_tags': 'Growth, Ops',
         })
         self.assertEqual(create_resp.status_code, 302)
-        cat = TaskCategory.objects.get(user=self.user1, name='Marketing')
-        self.assertEqual(cat.color, '#10B981')
+        t_week = Task.objects.get(user=self.user1, title='Weekly Sync Prep')
+        tag_growth = Tag.objects.get(user=self.user1, name='Growth')
+        self.assertIn(tag_growth, t_week.active_tags)
 
-        # 2. Edit
-        edit_resp = self.client1.post(f'/tasks/categories/{cat.id}/edit/', {
-            'name': 'Growth Marketing',
-            'description': 'Customer acquisition',
-            'color': '#059669',
-            'icon': 'target'
-        })
-        self.assertEqual(edit_resp.status_code, 302)
-        cat.refresh_from_db()
-        self.assertEqual(cat.name, 'Growth Marketing')
+        # 3. Filter via ?tag= and ?view=repeating
+        tag_resp = self.client1.get(f'/tasks/?tag={tag_growth.id}')
+        self.assertContains(tag_resp, 'Weekly Sync Prep')
+        rep_resp = self.client1.get('/tasks/?view=repeating')
+        self.assertContains(rep_resp, 'Weekly Sync Prep')
 
-        # 3. List
-        list_resp = self.client1.get('/tasks/categories/')
-        self.assertEqual(list_resp.status_code, 200)
-        self.assertContains(list_resp, 'Growth Marketing')
+        # 4. WEEKDAYS spawn from Friday 2026-11-27 skips Sat/Sun -> Monday 2026-11-30 with tags copied
+        TaskService.complete_task(self.user1, t_week)
+        self.assertIsNotNone(t_week.next_occurrence)
+        self.assertEqual(t_week.next_occurrence.due_date, datetime.date(2026, 11, 30))
+        self.assertIn(tag_growth, t_week.next_occurrence.active_tags)
 
-        # 4. Delete
-        del_resp = self.client1.post(f'/tasks/categories/{cat.id}/delete/')
-        self.assertEqual(del_resp.status_code, 302)
-        self.assertFalse(TaskCategory.objects.filter(pk=cat.id).exists())
+        # Idempotent double-completion does NOT spawn another duplicate occurrence
+        before_count = Task.objects.filter(user=self.user1, title='Weekly Sync Prep').count()
+        TaskService.complete_task(self.user1, t_week)
+        self.assertEqual(Task.objects.filter(user=self.user1, title='Weekly Sync Prep').count(), before_count)
+
+        # 5. MONTHLY clamp (Jan 31 -> Feb 28 in 2027) and repeat_until stop boundary
+        m_task = TaskService.create_task(
+            self.user1, 'Month End Invoice', due_date=datetime.date(2027, 1, 31),
+            repeat_frequency='MONTHLY', repeat_until=datetime.date(2027, 2, 28),
+        )
+        TaskService.complete_task(self.user1, m_task)
+        self.assertIsNotNone(m_task.next_occurrence)
+        self.assertEqual(m_task.next_occurrence.due_date, datetime.date(2027, 2, 28))
+        # Completing the final occurrence on repeat_until stops further spawns
+        TaskService.complete_task(self.user1, m_task.next_occurrence)
+        self.assertIsNone(m_task.next_occurrence.next_occurrence)
 
     def test_dependency_views_and_cycle_error(self):
         t1 = TaskService.create_task(self.user1, 'Schema Design')

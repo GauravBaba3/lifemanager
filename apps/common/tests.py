@@ -1089,7 +1089,7 @@ class CommonViewsTestCase(TestCase):
 class RuntimeEnvAndHardeningTests(TestCase):
     def _run_settings_probe(self, script, extra_env=None):
         env = os.environ.copy()
-        for key in ('DATABASE_URL', 'DIRECT_DATABASE_URL', 'TEST_DATABASE_URL', 'CLOUDINARY_URL', 'SECRET_KEY', 'DEBUG'):
+        for key in ('DATABASE_URL', 'DIRECT_DATABASE_URL', 'TEST_DATABASE_URL', 'SECRET_KEY', 'DEBUG'):
             env[key] = ''
         if extra_env:
             env.update(extra_env)
@@ -1108,7 +1108,6 @@ class RuntimeEnvAndHardeningTests(TestCase):
             'DATABASE_URL': '',
             'DIRECT_DATABASE_URL': '',
             'TEST_DATABASE_URL': '',
-            'CLOUDINARY_URL': '',
         }
         with patch.dict(os.environ, env_patch, clear=False):
             call_command('check_runtime_env', stdout=out, stderr=err)
@@ -1116,23 +1115,20 @@ class RuntimeEnvAndHardeningTests(TestCase):
         output = out.getvalue()
         self.assertIn('DATABASE_URL: NOT CONFIGURED', output)
         self.assertIn('Local SQLite fallback is ACTIVE', output)
-        self.assertIn('Cloudinary status: OPTIONAL / NOT YET CONFIGURED', output)
         self.assertIn('Production SQLite fallback: DISABLED', output)
         self.assertIn('Result: CONFIGURATION CHECK COMPLETED', output)
         self.assertNotIn(settings.SECRET_KEY, output)
         self.assertEqual(err.getvalue(), '')
 
-    def test_check_runtime_env_mocked_neondb_and_cloudinary_masks_credentials(self):
+    def test_check_runtime_env_mocked_neondb_masks_credentials(self):
         secret_db_pw = 'Sup3rS3cretNeonPw99'
         secret_direct_pw = 'D1r3ctNeonSecret88'
         secret_test_pw = 'T3stNeonSecret77'
-        secret_cloud_key = 'CloudSecretXYZ66'
         secret_app_key = 'mock-production-app-secret-value-123456'
 
         pooled_url = f'postgresql://neon_owner:{secret_db_pw}@ep-cool-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require'
         direct_url = f'postgresql://neon_owner:{secret_direct_pw}@ep-cool.us-east-2.aws.neon.tech/neondb?sslmode=require'
         test_url = f'postgresql://test_owner:{secret_test_pw}@ep-test.us-east-2.aws.neon.tech/testdb?sslmode=require'
-        cloud_url = f'cloudinary://987654321:{secret_cloud_key}@demo-cloud-name'
 
         out = StringIO()
         err = StringIO()
@@ -1152,7 +1148,6 @@ class RuntimeEnvAndHardeningTests(TestCase):
                         'DATABASE_URL': pooled_url,
                         'DIRECT_DATABASE_URL': direct_url,
                         'TEST_DATABASE_URL': test_url,
-                        'CLOUDINARY_URL': cloud_url,
                     },
                     clear=False,
                 ):
@@ -1166,7 +1161,6 @@ class RuntimeEnvAndHardeningTests(TestCase):
         self.assertIn('CONN_MAX_AGE=0, CONN_HEALTH_CHECKS=True', output)
         self.assertIn('DIRECT_DATABASE_URL: CONFIGURED', output)
         self.assertIn('ISOLATED POSTGRES (TEST_DATABASE_URL)', output)
-        self.assertIn('CLOUDINARY_URL: CONFIGURED', output)
         self.assertIn('Production CSRF HttpOnly cookie: ENABLED', output)
         self.assertIn('Result: CONFIGURATION CHECK COMPLETED', output)
 
@@ -1174,26 +1168,21 @@ class RuntimeEnvAndHardeningTests(TestCase):
             secret_db_pw,
             secret_direct_pw,
             secret_test_pw,
-            secret_cloud_key,
             secret_app_key,
             'neon_owner',
             'test_owner',
-            '987654321',
-            'demo-cloud-name',
             'ep-cool-pooler',
             pooled_url,
             direct_url,
             test_url,
-            cloud_url,
         ):
             self.assertNotIn(secret_val, output)
 
     def test_check_runtime_env_rejects_invalid_urls_and_shared_test_db(self):
         fake_url = 'postgresql://u:NeverPrintMe@ep-x.neon.tech/db?sslmode=require'
         for bad_env in (
-            {'DATABASE_URL': 'sqlite:///db.sqlite3', 'CLOUDINARY_URL': ''},
-            {'DATABASE_URL': fake_url, 'CLOUDINARY_URL': 'https://not-cloudinary/key'},
-            {'DATABASE_URL': fake_url, 'TEST_DATABASE_URL': fake_url, 'CLOUDINARY_URL': ''},
+            {'DATABASE_URL': 'sqlite:///db.sqlite3'},
+            {'DATABASE_URL': fake_url, 'TEST_DATABASE_URL': fake_url},
         ):
             out = StringIO()
             err = StringIO()
@@ -1343,7 +1332,7 @@ class RuntimeEnvAndHardeningTests(TestCase):
             VAPID_SUBJECT='',
             INTERNAL_CRON_TOKEN=secret_cron,
         ):
-            with patch.dict(os.environ, {'DATABASE_URL': '', 'CLOUDINARY_URL': ''}, clear=False):
+            with patch.dict(os.environ, {'DATABASE_URL': ''}, clear=False):
                 call_command('check_runtime_env', stdout=out, stderr=err)
 
         output = out.getvalue() + err.getvalue()
@@ -1409,7 +1398,6 @@ class RuntimeEnvAndHardeningTests(TestCase):
             {
                 'DJANGO_SETTINGS_MODULE': 'config.settings.production',
                 'DATABASE_URL': 'postgresql://u:p@ep-a-pooler.neon.tech/db?sslmode=require',
-                'CLOUDINARY_URL': '',
             },
             clear=False,
         ):
@@ -1421,3 +1409,37 @@ class RuntimeEnvAndHardeningTests(TestCase):
         self.assertIn('CSRF_TRUSTED_ORIGINS: 1 entries', diag_out)
         self.assertIn('does not exist yet', diag_out)
         self.assertIn('CONFIGURATION CHECK COMPLETED', diag_out)
+
+
+class UnifiedAreasTagsViewTests(TestCase):
+    def setUp(self):
+        self.user_a = User.objects.create_user(email='areas_a@example.com', username='areas_a', password='Password123!')
+        self.user_b = User.objects.create_user(email='areas_b@example.com', username='areas_b', password='Password123!')
+        self.client_a = Client()
+        self.client_a.force_login(self.user_a)
+        self.client_b = Client()
+        self.client_b.force_login(self.user_b)
+
+    def test_areas_crud_search_restore_and_cross_user_isolation(self):
+        resp_create = self.client_a.post(reverse('common:areas'), {'name': 'Deep Focus', 'color': '#2E6F5E'})
+        self.assertEqual(resp_create.status_code, 302)
+        tag = Tag.objects.get(user=self.user_a, name='Deep Focus')
+
+        resp_list = self.client_a.get(reverse('common:areas'), {'q': 'Deep'})
+        self.assertEqual(resp_list.status_code, 200)
+        self.assertContains(resp_list, 'Deep Focus')
+        self.assertNotContains(self.client_b.get(reverse('common:areas')), 'Deep Focus')
+
+        # Bob cannot delete Alice's Area/Tag
+        self.assertEqual(self.client_b.post(reverse('common:area_delete', args=[tag.pk])).status_code, 404)
+        self.assertTrue(Tag.objects.filter(pk=tag.pk, is_deleted=False).exists())
+
+        # Alice deletes -> soft-deleted -> re-creating same name restores it cleanly
+        self.assertEqual(self.client_a.post(reverse('common:area_delete', args=[tag.pk])).status_code, 302)
+        tag.refresh_from_db()
+        self.assertTrue(tag.is_deleted)
+
+        self.client_a.post(reverse('common:areas'), {'name': 'Deep Focus', 'color': '#10B981'})
+        tag.refresh_from_db()
+        self.assertFalse(tag.is_deleted)
+        self.assertEqual(tag.color, '#10B981')

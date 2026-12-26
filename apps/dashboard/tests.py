@@ -177,3 +177,24 @@ class DashboardTests(TestCase):
         tasks_cfg = next(w for w in stored.layout_config['widgets'] if w['key'] == 'tasks_pending')
         self.assertFalse(tasks_cfg['visible'])
         self.assertEqual(tasks_cfg['width'], 12)
+
+    def test_legacy_retired_widget_keys_filtered_on_load_without_breaking_custom_layout(self):
+        DashboardLayout.objects.create(
+            user=self.user_a,
+            layout_config={
+                'version': 1,
+                'widgets': [
+                    {'key': 'routines_today', 'visible': True, 'width': 6, 'order': 0},
+                    {'key': 'tasks_pending', 'visible': True, 'width': 12, 'order': 1},
+                    {'key': 'time_tracking_summary', 'visible': True, 'width': 6, 'order': 2},
+                ],
+            },
+        )
+        self.client.force_login(self.user_a)
+        resp = self.client.get(reverse('dashboard:index'))
+        self.assertEqual(resp.status_code, 200)
+        keys = [w['key'] for w in resp.context['widgets']]
+        self.assertNotIn('routines_today', keys)
+        self.assertNotIn('time_tracking_summary', keys)
+        self.assertEqual(keys[0], 'tasks_pending')
+        self.assertEqual(resp.context['widgets'][0]['width'], 12)

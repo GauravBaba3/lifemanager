@@ -1,12 +1,35 @@
+import calendar as stdlib_calendar
 import datetime
 from django.db import transaction
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.services import ActivityLogger, RecycleBinService
+from apps.common.services import ActivityLogger, RecycleBinService, RelationshipService
 from apps.common.models import RecycleBinItem
-from .models import Task, TaskCategory, TaskDependency
+from .models import Task, TaskDependency
+
+_UNSET = object()
+
+
+def _next_repeat_date(base_date, repeat_frequency):
+    """Calculate the next occurrence due date from base_date."""
+    if repeat_frequency == 'DAILY':
+        return base_date + datetime.timedelta(days=1)
+    if repeat_frequency == 'WEEKDAYS':
+        nxt = base_date + datetime.timedelta(days=1)
+        while nxt.weekday() >= 5:
+            nxt += datetime.timedelta(days=1)
+        return nxt
+    if repeat_frequency == 'WEEKLY':
+        return base_date + datetime.timedelta(days=7)
+    if repeat_frequency == 'MONTHLY':
+        total_months = (base_date.year * 12 + (base_date.month - 1)) + 1
+        year, month_idx = divmod(total_months, 12)
+        month = month_idx + 1
+        max_day = stdlib_calendar.monthrange(year, month)[1]
+        return datetime.date(year, month, min(base_date.day, max_day))
+    return None
 
 
 class TaskService:
@@ -108,17 +131,26 @@ class TaskService:
 
     @classmethod
     @transaction.atomic
-    def create_task(cls, user, title, description="", priority='MEDIUM',
-                    due_date=None, category=None, parent=None, status='PENDING',
-                    estimated_duration_minutes=None):
+    def create_task(
+        cls,
+        user,
+        title,
+        description="",
+        priority='MEDIUM',
+        due_date=None,
+        tags=None,
+        parent=None,
+        status='PENDING',
+        estimated_duration_minutes=None,
+        repeat_frequency='NONE',
+        repeat_until=None,
+    ):
         """
-        Creates a new task or subtask and synchronizes hierarchy progress.
+        Creates a new task or subtask, assigns unified Area/Tag associations,
+        and synchronizes hierarchy progress.
         """
         if parent and parent.user_id != user.pk:
             raise ValidationError({'parent': _("Parent task belongs to a different account.")})
-
-        if category and category.user_id != user.pk:
-            raise ValidationError({'category': _("Category belongs to a different account.")})
 
         if estimated_duration_minutes is not None and estimated_duration_minutes < 1:
             raise ValidationError({'estimated_duration_minutes': _("Estimated duration must be at least 1 minute.")})
@@ -129,12 +161,17 @@ class TaskService:
             description=description.strip(),
             priority=priority,
             due_date=due_date,
-            category=category,
             parent=parent,
             status=status,
             estimated_duration_minutes=estimated_duration_minutes,
+            repeat_frequency=repeat_frequency or 'NONE',
+            repeat_until=repeat_until,
         )
         task.save()
+
+        tag_list = list(tags or [])
+        if tag_list:
+            RelationshipService.set_m2m(task, 'tags', tag_list, user=user)
 
         # Recalculate leaf progress and propagate upward to any parent hierarchy
         cls.recalculate_and_propagate(task)
@@ -150,9 +187,9 @@ class TaskService:
                 'status': status,
                 'due_date': due_date.isoformat() if due_date else None,
                 'estimated_duration_minutes': estimated_duration_minutes,
+                'repeat_frequency': task.repeat_frequency,
                 'description': description or "",
-                'category': category.name if category else None,
-                'category_id': str(category.id) if category else None,
+                'tags': [t.name for t in tag_list],
                 'parent_id': str(parent.id) if parent else None,
                 'parent_title': parent.title if parent else None,
                 'is_subtask': bool(parent)
@@ -164,12 +201,13 @@ class TaskService:
     @transaction.atomic
     def update_task(cls, user, task, new_data):
         """
-        Updates task attributes, handles potential parent changes, and propagates progress.
-        Records granular audit log diffs for title, description, priority, status, due_date,
-        category assignment/reassignment, and parent-child hierarchy changes.
+        Updates task attributes, handles optional tag and parent changes, and propagates progress.
         """
         if task.user_id != user.pk:
             raise PermissionError(_("Cannot modify tasks belonging to another account."))
+
+        data = dict(new_data)
+        tags_val = data.pop('tags', _UNSET)
 
         old_parent_id = task.parent_id
         old_parent_title = task.parent.title if task.parent else None
@@ -179,14 +217,17 @@ class TaskService:
         old_est = task.estimated_duration_minutes
         old_title = task.title
         old_description = task.description or ""
-        old_category_id = task.category_id
-        old_category_name = task.category.name if task.category else None
+        old_repeat = task.repeat_frequency
+        old_tags = sorted(task.tags.values_list('name', flat=True))
 
-        for field, val in new_data.items():
+        for field, val in data.items():
             if hasattr(task, field):
                 setattr(task, field, val)
 
         task.save()
+
+        if tags_val is not _UNSET:
+            RelationshipService.set_m2m(task, 'tags', list(tags_val or []), user=user)
 
         # Handle parent hierarchy change
         if task.parent_id != old_parent_id:
@@ -219,14 +260,12 @@ class TaskService:
                 'old': old_est,
                 'new': task.estimated_duration_minutes
             }
-        if task.category_id != old_category_id:
-            new_cat_name = task.category.name if task.category else None
-            changes['category'] = {
-                'old': old_category_name,
-                'new': new_cat_name,
-                'old_id': str(old_category_id) if old_category_id else None,
-                'new_id': str(task.category_id) if task.category_id else None
-            }
+        if task.repeat_frequency != old_repeat:
+            changes['repeat_frequency'] = {'old': old_repeat, 'new': task.repeat_frequency}
+        if tags_val is not _UNSET:
+            new_tags = sorted(t.name for t in task.tags.all())
+            if new_tags != old_tags:
+                changes['tags'] = {'old': old_tags, 'new': new_tags}
         if task.parent_id != old_parent_id:
             new_parent_title = task.parent.title if task.parent else None
             changes['parent'] = {
@@ -277,6 +316,8 @@ class TaskService:
                 ) % {'titles': prereq_titles}
             })
 
+        was_already_completed = task.status == 'COMPLETED'
+
         # Complete all active descendant subtasks
         descendants = task.get_descendants(include_self=False)
         for desc in descendants:
@@ -303,6 +344,26 @@ class TaskService:
             record_title=task.title,
             changes={'status': 'COMPLETED', 'completed_at': task.completed_at.isoformat()}
         )
+
+        # Automatically schedule the next repeating occurrence once per completion
+        task.next_occurrence = None
+        if not was_already_completed and task.repeat_frequency != 'NONE' and not task.parent_id:
+            from apps.habits.services import get_user_today
+            base_date = task.due_date or get_user_today(user)
+            next_due = _next_repeat_date(base_date, task.repeat_frequency)
+            if next_due and (task.repeat_until is None or next_due <= task.repeat_until):
+                active_tags = list(task.tags.filter(is_deleted=False))
+                task.next_occurrence = cls.create_task(
+                    user=user,
+                    title=task.title,
+                    description=task.description,
+                    priority=task.priority,
+                    due_date=next_due,
+                    tags=active_tags,
+                    estimated_duration_minutes=task.estimated_duration_minutes,
+                    repeat_frequency=task.repeat_frequency,
+                    repeat_until=task.repeat_until,
+                )
         return task
 
     @classmethod
@@ -621,98 +682,3 @@ class TaskService:
         )
         return True
 
-    # =========================================================================
-    # 5. CATEGORY MANAGEMENT
-    # =========================================================================
-
-    @classmethod
-    @transaction.atomic
-    def create_category(cls, user, name, description="", color="#6366F1", icon="tag"):
-        cat = TaskCategory(
-            user=user,
-            name=name.strip(),
-            description=description.strip(),
-            color=color.strip(),
-            icon=icon.strip()
-        )
-        cat.save()
-
-        ActivityLogger.log(
-            user=user,
-            action='CREATE',
-            module_name='tasks',
-            record_id=cat.id,
-            record_title=cat.name,
-            changes={
-                'name': cat.name,
-                'description': cat.description,
-                'color': cat.color,
-                'icon': cat.icon
-            }
-        )
-        return cat
-
-    @classmethod
-    @transaction.atomic
-    def update_category(cls, user, category, name, description="", color="#6366F1", icon="tag"):
-        if category.user_id != user.pk:
-            raise PermissionError(_("Cannot modify categories belonging to another account."))
-
-        old_name = category.name
-        old_desc = category.description or ""
-        old_color = category.color
-        old_icon = category.icon
-
-        category.name = name.strip()
-        category.description = description.strip()
-        category.color = color.strip()
-        category.icon = icon.strip()
-        category.save()
-
-        changes = {}
-        if category.name != old_name:
-            changes['name'] = {'old': old_name, 'new': category.name}
-        if category.description != old_desc:
-            changes['description'] = {'old': old_desc, 'new': category.description}
-        if category.color != old_color:
-            changes['color'] = {'old': old_color, 'new': category.color}
-        if category.icon != old_icon:
-            changes['icon'] = {'old': old_icon, 'new': category.icon}
-
-        ActivityLogger.log(
-            user=user,
-            action='UPDATE',
-            module_name='tasks',
-            record_id=category.id,
-            record_title=category.name,
-            changes=changes
-        )
-        return category
-
-    @classmethod
-    @transaction.atomic
-    def delete_category(cls, user, category):
-        """
-        Deletes a category. All associated tasks have category set to NULL.
-        Tasks are never deleted when their category is deleted.
-        """
-        if category.user_id != user.pk:
-            raise PermissionError(_("Cannot delete categories belonging to another account."))
-
-        cat_title = category.name
-        cat_id = category.id
-        unlinked_tasks_count = Task.objects.filter(user=user, category=category).count()
-        category.delete()
-
-        ActivityLogger.log(
-            user=user,
-            action='DELETE',
-            module_name='tasks',
-            record_id=cat_id,
-            record_title=cat_title,
-            changes={
-                'deleted': True,
-                'unlinked_tasks_count': unlinked_tasks_count
-            }
-        )
-        return True

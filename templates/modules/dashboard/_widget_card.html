@@ -44,32 +44,7 @@
   </header>
 
   <div class="dash-widget-body">
-    {% if w.key == 'routines_today' %}
-      <div class="dash-stat-row">
-        <div class="dash-stat-box">
-          <div class="dash-stat-label">Scheduled Today</div>
-          <div class="dash-stat-value">{{ w.data.total }}</div>
-        </div>
-        <div class="dash-stat-box">
-          <div class="dash-stat-label">Completed</div>
-          <div class="dash-stat-value">{{ w.data.completed }}</div>
-        </div>
-      </div>
-      {% if w.data.items %}
-        <div class="dash-mini-list">
-          {% for item in w.data.items %}
-            <a href="{{ item.detail_url }}" class="dash-mini-row">
-              <span class="chip-dot" style="background-color: {{ item.color }};"></span>
-              <span class="dash-mini-title">{{ item.title }}</span>
-              <span class="text-xs text-mono text-muted">{{ item.subtitle }}</span>
-            </a>
-          {% endfor %}
-        </div>
-      {% else %}
-        <p class="text-xs text-muted" style="margin: 0;">No routine activities scheduled for today.</p>
-      {% endif %}
-
-    {% elif w.key == 'tasks_pending' %}
+    {% if w.key == 'tasks_pending' %}
       <div class="dash-stat-row">
         <div class="dash-stat-box">
           <div class="dash-stat-label">Open Tasks</div>
@@ -191,30 +166,6 @@
         </div>
       {% else %}
         <p class="text-xs text-muted" style="margin: 0;">No active goals recorded yet.</p>
-      {% endif %}
-
-    {% elif w.key == 'time_tracking_summary' %}
-      <div class="dash-stat-row">
-        <div class="dash-stat-box">
-          <div class="dash-stat-label">Today Net Focus</div>
-          <div class="dash-stat-value">{{ w.data.daily.formatted_net_total }}</div>
-        </div>
-        <div class="dash-stat-box">
-          <div class="dash-stat-label">This Week</div>
-          <div class="dash-stat-value">{{ w.data.weekly.formatted_net_total }}</div>
-        </div>
-        <div class="dash-stat-box">
-          <div class="dash-stat-label">Entries</div>
-          <div class="dash-stat-value">{{ w.data.weekly.entry_count }}</div>
-        </div>
-      </div>
-      {% if w.data.active_timer %}
-        <a href="{% url 'time_tracking:workspace' %}" class="dash-mini-row">
-          <span class="badge">{{ w.data.active_timer.get_status_display }}</span>
-          <span class="dash-mini-title">{{ w.data.active_timer.target_title_snapshot }}</span>
-        </a>
-      {% else %}
-        <p class="text-xs text-muted" style="margin: 0;">No timer currently running or paused.</p>
       {% endif %}
 
     {% elif w.key == 'calendar_preview' %}

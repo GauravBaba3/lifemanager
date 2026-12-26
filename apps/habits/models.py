@@ -4,36 +4,7 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.models import TimeStampedModel, SoftDeletableModel, UserScopedModel
-
-
-class HabitCategory(TimeStampedModel, UserScopedModel):
-    """
-    Custom user-defined category for habits.
-    Safe deletion clears Habit.category via SET_NULL while preserving category snapshots.
-    """
-    name = models.CharField(max_length=100)
-    description = models.TextField(blank=True)
-    color = models.CharField(max_length=7, default='#10B981')
-    icon = models.CharField(max_length=50, default='repeat', blank=True)
-
-    class Meta:
-        ordering = ['name']
-        unique_together = ('user', 'name')
-        verbose_name = _('habit category')
-        verbose_name_plural = _('habit categories')
-
-    def __str__(self):
-        return self.name
-
-    def clean(self):
-        super().clean()
-        if self.name:
-            self.name = self.name.strip()
-        if not self.name:
-            raise ValidationError({'name': _("Category name is required.")})
-        if self.color and not self.color.startswith('#'):
-            self.color = f"#{self.color}"
+from apps.common.models import TimeStampedModel, SoftDeletableModel, Tag, UserScopedModel
 
 
 class Habit(TimeStampedModel, SoftDeletableModel, UserScopedModel):
@@ -57,13 +28,7 @@ class Habit(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         (6, _('Sun')),
     ]
 
-    category = models.ForeignKey(
-        HabitCategory,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name='habits'
-    )
+    tags = models.ManyToManyField(Tag, blank=True, related_name='habits')
     category_name_snapshot = models.CharField(max_length=100, blank=True)
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True)
@@ -88,7 +53,6 @@ class Habit(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             models.Index(fields=['user', 'is_archived', 'is_deleted']),
             models.Index(fields=['user', 'frequency', 'is_deleted']),
             models.Index(fields=['user', 'start_date', 'end_date']),
-            models.Index(fields=['user', 'category']),
         ]
         verbose_name = _('habit')
         verbose_name_plural = _('habits')
@@ -112,9 +76,15 @@ class Habit(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         return labels
 
     @property
+    def active_tags(self):
+        return [t for t in self.tags.all() if not t.is_deleted]
+
+    @property
     def effective_category_name(self):
-        if self.category:
-            return self.category.name
+        if self.pk:
+            tag_names = list(self.tags.filter(is_deleted=False).values_list('name', flat=True))
+            if tag_names:
+                return ", ".join(tag_names)
         return self.category_name_snapshot
 
     @staticmethod
@@ -166,12 +136,12 @@ class Habit(TimeStampedModel, SoftDeletableModel, UserScopedModel):
                     }
                 })
 
-        if self.category and self.user_id and self.category.user_id != self.user_id:
-            raise ValidationError({'category': _("Habit category must belong to the same account.")})
+        # User ownership validation done via RelationshipService on tags M2M
 
     def save(self, *args, **kwargs):
-        if self.category:
-            self.category_name_snapshot = self.category.name
+        tag_names = list(self.tags.filter(is_deleted=False).values_list('name', flat=True)) if self.pk else []
+        if tag_names:
+            self.category_name_snapshot = ", ".join(tag_names)
         if self.is_archived and not self.archived_at:
             self.archived_at = timezone.now()
         elif not self.is_archived and self.archived_at:

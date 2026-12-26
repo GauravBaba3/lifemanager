@@ -194,7 +194,10 @@ class RecycleBinService:
             raise PermissionError("Cannot restore records belonging to another account.")
 
         app_label, model_name = bin_item.model_name.split('.')
-        model_class = apps.get_model(app_label, model_name)
+        try:
+            model_class = apps.get_model(app_label, model_name)
+        except LookupError:
+            model_class = None
         if not model_class:
             raise ValueError(f"Model {bin_item.model_name} could not be resolved.")
 
@@ -223,7 +226,10 @@ class RecycleBinService:
             raise PermissionError("Cannot delete records belonging to another account.")
 
         app_label, model_name = bin_item.model_name.split('.')
-        model_class = apps.get_model(app_label, model_name)
+        try:
+            model_class = apps.get_model(app_label, model_name)
+        except LookupError:
+            model_class = None
         if model_class:
             manager = getattr(model_class, 'all_objects', model_class.objects)
             instance = manager.filter(pk=bin_item.record_id, user=user).first()
@@ -438,4 +444,35 @@ class RelationshipService:
                 )
 
         rel.add(*items)
+
+
+def resolve_user_tags(user, selected_tags=None, new_tags_str=''):
+    """Resolve user-scoped Tag selections plus comma-separated new Area/Tag names."""
+    from .models import Tag
+
+    tags = []
+    seen_ids = set()
+    for tag in (selected_tags or []):
+        if tag.user_id != user.pk:
+            raise ValueError("Cannot attach tag belonging to another account.")
+        if not tag.is_deleted and tag.pk not in seen_ids:
+            seen_ids.add(tag.pk)
+            tags.append(tag)
+
+    for raw in (new_tags_str or '').split(','):
+        name = raw.strip().lstrip('#').strip()[:50]
+        if not name:
+            continue
+        existing = Tag.all_objects.filter(user=user, name__iexact=name).first()
+        if existing is not None:
+            if existing.is_deleted:
+                existing.restore()
+            tag_obj = existing
+        else:
+            tag_obj = Tag.objects.create(user=user, name=name)
+        if tag_obj.pk not in seen_ids:
+            seen_ids.add(tag_obj.pk)
+            tags.append(tag_obj)
+
+    return tags
 

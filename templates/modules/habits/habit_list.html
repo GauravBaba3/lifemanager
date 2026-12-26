@@ -17,7 +17,7 @@
 
     <div class="page-actions">
       <a href="{% url 'habits:analytics' %}" class="btn btn-secondary btn-sm">Analytics</a>
-      <a href="{% url 'habits:categories' %}" class="btn btn-secondary btn-sm">Categories</a>
+      <a href="{% url 'common:areas' %}" class="btn btn-secondary btn-sm">Areas &amp; Tags</a>
       <a href="{% url 'habits:create' %}" class="btn btn-primary btn-sm">+ New Habit</a>
     </div>
   </div>
@@ -79,7 +79,7 @@
       <div class="flex flex-wrap gap-2">
         <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search habits by title or description..." style="flex: 1; min-width: min(100%, 200px);">
         <button type="submit" class="btn btn-primary btn-sm">Search</button>
-        {% if query or freq_filter or category_id or state_filter != 'active' or sort_by != 'title' %}
+        {% if query or freq_filter or tag_id or state_filter != 'active' or sort_by != 'title' %}
         <a href="{% url 'habits:list' %}?date={{ target_date|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Reset</a>
         {% endif %}
       </div>
@@ -100,10 +100,10 @@
             <option value="CUSTOM" {% if freq_filter == 'CUSTOM' %}selected{% endif %}>Custom</option>
           </select>
 
-          <select name="category" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Categories</option>
-            {% for cat in categories %}
-            <option value="{{ cat.id }}" {% if category_id == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+          <select name="tag" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+            <option value="">All Areas / Tags</option>
+            {% for tag in tags %}
+            <option value="{{ tag.id }}" {% if tag_id == tag.id|stringformat:'s' %}selected{% endif %}>#{{ tag.name }}</option>
             {% endfor %}
           </select>
 
@@ -135,12 +135,16 @@
               <a href="{% url 'habits:detail' card.habit.id %}?date={{ target_date|date:'Y-m-d' }}" class="ledger-item-title">
                 {{ card.habit.title }}
               </a>
-              {% if card.habit.category %}
+              {% for tag in card.habit.active_tags %}
               <span class="chip">
-                <span class="chip-dot" style="background-color: {{ card.habit.category.color }};"></span>
-                {{ card.habit.category.name }}
+                <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+                #{{ tag.name }}
               </span>
+              {% empty %}
+              {% if card.habit.category_name_snapshot %}
+              <span class="badge badge-secondary">{{ card.habit.category_name_snapshot }}</span>
               {% endif %}
+              {% endfor %}
               <span class="badge badge-primary">{{ card.habit.get_frequency_display }}</span>
               {% if card.habit.is_archived %}
               <span class="badge badge-secondary">Archived</span>

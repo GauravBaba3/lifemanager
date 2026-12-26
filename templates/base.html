@@ -56,10 +56,6 @@
         </header>
 
         <main class="content-body">
-          <div id="pwa-offline-banner" class="callout callout-warning mb-4" style="display: none; align-items: center; justify-content: space-between; gap: 0.75rem;">
-            <span id="pwa-offline-text" class="text-xs font-medium"></span>
-            <button type="button" id="pwa-sync-now-btn" class="btn btn-primary btn-xs" style="display: none;">Sync Now</button>
-          </div>
           {% include 'includes/messages.html' %}
           {% block content %}{% endblock %}
         </main>
@@ -79,14 +75,12 @@
 
   <!-- Core JavaScript -->
   {% if request.user.is_authenticated %}
-    {{ global_timer_state|json_script:"global-timer-state" }}
     {{ events_unread_json|json_script:"global-due-reminders" }}
     <script>
       window.TIMER_BROWSER_NOTIFICATIONS = {{ user_browser_notifications_enabled|yesno:"true,false" }};
     </script>
   {% endif %}
   <script src="{% static 'js/app.js' %}"></script>
-  <script src="{% static 'js/offline-sync.js' %}"></script>
   <script src="{% static 'js/pwa-register.js' %}"></script>
   {% block extra_js %}{% endblock %}
 </body>

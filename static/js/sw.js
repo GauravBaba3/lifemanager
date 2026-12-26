@@ -2,13 +2,13 @@
  * LifeManager Service Worker
  * Security-first caching policy:
  * - Precaches static CSS, self-hosted fonts, core static JS, app icons, and neutral /offline/ shell.
- * - NEVER caches authenticated HTML pages or private module routes (/vault/, /finance/, /notes/,
+ * - NEVER caches authenticated HTML pages or private module routes (/finance/, /notes/,
  *   /journal/, /accounts/, /events/, /dashboard/, /calendar/, /common/, /tasks/, /habits/, etc.).
  * - Handles closed-browser Web Push display and notification click navigation.
  */
 'use strict';
 
-const CACHE_NAME = 'lifemanager-static-v1';
+const CACHE_NAME = 'lifemanager-static-v2';
 const OFFLINE_URL = '/offline/';
 
 const PRECACHE_URLS = [
@@ -20,7 +20,6 @@ const PRECACHE_URLS = [
   '/static/css/layout.css',
   '/static/js/app.js',
   '/static/js/pwa-register.js',
-  '/static/js/offline-sync.js',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
 ];
@@ -33,7 +32,6 @@ const CACHEABLE_STATIC_PREFIXES = [
 ];
 
 const EXCLUDED_PRIVATE_PREFIXES = [
-  '/vault/',
   '/finance/',
   '/notes/',
   '/journal/',
@@ -47,9 +45,7 @@ const EXCLUDED_PRIVATE_PREFIXES = [
   '/goals/',
   '/study/',
   '/ideas/',
-  '/routines/',
   '/steps/',
-  '/pwa/api/',
   '/admin/',
 ];
 
@@ -128,16 +124,6 @@ self.addEventListener('fetch', (event) => {
       return cached || networkFetch;
     })
   );
-});
-
-self.addEventListener('sync', (event) => {
-  if (event.tag === 'lifemanager-offline-sync') {
-    event.waitUntil(
-      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-        clients.forEach((client) => client.postMessage({ type: 'LM_SYNC_TRIGGER' }));
-      })
-    );
-  }
 });
 
 self.addEventListener('push', (event) => {

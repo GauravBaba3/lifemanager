@@ -1,29 +1,10 @@
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from config.settings.database import inspect_postgres_url
-
-
-def inspect_cloudinary_url(url):
-    """Validate CLOUDINARY_URL syntax without exposing API keys, secrets, or cloud names."""
-    raw = (url or '').strip()
-    if not raw:
-        return None
-    parsed = urlsplit(raw)
-    if parsed.scheme.lower() != 'cloudinary':
-        raise ValueError("CLOUDINARY_URL must start with 'cloudinary://'.")
-    if not parsed.username or not parsed.password or not parsed.hostname:
-        raise ValueError("CLOUDINARY_URL must follow 'cloudinary://API_KEY:API_SECRET@CLOUD_NAME'.")
-    return {
-        'scheme': 'cloudinary',
-        'has_api_key': True,
-        'has_api_secret': True,
-        'has_cloud_name': True,
-    }
 
 
 class Command(BaseCommand):
@@ -129,18 +110,6 @@ class Command(BaseCommand):
         self.stdout.write(
             f"Production CSRF HttpOnly cookie: {'ENABLED' if getattr(settings, 'CSRF_COOKIE_HTTPONLY', False) else 'LOCAL DEFAULT (HttpOnly enabled in production.py)'}"
         )
-
-        cloudinary_url = os.getenv('CLOUDINARY_URL', '').strip()
-        if cloudinary_url:
-            try:
-                inspect_cloudinary_url(cloudinary_url)
-                self.stdout.write("CLOUDINARY_URL: CONFIGURED (credentials valid syntax, redacted)")
-            except ValueError as exc:
-                errors.append(str(exc))
-                self.stdout.write(f"CLOUDINARY_URL: INVALID ({exc})")
-        else:
-            self.stdout.write("CLOUDINARY_URL: NOT CONFIGURED")
-            self.stdout.write("Cloudinary status: OPTIONAL / NOT YET CONFIGURED")
 
         vapid_public = (getattr(settings, 'VAPID_PUBLIC_KEY', '') or '').strip()
         vapid_private = (getattr(settings, 'VAPID_PRIVATE_KEY', '') or '').strip()

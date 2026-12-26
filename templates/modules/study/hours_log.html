@@ -12,7 +12,6 @@
     </div>
     <div class="page-actions">
       <a href="{% url 'study:dashboard' %}" class="btn btn-secondary btn-sm">Study Hub</a>
-      <a href="{% url 'time_tracking:workspace' %}" class="btn btn-secondary btn-sm">Timer Workspace</a>
     </div>
   </div>
 
@@ -154,7 +153,6 @@
           </div>
 
           <div class="ledger-actions">
-            <a href="{% url 'time_tracking:entry_detail' entry.pk %}" class="btn btn-secondary btn-sm">Details</a>
             {% if entry.source == 'MANUAL' and entry.target_type == 'STUDY' %}
               <a href="{% url 'study:hours_edit' entry.pk %}" class="btn btn-secondary btn-sm">Edit</a>
               <form method="post" action="{% url 'study:hours_delete' entry.pk %}" onsubmit="return confirm('Move study entry to Recycle Bin?');" style="margin: 0;">

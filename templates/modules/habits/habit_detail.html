@@ -19,14 +19,16 @@
     <div class="page-header" style="padding-bottom: 1rem;">
       <div class="page-header-copy">
         <div class="flex flex-wrap items-center gap-2" style="margin-bottom: 0.5rem;">
-          {% if habit.category %}
+          {% for tag in habit.active_tags %}
           <span class="chip">
-            <span class="chip-dot" style="background-color: {{ habit.category.color }};"></span>
-            {{ habit.category.name }}
+            <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+            #{{ tag.name }}
           </span>
-          {% elif habit.category_name_snapshot %}
+          {% empty %}
+          {% if habit.category_name_snapshot %}
           <span class="badge badge-secondary">{{ habit.category_name_snapshot }}</span>
           {% endif %}
+          {% endfor %}
           <span class="badge badge-primary">{{ habit.get_frequency_display }}</span>
           {% if habit.is_archived %}
           <span class="badge badge-secondary">Archived</span>

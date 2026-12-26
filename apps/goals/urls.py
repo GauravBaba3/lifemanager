@@ -7,13 +7,6 @@ urlpatterns = [
     path('', views.goal_list_view, name='list'),
     path('create/', views.goal_create_view, name='create'),
 
-    # Goal Categories
-    path('categories/', views.category_list_view, name='categories'),
-    path('categories/create/', views.category_create_view, name='category_create'),
-    path('categories/<uuid:pk>/', views.category_detail_view, name='category_detail'),
-    path('categories/<uuid:pk>/edit/', views.category_edit_view, name='category_edit'),
-    path('categories/<uuid:pk>/delete/', views.category_delete_view, name='category_delete'),
-
     # Goal Detail & Operations
     path('<uuid:pk>/', views.goal_detail_view, name='detail'),
     path('<uuid:pk>/edit/', views.goal_edit_view, name='edit'),

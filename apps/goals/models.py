@@ -5,36 +5,7 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.models import TimeStampedModel, SoftDeletableModel, UserScopedModel
-
-
-class GoalCategory(TimeStampedModel, UserScopedModel):
-    """
-    Custom user-defined category for Goals.
-    Safe deletion clears Goal.category via SET_NULL while preserving category snapshots.
-    """
-    name = models.CharField(max_length=100)
-    description = models.TextField(blank=True)
-    color = models.CharField(max_length=7, default='#8B5CF6')
-    icon = models.CharField(max_length=50, default='target', blank=True)
-
-    class Meta:
-        ordering = ['name']
-        unique_together = ('user', 'name')
-        verbose_name = _('goal category')
-        verbose_name_plural = _('goal categories')
-
-    def __str__(self):
-        return self.name
-
-    def clean(self):
-        super().clean()
-        if self.name:
-            self.name = self.name.strip()
-        if not self.name:
-            raise ValidationError({'name': _("Category name is required.")})
-        if self.color and not self.color.startswith('#'):
-            self.color = f"#{self.color}"
+from apps.common.models import TimeStampedModel, SoftDeletableModel, Tag, UserScopedModel
 
 
 class Goal(TimeStampedModel, SoftDeletableModel, UserScopedModel):
@@ -60,13 +31,7 @@ class Goal(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         ('LINKED', _('Linked (Tasks & Habits)')),
     ]
 
-    category = models.ForeignKey(
-        GoalCategory,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name='goals'
-    )
+    tags = models.ManyToManyField(Tag, blank=True, related_name='goals')
     category_name_snapshot = models.CharField(max_length=100, blank=True)
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True)
@@ -123,7 +88,6 @@ class Goal(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             models.Index(fields=['user', 'priority', 'is_deleted']),
             models.Index(fields=['user', 'deadline', 'is_deleted']),
             models.Index(fields=['user', 'is_archived', 'is_deleted']),
-            models.Index(fields=['user', 'category']),
         ]
         verbose_name = _('goal')
         verbose_name_plural = _('goals')
@@ -132,9 +96,15 @@ class Goal(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         return f"{self.title} ({self.progress}%)"
 
     @property
+    def active_tags(self):
+        return [t for t in self.tags.all() if not t.is_deleted]
+
+    @property
     def effective_category_name(self):
-        if self.category:
-            return self.category.name
+        if self.pk:
+            tag_names = list(self.tags.filter(is_deleted=False).values_list('name', flat=True))
+            if tag_names:
+                return ", ".join(tag_names)
         return self.category_name_snapshot
 
     @property
@@ -166,12 +136,12 @@ class Goal(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         if self.start_date and self.deadline and self.deadline < self.start_date:
             raise ValidationError({'deadline': _("Deadline must be on or after the goal start date.")})
 
-        if self.category and self.user_id and self.category.user_id != self.user_id:
-            raise ValidationError({'category': _("Goal category must belong to the same account.")})
+        # User ownership validation done via RelationshipService on tags M2M
 
     def save(self, *args, **kwargs):
-        if self.category:
-            self.category_name_snapshot = self.category.name
+        tag_names = list(self.tags.filter(is_deleted=False).values_list('name', flat=True)) if self.pk else []
+        if tag_names:
+            self.category_name_snapshot = ", ".join(tag_names)
         if self.is_archived and not self.archived_at:
             self.archived_at = timezone.now()
         elif not self.is_archived and self.archived_at:

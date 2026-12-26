@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+
+{% block title %}Areas &amp; Tags — LifeManager{% endblock %}
+{% block breadcrumb %}Workspace / Areas &amp; Tags{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6" style="max-width: 920px; margin: 0 auto;">
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Areas &amp; Tags</h1>
+      <p class="page-subtitle">One unified set of color-coded areas and tags shared across Tasks, Habits, Goals, and Notes.</p>
+    </div>
+    <div class="page-actions">
+      <a href="{% url 'tasks:list' %}" class="btn btn-secondary btn-sm">Tasks</a>
+      <a href="{% url 'habits:list' %}" class="btn btn-secondary btn-sm">Habits</a>
+      <a href="{% url 'goals:list' %}" class="btn btn-secondary btn-sm">Goals</a>
+      <a href="{% url 'notes:list' %}" class="btn btn-secondary btn-sm">Notes</a>
+    </div>
+  </div>
+
+  <div class="form-sheet">
+    <h2 class="form-section-title">Create Area / Tag</h2>
+    {% if form.non_field_errors %}
+    <div class="callout callout-danger">{{ form.non_field_errors }}</div>
+    {% endif %}
+    <form method="post" class="flex flex-wrap items-end gap-3" style="margin: 0;">
+      {% csrf_token %}
+      <div style="flex: 1; min-width: 200px;">
+        <label class="form-label text-xs" for="{{ form.name.id_for_label }}">Area or Tag Name</label>
+        {{ form.name }}
+        {% if form.name.errors %}<div class="form-error">{{ form.name.errors.0 }}</div>{% endif %}
+      </div>
+      <div style="width: 110px; flex-shrink: 0;">
+        <label class="form-label text-xs" for="{{ form.color.id_for_label }}">Color</label>
+        {{ form.color }}
+      </div>
+      <button type="submit" class="btn btn-primary" style="flex-shrink: 0;">Add Area / Tag</button>
+    </form>
+  </div>
+
+  <div class="ledger-sheet">
+    <div class="ledger-header">
+      <h2 class="ledger-title">All Active Areas &amp; Tags</h2>
+      <span class="text-xs text-muted font-mono tabular-nums">{{ tags|length }} Total</span>
+    </div>
+    {% if tags %}
+    <div>
+      {% for tag in tags %}
+      <div class="ledger-row" style="align-items: center;">
+        <div class="flex flex-col gap-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="chip" style="font-size: 0.875rem;">
+              <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+              #{{ tag.name }}
+            </span>
+          </div>
+          <div class="flex flex-wrap gap-3 text-xs text-muted font-mono tabular-nums">
+            <span>{{ tag.task_count }} task{{ tag.task_count|pluralize }}</span>
+            <span>{{ tag.habit_count }} habit{{ tag.habit_count|pluralize }}</span>
+            <span>{{ tag.goal_count }} goal{{ tag.goal_count|pluralize }}</span>
+            <span>{{ tag.note_count }} note{{ tag.note_count|pluralize }}</span>
+          </div>
+        </div>
+        <div class="ledger-actions flex-wrap">
+          <a href="{% url 'tasks:list' %}?tag={{ tag.pk }}" class="btn btn-secondary btn-sm">Tasks</a>
+          <a href="{% url 'habits:list' %}?tag={{ tag.pk }}" class="btn btn-secondary btn-sm">Habits</a>
+          <a href="{% url 'goals:list' %}?tag={{ tag.pk }}" class="btn btn-secondary btn-sm">Goals</a>
+          <a href="{% url 'notes:list' %}?tag={{ tag.pk }}" class="btn btn-secondary btn-sm">Notes</a>
+          <form method="post" action="{% url 'common:area_delete' tag.pk %}" onsubmit="return confirm('Move this Area/Tag to Recycle Bin?');" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p class="text-sm text-muted" style="margin-bottom: 0;">No areas or tags created yet. Add one above to organize your tasks, habits, goals, and notes.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

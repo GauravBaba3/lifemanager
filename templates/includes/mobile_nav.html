@@ -1,10 +1,10 @@
 <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
-  <a href="{% url 'routines:planner' %}" class="mobile-nav-link {% if request.resolver_match.app_name == 'routines' %}active{% endif %}">
+  <a href="{% url 'calendarapp:today' %}" class="mobile-nav-link {% if request.resolver_match.app_name == 'calendarapp' and request.resolver_match.url_name == 'today' %}active{% endif %}">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="10"></circle>
       <polyline points="12 6 12 12 16 14"></polyline>
     </svg>
-    <span>Planner</span>
+    <span>Today</span>
   </a>
 
   <a href="{% url 'tasks:list' %}" class="mobile-nav-link {% if request.resolver_match.app_name == 'tasks' %}active{% endif %}">

@@ -7,8 +7,10 @@ from django.db.models import Q, Count
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from .models import Habit, HabitCategory, HabitLog
-from .forms import HabitForm, HabitCategoryForm
+from apps.common.models import Tag
+from apps.common.services import resolve_user_tags
+from .models import Habit, HabitLog
+from .forms import HabitForm
 from .services import HabitService, get_user_today
 
 
@@ -39,11 +41,11 @@ def habit_list_view(request):
 
     query = request.GET.get('q', '').strip()
     freq_filter = request.GET.get('frequency', '')
-    category_id = request.GET.get('category', '')
+    tag_id = request.GET.get('tag', '').strip()
     state_filter = request.GET.get('state', 'active')  # active, archived, all, scheduled_today
     sort_by = request.GET.get('sort', 'title')
 
-    habits_qs = Habit.objects.filter(user=user, is_deleted=False).select_related('category')
+    habits_qs = Habit.objects.filter(user=user, is_deleted=False).prefetch_related('tags')
 
     if state_filter == 'archived':
         habits_qs = habits_qs.filter(is_archived=True)
@@ -53,8 +55,8 @@ def habit_list_view(request):
     if freq_filter in ('DAILY', 'WEEKLY', 'CUSTOM'):
         habits_qs = habits_qs.filter(frequency=freq_filter)
 
-    if category_id:
-        habits_qs = habits_qs.filter(category_id=category_id)
+    if tag_id:
+        habits_qs = habits_qs.filter(tags__id=tag_id, tags__is_deleted=False).distinct()
 
     if query:
         habits_qs = habits_qs.filter(
@@ -105,7 +107,7 @@ def habit_list_view(request):
         habit_cards.sort(key=lambda c: (c['current_streak'], c['longest_streak']), reverse=True)
 
     widget_data = HabitService.get_dashboard_widget_data(user)
-    categories = HabitCategory.objects.filter(user=user)
+    tags = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
 
     context = {
         'habit_cards': habit_cards,
@@ -113,11 +115,11 @@ def habit_list_view(request):
         'user_today': user_today,
         'prev_date': target_date - datetime.timedelta(days=1),
         'next_date': target_date + datetime.timedelta(days=1),
-        'categories': categories,
+        'tags': tags,
         'widget_data': widget_data,
         'query': query,
         'freq_filter': freq_filter,
-        'category_id': category_id,
+        'tag_id': tag_id,
         'state_filter': state_filter,
         'sort_by': sort_by,
     }
@@ -159,7 +161,7 @@ def habit_detail_view(request, pk):
             link.goal for link in habit.goal_links.filter(
                 user=request.user,
                 goal__is_deleted=False
-            ).select_related('goal', 'goal__category')
+            ).select_related('goal').prefetch_related('goal__tags')
         ]
 
     context = {
@@ -215,7 +217,7 @@ def habit_create_view(request):
                     user=request.user,
                     title=cleaned['title'],
                     description=cleaned.get('description', ''),
-                    category=cleaned.get('category'),
+                    tags=resolve_user_tags(request.user, cleaned.get('tags'), cleaned.get('new_tags')),
                     frequency=cleaned['frequency'],
                     weekdays=cleaned.get('weekdays', []),
                     schedule_config=cleaned.get('schedule_config', {}),
@@ -229,11 +231,11 @@ def habit_create_view(request):
                     messages.error(request, msg)
     else:
         initial = {}
-        cat_id = request.GET.get('category')
-        if cat_id:
-            cat = HabitCategory.objects.filter(pk=cat_id, user=request.user).first()
-            if cat:
-                initial['category'] = cat
+        tag_id = request.GET.get('tag')
+        if tag_id:
+            tag = Tag.objects.filter(pk=tag_id, user=request.user, is_deleted=False).first()
+            if tag:
+                initial['tags'] = [tag]
         form = HabitForm(user=request.user, initial=initial)
 
     return render(request, 'modules/habits/habit_form.html', {
@@ -257,7 +259,7 @@ def habit_edit_view(request, pk):
             new_data = {
                 'title': cleaned['title'],
                 'description': cleaned.get('description', ''),
-                'category': cleaned.get('category'),
+                'tags': resolve_user_tags(request.user, cleaned.get('tags'), cleaned.get('new_tags')),
                 'frequency': cleaned['frequency'],
                 'weekdays': cleaned.get('weekdays', []),
                 'schedule_config': cleaned.get('schedule_config', {}),
@@ -452,87 +454,4 @@ def habit_reschedule_view(request, pk):
     return redirect('habits:detail', pk=habit.pk)
 
 
-# =============================================================================
-# 5. HABIT CATEGORY VIEWS
-# =============================================================================
 
-@login_required
-def category_list_view(request):
-    query = request.GET.get('q', '').strip()
-    categories = HabitCategory.objects.filter(user=request.user).annotate(
-        habit_count=Count('habits', filter=Q(habits__is_deleted=False))
-    )
-    if query:
-        categories = categories.filter(Q(name__icontains=query) | Q(description__icontains=query))
-
-    form = HabitCategoryForm(user=request.user)
-    return render(request, 'modules/habits/category_list.html', {
-        'categories': categories,
-        'form': form,
-        'query': query,
-    })
-
-
-@login_required
-def category_detail_view(request, pk):
-    category = get_object_or_404(HabitCategory, pk=pk, user=request.user)
-    habits = list(Habit.objects.filter(user=request.user, category=category, is_deleted=False))
-    return render(request, 'modules/habits/category_detail.html', {
-        'category': category,
-        'habits': habits,
-    })
-
-
-@login_required
-@require_POST
-def category_create_view(request):
-    form = HabitCategoryForm(request.POST, user=request.user)
-    if form.is_valid():
-        cleaned = form.cleaned_data
-        cat = HabitService.create_category(
-            user=request.user,
-            name=cleaned['name'],
-            description=cleaned.get('description', ''),
-            color=cleaned.get('color', '#10B981'),
-            icon=cleaned.get('icon', 'repeat')
-        )
-        messages.success(request, _("Category '%(name)s' created.") % {'name': cat.name})
-    else:
-        messages.error(request, _("Error creating category. Please ensure name is unique and valid."))
-    return redirect('habits:categories')
-
-
-@login_required
-def category_edit_view(request, pk):
-    cat = get_object_or_404(HabitCategory, pk=pk, user=request.user)
-    if request.method == 'POST':
-        form = HabitCategoryForm(request.POST, instance=cat, user=request.user)
-        if form.is_valid():
-            cleaned = form.cleaned_data
-            HabitService.update_category(
-                user=request.user,
-                category=cat,
-                name=cleaned['name'],
-                description=cleaned.get('description', ''),
-                color=cleaned.get('color', '#10B981'),
-                icon=cleaned.get('icon', 'repeat')
-            )
-            messages.success(request, _("Category '%(name)s' updated.") % {'name': cat.name})
-            return redirect('habits:categories')
-    else:
-        form = HabitCategoryForm(instance=cat, user=request.user)
-
-    return render(request, 'modules/habits/category_form.html', {
-        'form': form,
-        'category': cat,
-    })
-
-
-@login_required
-@require_POST
-def category_delete_view(request, pk):
-    cat = get_object_or_404(HabitCategory, pk=pk, user=request.user)
-    name = cat.name
-    HabitService.delete_category(request.user, cat)
-    messages.success(request, _("Category '%(name)s' deleted. Historical habit logs remain preserved.") % {'name': name})
-    return redirect('habits:categories')

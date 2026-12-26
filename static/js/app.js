@@ -7,7 +7,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initMobileNavigation();
   initMessageAutoDismiss();
   initQuickActionsModal();
-  initGlobalTimerClock();
   initEventNotifications();
 });
 
@@ -181,106 +180,6 @@ function getCsrfToken() {
     return inputToken;
   }
   return null;
-}
-
-/**
- * 5. Authoritative Server-Synchronized Live Timer Ticker & Milestone Web Notification
- */
-function formatTimerDuration(totalSeconds, paddedClock) {
-  const safe = Math.max(0, Math.floor(totalSeconds || 0));
-  const hours = Math.floor(safe / 3600);
-  const mins = Math.floor((safe % 3600) / 60);
-  const secs = safe % 60;
-  const pad = (n) => String(n).padStart(2, '0');
-  if (paddedClock) {
-    return `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
-  }
-  if (hours > 0) return `${hours}h ${pad(mins)}m ${pad(secs)}s`;
-  if (mins > 0) return `${mins}m ${pad(secs)}s`;
-  return `${secs}s`;
-}
-
-function initGlobalTimerClock() {
-  const dataEl = document.getElementById('global-timer-state');
-  if (!dataEl) return;
-
-  let state = null;
-  try {
-    state = JSON.parse(dataEl.textContent);
-  } catch (e) {
-    return;
-  }
-  if (!state) return;
-
-  let serverOffsetMs = state.server_now_epoch_ms ? (state.server_now_epoch_ms - Date.now()) : 0;
-
-  function computeElapsedSeconds() {
-    if (!state || !state.has_timer) return 0;
-    if (state.status === 'RUNNING' && state.last_resumed_epoch_ms) {
-      const serverNow = Date.now() + serverOffsetMs;
-      const deltaSec = Math.max(0, Math.floor((serverNow - state.last_resumed_epoch_ms) / 1000));
-      return (state.accumulated_seconds || 0) + deltaSec;
-    }
-    return state.accumulated_seconds || 0;
-  }
-
-  function checkMilestoneNotification(elapsedSec) {
-    if (!state || !state.has_timer || state.status !== 'RUNNING') return;
-    if (!window.TIMER_BROWSER_NOTIFICATIONS || !state.threshold_seconds) return;
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    if (elapsedSec < state.threshold_seconds) return;
-
-    const dedupKey = 'timer_threshold_notified_' + state.session_id + '_' + state.threshold_minutes;
-    if (localStorage.getItem(dedupKey)) return;
-
-    localStorage.setItem(dedupKey, '1');
-    try {
-      new Notification('Timer Milestone Reached', {
-        body: `${state.target_title} reached ${state.threshold_minutes} min.`,
-        tag: 'timer-' + state.session_id
-      });
-    } catch (err) {
-      console.debug('Notification skipped:', err);
-    }
-  }
-
-  function renderClock() {
-    if (!state || !state.has_timer) return;
-    const elapsed = computeElapsedSeconds();
-    document.querySelectorAll('[data-timer-clock]').forEach((el) => {
-      const mode = el.getAttribute('data-timer-clock');
-      el.textContent = formatTimerDuration(elapsed, mode === 'workspace');
-    });
-    checkMilestoneNotification(elapsed);
-  }
-
-  async function resyncWithServer() {
-    try {
-      const resp = await fetch('/time/api/status/', {
-        headers: { 'Accept': 'application/json' },
-        credentials: 'same-origin'
-      });
-      if (!resp.ok) return;
-      const fresh = await resp.json();
-      state = fresh;
-      serverOffsetMs = fresh.server_now_epoch_ms ? (fresh.server_now_epoch_ms - Date.now()) : 0;
-      renderClock();
-    } catch (err) {
-      console.debug('Timer resync skipped:', err);
-    }
-  }
-
-  renderClock();
-  if (state.has_timer && state.status === 'RUNNING') {
-    setInterval(renderClock, 1000);
-  }
-
-  // Re-synchronize cleanly after device sleep, tab backgrounding, or window focus
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state && state.has_timer) {
-      resyncWithServer();
-    }
-  });
 }
 
 /**

@@ -124,3 +124,10 @@ def calendar_reschedule_view(request):
 
     redirect_url = f"{reverse('calendarapp:view')}?view={next_view}&date={next_date or new_date.isoformat()}"
     return redirect(redirect_url)
+
+
+@login_required
+def today_view(request):
+    """Focused daily action hub aggregating Tasks, Habits, Events/Reminders, Study, and Journal."""
+    agenda = UnifiedCalendarService.get_today_agenda(request.user)
+    return render(request, 'modules/calendar/today.html', agenda)

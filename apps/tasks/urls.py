@@ -19,10 +19,4 @@ urlpatterns = [
     # Dependencies
     path('<uuid:pk>/dependencies/add/', views.dependency_add_view, name='dependency_add'),
     path('<uuid:pk>/dependencies/remove/<uuid:prereq_pk>/', views.dependency_remove_view, name='dependency_remove'),
-
-    # Categories
-    path('categories/', views.category_list_view, name='categories'),
-    path('categories/new/', views.category_create_view, name='category_create'),
-    path('categories/<uuid:pk>/edit/', views.category_edit_view, name='category_edit'),
-    path('categories/<uuid:pk>/delete/', views.category_delete_view, name='category_delete'),
 ]

@@ -52,11 +52,15 @@
     <div class="page-header" style="padding-bottom: 1rem;">
       <div class="page-header-copy">
         <div class="flex flex-wrap items-center gap-2" style="margin-bottom: 0.5rem;">
-          {% if task.category %}
+          {% for tag in task.active_tags %}
           <span class="chip">
-            <span class="chip-dot" style="background-color: {{ task.category.color }};"></span>
-            {{ task.category.name }}
+            <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+            #{{ tag.name }}
           </span>
+          {% endfor %}
+
+          {% if task.repeat_frequency != 'NONE' %}
+          <span class="badge badge-primary">Repeats {{ task.get_repeat_frequency_display }}{% if task.repeat_until %} until {{ task.repeat_until|date:"M d, Y" }}{% endif %}</span>
           {% endif %}
 
           {% if task.priority == 'HIGH' %}
@@ -179,84 +183,6 @@
     </div>
   </div>
 
-  <div class="card flex flex-col gap-4">
-    <div class="card-header" style="margin-bottom: 0;">
-      <div>
-        <h2 class="card-title">Time Tracking &amp; Focus Effort</h2>
-        <span class="text-xs text-muted">Direct task effort tracked separately from subtask rollup to prevent double-counting.</span>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        {% if time_summary.active_timer %}
-          {% if time_summary.active_timer.status == 'RUNNING' %}
-          <form method="post" action="{% url 'time_tracking:timer_pause' time_summary.active_timer.pk %}" style="margin: 0;">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.path }}">
-            <button type="submit" class="btn btn-secondary btn-sm">Pause (<span data-timer-clock="inline">{{ time_summary.active_timer.formatted_elapsed }}</span>)</button>
-          </form>
-          {% else %}
-          <form method="post" action="{% url 'time_tracking:timer_resume' time_summary.active_timer.pk %}" style="margin: 0;">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.path }}">
-            <button type="submit" class="btn btn-primary btn-sm">Resume Timer</button>
-          </form>
-          {% endif %}
-          <form method="post" action="{% url 'time_tracking:timer_stop' time_summary.active_timer.pk %}" style="margin: 0;">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.path }}">
-            <button type="submit" class="btn btn-primary btn-sm">Stop &amp; Save</button>
-          </form>
-        {% else %}
-          <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
-            {% csrf_token %}
-            <input type="hidden" name="task" value="{{ task.pk }}">
-            <input type="hidden" name="next" value="{{ request.path }}">
-            <button type="submit" class="btn btn-primary btn-sm">▶ Start Timer</button>
-          </form>
-        {% endif %}
-        <a href="{% url 'time_tracking:manual_create' %}?task={{ task.pk }}&next={{ request.path|urlencode }}" class="btn btn-secondary btn-sm">+ Log Time</a>
-      </div>
-    </div>
-
-    <div class="kpi-strip">
-      <div class="kpi-cell">
-        <div class="kpi-label">Direct Task Time</div>
-        <div class="kpi-value" style="font-size: 1.25rem;">{{ time_summary.direct_formatted }}</div>
-        <div class="text-xs text-muted">{{ time_summary.direct_entry_count }} entr{{ time_summary.direct_entry_count|pluralize:"y,ies" }}</div>
-      </div>
-      {% if direct_subtasks or time_summary.subtasks_seconds > 0 %}
-      <div class="kpi-cell">
-        <div class="kpi-label">Subtasks Time</div>
-        <div class="kpi-value" style="font-size: 1.25rem;">{{ time_summary.subtasks_formatted }}</div>
-        <div class="text-xs text-muted">Combined subtree: {{ time_summary.subtree_formatted }}</div>
-      </div>
-      {% endif %}
-      <div class="kpi-cell">
-        <div class="kpi-label">Estimated Duration</div>
-        <div class="kpi-value" style="font-size: 1.25rem;">{% if time_summary.planned_formatted %}{{ time_summary.planned_formatted }}{% else %}Not set{% endif %}</div>
-        {% if time_summary.variance_seconds is not None %}
-          <div class="text-xs {% if time_summary.variance_over %}text-danger{% else %}text-muted{% endif %}">
-            {% if time_summary.variance_over %}+{{ time_summary.variance_formatted }} over estimate{% else %}{{ time_summary.variance_formatted }} remaining/under{% endif %}
-          </div>
-        {% endif %}
-      </div>
-    </div>
-
-    {% if time_summary.recent_entries %}
-    <div class="flex flex-col gap-2" style="padding-top: 0.75rem; border-top: 1px solid var(--border-subtle);">
-      {% for entry in time_summary.recent_entries|slice:":4" %}
-      <a href="{% url 'time_tracking:entry_detail' entry.pk %}" class="mini-row">
-        <div class="flex flex-wrap gap-3 text-sm">
-          <span>{{ entry.date|date:"M j" }}</span>
-          <span class="text-muted">{{ entry.get_source_display }}</span>
-          <span class="font-semibold">{{ entry.effective_target_title }}</span>
-        </div>
-        <strong class="font-mono tabular-nums text-sm">{{ entry.formatted_duration }}</strong>
-      </a>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
-
   <div class="ledger-sheet">
     <div class="ledger-header">
       <div>
@@ -320,12 +246,12 @@
                 {{ sub.title }}
               </a>
 
-              {% if sub.category %}
+              {% for tag in sub.active_tags %}
               <span class="chip">
-                <span class="chip-dot" style="background-color: {{ sub.category.color }};"></span>
-                {{ sub.category.name }}
+                <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+                #{{ tag.name }}
               </span>
-              {% endif %}
+              {% endfor %}
 
               {% if sub.status == 'COMPLETED' %}
               <span class="badge badge-success">Done</span>

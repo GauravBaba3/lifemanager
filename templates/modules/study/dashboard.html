@@ -81,15 +81,7 @@
 
           <div class="flex gap-2 flex-wrap">
             <a href="{% url 'study:subject_detail' card.subject.pk %}" class="btn btn-secondary btn-sm">Open Syllabus</a>
-            <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
-              {% csrf_token %}
-              <input type="hidden" name="study_subject" value="{{ card.subject.pk }}">
-              <input type="hidden" name="next" value="{% url 'study:dashboard' %}">
-              <button type="submit" class="btn btn-primary btn-sm">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                Start Timer
-              </button>
-            </form>
+            <a href="{% url 'study:hours' %}?subject={{ card.subject.pk }}" class="btn btn-secondary btn-sm">Hours Log</a>
           </div>
         </div>
         {% endfor %}
@@ -127,20 +119,6 @@
               </div>
             </div>
             <div class="ledger-actions">
-              {% if not sc.is_completed and sc.subject and not sc.subject.is_deleted %}
-              <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
-                {% csrf_token %}
-                <input type="hidden" name="study_subject" value="{{ sc.subject.pk }}">
-                {% if sc.topic and not sc.topic.is_deleted %}<input type="hidden" name="study_topic" value="{{ sc.topic.pk }}">{% endif %}
-                {% if sc.subtopic and not sc.subtopic.is_deleted %}<input type="hidden" name="study_subtopic" value="{{ sc.subtopic.pk }}">{% endif %}
-                <input type="hidden" name="planned_minutes" value="{{ sc.allocated_minutes }}">
-                <input type="hidden" name="next" value="{% url 'study:dashboard' %}">
-                <button type="submit" class="btn btn-primary btn-sm" aria-label="Start timer">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                  Start
-                </button>
-              </form>
-              {% endif %}
               <form method="post" action="{% url 'study:schedule_toggle' sc.pk %}" style="margin: 0;">
                 {% csrf_token %}
                 <input type="hidden" name="next" value="{% url 'study:dashboard' %}">

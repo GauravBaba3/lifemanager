@@ -20,7 +20,7 @@
       {% if is_create %}Create Task or Subtask{% else %}Edit Task Details{% endif %}
     </h1>
     <p class="text-sm text-muted" style="margin-bottom: 1.5rem;">
-      Define task attributes, target deadlines, categories, and optional parent hierarchy.
+      Define task attributes, optional repeating schedule, unified Areas/Tags, and parent hierarchy.
     </p>
 
     <form method="POST" action="">
@@ -70,11 +70,36 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="id_category">Category (Optional)</label>
-          {{ form.category }}
-          {% if form.category.errors %}<div class="form-error">{{ form.category.errors }}</div>{% endif %}
+          <label class="form-label" for="id_repeat_frequency">Repeat Cadence</label>
+          {{ form.repeat_frequency }}
+          {% if form.repeat_frequency.errors %}<div class="form-error">{{ form.repeat_frequency.errors }}</div>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="id_repeat_until">Repeat Until (Optional)</label>
+          {{ form.repeat_until }}
+          {% if form.repeat_until.errors %}<div class="form-error">{{ form.repeat_until.errors }}</div>{% endif %}
         </div>
       </div>
+
+      <div class="form-group">
+        <label class="form-label" for="{{ form.new_tags.id_for_label }}">{{ form.new_tags.label }}</label>
+        {{ form.new_tags }}
+      </div>
+
+      {% if form.tags.field.queryset.exists %}
+      <div class="form-group">
+        <div class="form-label">Areas / Tags</div>
+        <div class="option-well flex flex-wrap gap-2" style="padding: 0.75rem;">
+          {% for checkbox in form.tags %}
+          <label class="weekday-chip" style="padding: 0.35rem 0.65rem;">
+            {{ checkbox.tag }}
+            <span>#{{ checkbox.choice_label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
 
       <div class="form-group" style="margin-top: 0.5rem; margin-bottom: 0; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
         <label class="form-label" for="id_parent">Parent Task (For Subtasks)</label>

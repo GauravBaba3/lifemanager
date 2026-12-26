@@ -7,10 +7,11 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.services import ActivityLogger, RecycleBinService
+from apps.common.services import ActivityLogger, RecycleBinService, RelationshipService
 from apps.common.models import RecycleBinItem
+_UNSET = object()
+
 from .models import (
-    HabitCategory,
     Habit,
     HabitScheduleRule,
     HabitLog,
@@ -54,115 +55,6 @@ class HabitService:
     Manual Completion, Flexible Skip Tracking, Timezone-Aware Missed Handling,
     Scheduled-Only Streak Calculations, Analytics, and Historical Integrity.
     """
-
-    # =========================================================================
-    # 1. HABIT CATEGORY MANAGEMENT
-    # =========================================================================
-
-    @classmethod
-    @transaction.atomic
-    def create_category(cls, user, name, description="", color="#10B981", icon="repeat"):
-        cat = HabitCategory(
-            user=user,
-            name=name.strip(),
-            description=description.strip(),
-            color=color.strip(),
-            icon=icon.strip() or "repeat"
-        )
-        cat.save()
-
-        ActivityLogger.log(
-            user=user,
-            action='CREATE',
-            module_name='habits',
-            record_id=cat.id,
-            record_title=cat.name,
-            changes={
-                'name': cat.name,
-                'description': cat.description,
-                'color': cat.color,
-                'icon': cat.icon
-            }
-        )
-        return cat
-
-    @classmethod
-    @transaction.atomic
-    def update_category(cls, user, category, name, description="", color="#10B981", icon="repeat"):
-        if category.user_id != user.pk:
-            raise PermissionError(_("Cannot modify habit categories belonging to another account."))
-
-        old_name = category.name
-        old_desc = category.description or ""
-        old_color = category.color
-        old_icon = category.icon
-
-        category.name = name.strip()
-        category.description = description.strip()
-        category.color = color.strip()
-        category.icon = icon.strip() or "repeat"
-        category.save()
-
-        # Keep active snapshot aligned if category renamed
-        if category.name != old_name:
-            Habit.all_objects.filter(category=category, user=user).update(category_name_snapshot=category.name)
-
-        changes = {}
-        if category.name != old_name:
-            changes['name'] = {'old': old_name, 'new': category.name}
-        if category.description != old_desc:
-            changes['description'] = {'old': old_desc, 'new': category.description}
-        if category.color != old_color:
-            changes['color'] = {'old': old_color, 'new': category.color}
-        if category.icon != old_icon:
-            changes['icon'] = {'old': old_icon, 'new': category.icon}
-
-        ActivityLogger.log(
-            user=user,
-            action='UPDATE',
-            module_name='habits',
-            record_id=category.id,
-            record_title=category.name,
-            changes=changes
-        )
-        return category
-
-    @classmethod
-    @transaction.atomic
-    def delete_category(cls, user, category):
-        """
-        Safely deletes a HabitCategory while preserving historical category name snapshots
-        on both habits (active & soft-deleted) and existing HabitLogs.
-        """
-        if category.user_id != user.pk:
-            raise PermissionError(_("Cannot delete habit categories belonging to another account."))
-
-        cat_id = category.id
-        cat_name = category.name
-
-        # Preserve snapshot before SET_NULL clears category foreign keys
-        habits_qs = Habit.all_objects.filter(user=user, category=category)
-        unlinked_count = habits_qs.count()
-        habit_ids = list(habits_qs.values_list('pk', flat=True))
-        if habit_ids:
-            Habit.all_objects.filter(pk__in=habit_ids, user=user).update(category_name_snapshot=cat_name)
-            HabitLog.objects.filter(
-                user=user,
-                habit_id__in=habit_ids,
-                category_name_snapshot=''
-            ).update(category_name_snapshot=cat_name)
-
-        category.delete()
-
-        ActivityLogger.log(
-            user=user,
-            action='DELETE',
-            module_name='habits',
-            record_id=cat_id,
-            record_title=cat_name,
-            changes={'deleted': True, 'unlinked_habits_count': unlinked_count}
-        )
-        return True
 
     # =========================================================================
     # 2. SCHEDULE EVALUATION & EFFECTIVE-DATE RULE ENGINE
@@ -283,7 +175,7 @@ class HabitService:
         user,
         title,
         description="",
-        category=None,
+        tags=None,
         frequency='DAILY',
         weekdays=None,
         schedule_config=None,
@@ -295,12 +187,12 @@ class HabitService:
         if frequency == 'DAILY':
             normalized_days = []
 
+        tag_list = list(tags or [])
         habit = Habit(
             user=user,
             title=title.strip(),
             description=description.strip(),
-            category=category,
-            category_name_snapshot=category.name if category else "",
+            category_name_snapshot=", ".join(t.name for t in tag_list),
             frequency=frequency,
             weekdays=normalized_days,
             schedule_config=schedule_config or {},
@@ -308,6 +200,9 @@ class HabitService:
             end_date=end_date,
         )
         habit.save()
+
+        if tag_list:
+            RelationshipService.set_m2m(habit, 'tags', tag_list, user=user)
 
         HabitScheduleRule.objects.create(
             user=user,
@@ -331,8 +226,7 @@ class HabitService:
             changes={
                 'frequency': habit.frequency,
                 'weekdays': habit.weekdays,
-                'category': category.name if category else None,
-                'category_id': str(category.id) if category else None,
+                'tags': [t.name for t in tag_list],
                 'start_date': habit.start_date.isoformat(),
                 'end_date': habit.end_date.isoformat() if habit.end_date else None,
             }
@@ -350,22 +244,31 @@ class HabitService:
         if habit.user_id != user.pk:
             raise PermissionError(_("Cannot modify habits belonging to another account."))
 
-        db_habit = Habit.all_objects.select_related('category').get(pk=habit.pk)
+        db_habit = Habit.all_objects.prefetch_related('tags').get(pk=habit.pk)
         old_title = db_habit.title
         old_desc = db_habit.description or ""
-        old_cat_id = db_habit.category_id
-        old_cat_name = db_habit.effective_category_name
+        old_tags = sorted(t.name for t in db_habit.tags.all() if not t.is_deleted)
         old_freq = db_habit.frequency
         old_weekdays = list(db_habit.weekdays or [])
         old_config = dict(db_habit.schedule_config or {})
         old_start = db_habit.start_date
         old_end = db_habit.end_date
 
-        for field, val in new_data.items():
+        data = dict(new_data)
+        tags_val = data.pop('tags', _UNSET)
+
+        for field, val in data.items():
             if hasattr(habit, field) and field not in ('user', 'is_deleted', 'deleted_at'):
                 setattr(habit, field, val)
 
         habit.save()
+
+        if tags_val is not _UNSET:
+            RelationshipService.set_m2m(habit, 'tags', list(tags_val or []), user=user)
+            snap = ", ".join(sorted(t.name for t in habit.tags.filter(is_deleted=False)))
+            if snap != habit.category_name_snapshot:
+                Habit.all_objects.filter(pk=habit.pk, user=user).update(category_name_snapshot=snap)
+                habit.category_name_snapshot = snap
 
         schedule_changed = (
             habit.frequency != old_freq
@@ -410,13 +313,10 @@ class HabitService:
             changes['title'] = {'old': old_title, 'new': habit.title}
         if (habit.description or "") != old_desc:
             changes['description'] = {'old': old_desc, 'new': habit.description or ""}
-        if habit.category_id != old_cat_id:
-            changes['category'] = {
-                'old': old_cat_name,
-                'new': habit.category.name if habit.category else None,
-                'old_id': str(old_cat_id) if old_cat_id else None,
-                'new_id': str(habit.category_id) if habit.category_id else None,
-            }
+        if tags_val is not _UNSET:
+            new_tags = sorted(t.name for t in habit.tags.filter(is_deleted=False))
+            if new_tags != old_tags:
+                changes['tags'] = {'old': old_tags, 'new': new_tags}
         if habit.frequency != old_freq:
             changes['frequency'] = {'old': old_freq, 'new': habit.frequency}
         if list(habit.weekdays or []) != old_weekdays:
@@ -1227,7 +1127,7 @@ class HabitService:
         for deleted/purged habits.
         """
         user_today = get_user_today(user, reference_now=reference_now)
-        habits = list(Habit.objects.filter(user=user, is_deleted=False, is_archived=False).select_related('category'))
+        habits = list(Habit.objects.filter(user=user, is_deleted=False, is_archived=False).prefetch_related('tags'))
 
         habit_rows = []
         for h in habits:
@@ -1280,7 +1180,7 @@ class HabitService:
         today's scheduled habits, completed, pending, skipped, and active streaks.
         """
         user_today = get_user_today(user, reference_now=reference_now)
-        habits = list(Habit.objects.filter(user=user, is_deleted=False, is_archived=False).select_related('category'))
+        habits = list(Habit.objects.filter(user=user, is_deleted=False, is_archived=False).prefetch_related('tags'))
 
         today_logs = {
             l.habit_id: l for l in HabitLog.objects.filter(user=user, date=user_today, habit__isnull=False)

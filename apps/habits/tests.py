@@ -6,9 +6,9 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.utils import timezone
 
-from apps.common.models import RecycleBinItem, ActivityLog
+from apps.common.models import RecycleBinItem, ActivityLog, Tag
 from apps.common.services import RecycleBinService, search_registry
-from .models import HabitCategory, Habit, HabitScheduleRule, HabitLog, HabitRescheduleLog
+from .models import Habit, HabitScheduleRule, HabitLog, HabitRescheduleLog
 from .services import HabitService, get_user_today
 
 User = get_user_model()
@@ -289,9 +289,9 @@ class HabitRecycleBinHistoryAndCategoryTests(HabitsBaseTestCase):
         self.assertEqual(HabitLog.objects.filter(habit=restored).count(), 2)
 
     def test_permanent_deletion_preserves_historical_logs_and_snapshots(self):
-        cat = HabitService.create_category(self.user1, 'Fitness', color='#EF4444')
+        tag = Tag.objects.create(user=self.user1, name='Fitness', color='#EF4444')
         h = HabitService.create_habit(
-            self.user1, '10k Steps', category=cat, frequency='WEEKLY',
+            self.user1, '10k Steps', tags=[tag], frequency='WEEKLY',
             weekdays=[0, 2, 4], start_date=datetime.date(2026, 11, 2)
         )
         HabitService.complete_habit(self.user1, h, datetime.date(2026, 11, 2))
@@ -317,23 +317,23 @@ class HabitRecycleBinHistoryAndCategoryTests(HabitsBaseTestCase):
             self.assertEqual(l.frequency_snapshot, 'WEEKLY')
             self.assertEqual(l.weekdays_snapshot, [0, 2, 4])
 
-    def test_category_deletion_preserves_habit_and_category_snapshots(self):
-        cat = HabitService.create_category(self.user1, 'Mindfulness', description='Daily calm')
-        h = HabitService.create_habit(self.user1, 'Breathing', category=cat, start_date=datetime.date(2026, 11, 1))
+    def test_tag_deletion_preserves_habit_and_log_snapshots(self):
+        tag = Tag.objects.create(user=self.user1, name='Mindfulness', color='#10B981')
+        h = HabitService.create_habit(self.user1, 'Breathing', tags=[tag], start_date=datetime.date(2026, 11, 1))
         log = HabitService.complete_habit(self.user1, h, datetime.date(2026, 11, 1))
 
-        HabitService.delete_category(self.user1, cat)
+        RecycleBinService.soft_delete(tag, self.user1, module_name='habits', record_title=tag.name)
         h.refresh_from_db()
         log.refresh_from_db()
 
-        self.assertIsNone(h.category)
+        self.assertEqual(h.active_tags, [])
         self.assertEqual(h.category_name_snapshot, 'Mindfulness')
         self.assertEqual(log.category_name_snapshot, 'Mindfulness')
         self.assertFalse(h.is_deleted)
 
     def test_activity_log_coverage_and_privacy_policy(self):
-        cat = HabitService.create_category(self.user1, 'Wellness')
-        h = HabitService.create_habit(self.user1, 'Yoga', category=cat, start_date=datetime.date(2026, 11, 1))
+        tag = Tag.objects.create(user=self.user1, name='Wellness')
+        h = HabitService.create_habit(self.user1, 'Yoga', tags=[tag], start_date=datetime.date(2026, 11, 1))
         self.assertTrue(ActivityLog.objects.filter(user=self.user1, record_id=h.id, action='CREATE').exists())
 
         HabitService.update_habit(self.user1, h, {'title': 'Morning Yoga', 'frequency': 'WEEKLY', 'weekdays': [0, 4]}, effective_date=datetime.date(2026, 11, 2))
@@ -355,21 +355,18 @@ class HabitRecycleBinHistoryAndCategoryTests(HabitsBaseTestCase):
 
 class HabitViewsSearchAndIsolationTests(HabitsBaseTestCase):
     def test_views_search_filter_and_cross_user_isolation(self):
-        cat = HabitService.create_category(self.user1, 'Coding')
-        h = HabitService.create_habit(self.user1, 'Algorithm Practice', category=cat, start_date=datetime.date(2026, 11, 1))
+        tag = Tag.objects.create(user=self.user1, name='Coding')
+        h = HabitService.create_habit(self.user1, 'Algorithm Practice', tags=[tag], start_date=datetime.date(2026, 11, 1))
 
-        # Alice can view list, analytics, detail, category detail
+        # Alice can view list, analytics, detail; retired category URLs return 404
         self.assertEqual(self.client1.get('/habits/').status_code, 200)
         self.assertEqual(self.client1.get('/habits/analytics/').status_code, 200)
         self.assertEqual(self.client1.get(f'/habits/{h.id}/').status_code, 200)
-        self.assertEqual(self.client1.get(f'/habits/categories/{cat.id}/').status_code, 200)
+        self.assertEqual(self.client1.get('/habits/categories/').status_code, 404)
 
-        # SearchRegistry returns habit & category for Alice with correct links, isolated from Bob
+        # SearchRegistry returns habit for Alice with correct links, isolated from Bob
         res_alice = search_registry.search(self.user1, 'Algorithm')
         self.assertTrue(any(r['title'] == 'Algorithm Practice' and str(h.id) in r['url'] for r in res_alice))
-
-        res_cat = search_registry.search(self.user1, 'Coding')
-        self.assertTrue(any(r['title'] == 'Coding' and str(cat.id) in r['url'] for r in res_cat))
 
         res_bob = search_registry.search(self.user2, 'Algorithm')
         self.assertEqual(len(res_bob), 0)
@@ -379,49 +376,27 @@ class HabitViewsSearchAndIsolationTests(HabitsBaseTestCase):
         self.assertEqual(self.client2.post(f'/habits/{h.id}/complete/').status_code, 404)
         self.assertEqual(self.client2.post(f'/habits/{h.id}/delete/').status_code, 404)
 
-    def test_habit_crud_complete_skip_archive_and_category_views(self):
-        # 1. Create Category via view
-        cat_resp = self.client1.post('/habits/categories/create/', {
-            'name': 'Productivity',
-            'description': 'Deep focus habits',
-            'color': '#3B82F6',
-            'icon': 'zap',
-        })
-        self.assertEqual(cat_resp.status_code, 302)
-        cat = HabitCategory.objects.get(user=self.user1, name='Productivity')
-
-        # 2. Edit Category via view
-        self.client1.post(f'/habits/categories/{cat.id}/edit/', {
-            'name': 'Peak Productivity',
-            'description': 'Deep focus',
-            'color': '#2563EB',
-            'icon': 'zap',
-        })
-        cat.refresh_from_db()
-        self.assertEqual(cat.name, 'Peak Productivity')
-
-        # 3. Search Category list view
-        cat_search = self.client1.get('/habits/categories/?q=Peak')
-        self.assertContains(cat_search, 'Peak Productivity')
-
-        # 4. Create Habit via view
+    def test_habit_crud_complete_skip_archive_and_area_tag_filtering(self):
+        # 1. Create Habit with inline new Area/Tag via view
         today = get_user_today(self.user1)
         create_resp = self.client1.post('/habits/create/', {
             'title': 'Daily Writing',
             'description': 'Write 500 words',
-            'category': str(cat.id),
+            'new_tags': 'Peak Productivity',
             'frequency': 'DAILY',
             'start_date': today.isoformat(),
         })
         self.assertEqual(create_resp.status_code, 302)
         h = Habit.objects.get(user=self.user1, title='Daily Writing')
+        tag = Tag.objects.get(user=self.user1, name='Peak Productivity')
+        self.assertIn(tag, h.active_tags)
 
-        # 5. Filter & search & sort on Habit list view
-        list_resp = self.client1.get(f'/habits/?q=Writing&frequency=DAILY&category={cat.id}&sort=-streak')
+        # 2. Filter & search & sort on Habit list view by ?tag=
+        list_resp = self.client1.get(f'/habits/?q=Writing&frequency=DAILY&tag={tag.id}&sort=-streak')
         self.assertEqual(list_resp.status_code, 200)
         self.assertContains(list_resp, 'Daily Writing')
 
-        # 6. Complete -> Undo -> Skip -> Restore Skip -> Archive via views
+        # 3. Complete -> Undo -> Skip -> Restore Skip -> Archive via views
         self.client1.post(f'/habits/{h.id}/complete/', {'date': today.isoformat(), 'notes': 'Great flow'})
         self.assertEqual(HabitLog.objects.get(habit=h, date=today).status, 'COMPLETED')
 
@@ -438,16 +413,12 @@ class HabitViewsSearchAndIsolationTests(HabitsBaseTestCase):
         h.refresh_from_db()
         self.assertTrue(h.is_archived)
 
-        # 7. Delete habit -> Recycle Bin UI Restore -> Clean recovery
+        # 4. Delete habit -> Recycle Bin UI Restore -> Clean recovery
         self.client1.post(f'/habits/{h.id}/delete/')
         bin_item = RecycleBinItem.objects.get(user=self.user1, record_id=h.id)
         self.client1.post(f'/common/recycle-bin/{bin_item.id}/restore/')
         h.refresh_from_db()
         self.assertFalse(h.is_deleted)
-
-        # 8. Delete Category via view
-        self.client1.post(f'/habits/categories/{cat.id}/delete/')
-        self.assertFalse(HabitCategory.objects.filter(pk=cat.id).exists())
 
 
 class HabitRescheduleAnchorAndSyncRegressionTests(HabitsBaseTestCase):

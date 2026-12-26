@@ -17,8 +17,8 @@ from apps.habits.services import HabitService, get_user_today
 from apps.notes.models import Note
 from apps.tasks.models import Task
 from apps.tasks.services import TaskService
-from apps.time_tracking.models import TimeEntry, TimerSession
-from apps.time_tracking.services import TimeTrackingService, TimerConflictError
+from apps.time_tracking.models import TimeEntry
+from apps.time_tracking.services import TimeTrackingService
 
 from .models import (
     StudyGoalLink,
@@ -156,40 +156,26 @@ class StudyTimeTrackingAndModuleIntegrationTests(TestCase):
         self.user = _make_user('int_u1', 'int_u1@example.com')
         self.other = _make_user('int_u2', 'int_u2@example.com')
 
-    def test_live_timer_reuse_manual_hours_and_purge_snapshot_preservation(self):
+    def test_manual_hours_and_purge_snapshot_preservation(self):
         subj = StudyService.create_subject(self.user, 'System Design', color='#6366F1', target_hours=Decimal('20.0'))
         topic = StudyService.create_topic(self.user, subj, 'Caching & CDN')
         sub = StudyService.create_subtopic(self.user, topic, 'Write-Through vs Write-Back')
 
-        t0 = datetime(2026, 11, 26, 4, 0, tzinfo=ZoneInfo('UTC'))  # 09:30 IST
-        session = TimeTrackingService.start_timer(
+        first_entry = TimeTrackingService.create_manual_entry(
             self.user,
             study_subject=subj,
             study_topic=topic,
             study_subtopic=sub,
-            planned_minutes=60,
+            entry_date=date(2026, 11, 26),
+            duration_minutes=60,
             notes='Reviewed eviction policies cleanly',
-            reference_now=t0,
         )
-        self.assertEqual(session.target_type, 'STUDY')
+        self.assertEqual(first_entry.target_type, 'STUDY')
+        self.assertEqual(first_entry.duration_seconds, 3600)
+        self.assertEqual(first_entry.study_subject, subj)
+        self.assertEqual(first_entry.effective_target_title, 'System Design · Caching & CDN · Write-Through vs Write-Back')
 
-        # Single-running-timer conflict check with existing task
-        other_task = TaskService.create_task(self.user, 'Unrelated task')
-        with self.assertRaises(TimerConflictError):
-            TimeTrackingService.start_timer(self.user, task=other_task, reference_now=t0 + timedelta(minutes=10))
-
-        # Pause at +30m, Resume at +45m, Stop at +75m => active = 60m (3600s), paused = 15m (900s)
-        TimeTrackingService.pause_timer(self.user, session, reference_now=t0 + timedelta(minutes=30))
-        TimeTrackingService.resume_timer(self.user, session, reference_now=t0 + timedelta(minutes=45))
-        _, timer_entry = TimeTrackingService.stop_timer(self.user, session, reference_now=t0 + timedelta(minutes=75))
-
-        self.assertEqual(timer_entry.target_type, 'STUDY')
-        self.assertEqual(timer_entry.active_duration_seconds, 3600)
-        self.assertEqual(timer_entry.paused_duration_seconds, 900)
-        self.assertEqual(timer_entry.study_subject, subj)
-        self.assertEqual(timer_entry.effective_target_title, 'System Design · Caching & CDN · Write-Through vs Write-Back')
-
-        # Manual study time log entry via TimeTrackingService (90 mins = 5400s)
+        # Second manual study time log entry via TimeTrackingService (90 mins = 5400s)
         manual_entry = TimeTrackingService.create_manual_entry(
             self.user,
             study_subject=subj,
@@ -199,27 +185,23 @@ class StudyTimeTrackingAndModuleIntegrationTests(TestCase):
             notes='Implemented LRU cache in Python',
         )
 
-        # Subject time summary: 60m timer + 90m manual = 2h 30m (2.5 hrs of 20.0h target)
+        # Subject time summary: 60m + 90m = 2h 30m (2.5 hrs of 20.0h target)
         tsum = StudyService.get_subject_time_summary(self.user, subj)
         self.assertEqual(tsum['total_seconds'], 9000)
         self.assertEqual(tsum['formatted_total'], '2h 30m')
         self.assertEqual(tsum['total_hours'], Decimal('2.5'))
         self.assertEqual(tsum['entry_count'], 2)
 
-        # Cannot delete timer entry cleanly as manual
-        with self.assertRaises(ValidationError):
-            TimeTrackingService.delete_manual_entry(self.user, timer_entry)
-
         # Soft-delete subject then PERMANENTLY PURGE -> historical study TimeEntry snapshots remain!
         bin_subj = StudyService.delete_subject(self.user, subj)
         RecycleBinService.permanent_delete(bin_subj, self.user)
 
-        timer_entry.refresh_from_db()
+        first_entry.refresh_from_db()
         manual_entry.refresh_from_db()
-        self.assertIsNone(timer_entry.study_subject)
+        self.assertIsNone(first_entry.study_subject)
         self.assertIsNone(manual_entry.study_subject)
-        self.assertEqual(timer_entry.category_name_snapshot, 'System Design')
-        self.assertEqual(timer_entry.target_title_snapshot, 'System Design · Caching & CDN · Write-Through vs Write-Back')
+        self.assertEqual(first_entry.category_name_snapshot, 'System Design')
+        self.assertEqual(first_entry.target_title_snapshot, 'System Design · Caching & CDN · Write-Through vs Write-Back')
         self.assertEqual(manual_entry.target_title_snapshot, 'System Design · Caching & CDN')
 
         analytics = StudyService.get_study_hours_analytics(self.user, date(2026, 11, 1), date(2026, 11, 30))
@@ -290,11 +272,6 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
             self.user, subj, date(2026, 11, 26), allocated_minutes=90, topic=topic, subtopic=sub,
             notes='PrivateMockTarget99',
         )
-        t0 = datetime(2026, 11, 26, 5, 0, tzinfo=ZoneInfo('UTC'))
-        sess = TimeTrackingService.start_timer(
-            self.user, study_subject=subj, study_topic=topic, notes='PrivateTimerFocus99', reference_now=t0
-        )
-        TimeTrackingService.stop_timer(self.user, sess, reference_now=t0 + timedelta(minutes=45))
         entry = TimeTrackingService.create_manual_entry(
             self.user, study_subject=subj, study_topic=topic, entry_date=date(2026, 11, 26),
             duration_minutes=60, notes='PrivateAnswerWriting99',
@@ -315,7 +292,6 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
             'SecretDoctrineSubtopic99',
             'PrivateKeyQuotes99',
             'PrivateMockTarget99',
-            'PrivateTimerFocus99',
             'PrivateAnswerWriting99',
         ]
         logs = list(ActivityLog.objects.filter(user=self.user, module_name__in=('study', 'time_tracking')))
@@ -433,14 +409,14 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
         )
         self.assertTrue(StudyNoteLink.objects.filter(user=self.user, subject=subj, note__title='TLB Miss Penalties').exists())
 
-        # 6. Start live timer directly via time_tracking:timer_start with study_subject
-        timer_resp = self.client.post(
-            reverse('time_tracking:timer_start'),
-            {'study_subject': str(subj.pk), 'study_topic': str(topic.pk), 'next': reverse('study:subject_detail', kwargs={'pk': subj.pk})},
+        # 6. Log study hours manually via study:hours_log (timer workspace retired)
+        hours_resp = self.client.post(
+            reverse('study:hours_log'),
+            {'subject': str(subj.pk), 'topic': str(topic.pk), 'date': get_user_today(self.user).isoformat(), 'duration_minutes': '60', 'notes': 'Focused study'},
             follow=True,
         )
-        self.assertEqual(timer_resp.status_code, 200)
-        self.assertTrue(TimerSession.objects.filter(user=self.user, target_type='STUDY', status='RUNNING', study_subject=subj).exists())
+        self.assertEqual(hours_resp.status_code, 200)
+        self.assertTrue(TimeEntry.objects.filter(user=self.user, target_type='STUDY', study_subject=subj).exists())
 
         # 7. Cross-user 404 protection across all routes
         self.client.force_login(self.other)
@@ -478,9 +454,11 @@ class StudyPrivacySearchRecycleAndHttpTests(TestCase):
             crosses_midnight=True,
         )
         tt_analytics = TimeTrackingService.get_range_analytics(self.user, date(2026, 11, 25), date(2026, 11, 26))
-        self.assertEqual(tt_analytics['target_type_totals']['STUDY'], 7200)
-        self.assertEqual(tt_analytics['daily_breakdown'][0]['net_seconds'], 3600)
-        self.assertEqual(tt_analytics['daily_breakdown'][1]['net_seconds'], 3600)
+        self.assertEqual(tt_analytics['net_total_seconds'], 7200)
+        nov25 = TimeTrackingService.get_range_analytics(self.user, date(2026, 11, 25), date(2026, 11, 25))
+        nov26 = TimeTrackingService.get_range_analytics(self.user, date(2026, 11, 26), date(2026, 11, 26))
+        self.assertEqual(nov25['net_total_seconds'], 3600)
+        self.assertEqual(nov26['net_total_seconds'], 3600)
 
         # Archive toggle & cross-user PermissionError checks across services
         StudyService.toggle_archive_subject(self.user, subj)

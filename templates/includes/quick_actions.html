@@ -31,30 +31,12 @@
         <span class="text-sm font-semibold">Unified Calendar</span>
       </a>
 
-      <a href="{% url 'routines:planner' %}" class="quick-action-tile">
+      <a href="{% url 'calendarapp:today' %}" class="quick-action-tile">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10"></circle>
           <polyline points="12 6 12 12 16 14"></polyline>
         </svg>
-        <span class="text-sm font-semibold">Open Daily Planner</span>
-      </a>
-
-      <a href="{% url 'routines:occurrence_create' %}" class="quick-action-tile">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-        <span class="text-sm font-semibold">New Activity</span>
-      </a>
-
-      <a href="{% url 'routines:schedule_create' %}" class="quick-action-tile">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 2v6h-6"></path>
-          <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
-          <path d="M3 22v-6h6"></path>
-          <path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path>
-        </svg>
-        <span class="text-sm font-semibold">New Recurring Schedule</span>
+        <span class="text-sm font-semibold">Today Focus</span>
       </a>
 
       <a href="{% url 'tasks:create' %}" class="quick-action-tile">
@@ -82,23 +64,6 @@
           <circle cx="12" cy="12" r="2"></circle>
         </svg>
         <span class="text-sm font-semibold">New Goal</span>
-      </a>
-
-      <a href="{% url 'time_tracking:workspace' %}" class="quick-action-tile">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="13" r="8"></circle>
-          <path d="M12 9v4l2 2"></path>
-          <path d="M9 2h6"></path>
-        </svg>
-        <span class="text-sm font-semibold">Activity &amp; Task Timer</span>
-      </a>
-
-      <a href="{% url 'time_tracking:manual_create' %}" class="quick-action-tile">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10"></circle>
-          <polyline points="12 6 12 12 16 14"></polyline>
-        </svg>
-        <span class="text-sm font-semibold">Log Manual Time</span>
       </a>
 
       <a href="{% url 'notes:create' %}" class="quick-action-tile">
@@ -152,13 +117,12 @@
         <span class="text-sm font-semibold">New Event / Reminder</span>
       </a>
 
-      <a href="{% url 'vault:file_upload' %}" class="quick-action-tile">
+      <a href="{% url 'common:areas' %}" class="quick-action-tile">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="17 8 12 3 7 8"></polyline>
-          <line x1="12" y1="3" x2="12" y2="15"></line>
+          <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+          <line x1="7" y1="7" x2="7.01" y2="7"></line>
         </svg>
-        <span class="text-sm font-semibold">Upload to Vault</span>
+        <span class="text-sm font-semibold">Areas &amp; Tags</span>
       </a>
 
       <a href="{% url 'accounts:profile' %}" class="quick-action-tile">

@@ -5,11 +5,11 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from apps.common.models import RecycleBinItem, ActivityLog
+from apps.common.models import RecycleBinItem, ActivityLog, Tag
 from apps.common.services import RecycleBinService, search_registry
 from apps.habits.services import HabitService, get_user_today
 from apps.tasks.services import TaskService
-from .models import GoalCategory, Goal, GoalProgressHistory, GoalTaskLink, GoalHabitLink
+from .models import Goal, GoalProgressHistory, GoalTaskLink, GoalHabitLink
 from .services import GoalService
 
 User = get_user_model()
@@ -35,7 +35,7 @@ class GoalsBaseTestCase(TestCase):
 
 class GoalLifecycleAndProgressHistoryTests(GoalsBaseTestCase):
     def test_create_edit_statuses_priorities_and_deadline_validation(self):
-        cat = GoalService.create_category(self.user1, 'Career', color='#8B5CF6')
+        tag = Tag.objects.create(user=self.user1, name='Career', color='#8B5CF6')
         g = GoalService.create_goal(
             self.user1,
             title='Get AWS Certification',
@@ -44,7 +44,7 @@ class GoalLifecycleAndProgressHistoryTests(GoalsBaseTestCase):
             deadline=datetime.date(2026, 12, 31),
             priority='HIGH',
             status='IN_PROGRESS',
-            category=cat
+            tags=[tag]
         )
         self.assertEqual(g.priority, 'HIGH')
         self.assertEqual(g.status, 'IN_PROGRESS')
@@ -96,12 +96,12 @@ class GoalLifecycleAndProgressHistoryTests(GoalsBaseTestCase):
         self.assertEqual(reopen_event.previous_progress, 100)
         self.assertEqual(reopen_event.new_progress, 80)
 
-    def test_category_deletion_preserves_goals(self):
-        cat = GoalService.create_category(self.user1, 'Health', color='#10B981')
-        g = GoalService.create_goal(self.user1, 'Lose 5kg', category=cat)
-        GoalService.delete_category(self.user1, cat)
+    def test_tag_deletion_preserves_goals(self):
+        tag = Tag.objects.create(user=self.user1, name='Health', color='#10B981')
+        g = GoalService.create_goal(self.user1, 'Lose 5kg', tags=[tag])
+        RecycleBinService.soft_delete(tag, self.user1, module_name='goals', record_title=tag.name)
         g.refresh_from_db()
-        self.assertIsNone(g.category)
+        self.assertEqual(g.active_tags, [])
         self.assertEqual(g.category_name_snapshot, 'Health')
         self.assertFalse(g.is_deleted)
 
@@ -241,24 +241,22 @@ class GoalRecycleBinSearchAuditAndViewsTests(GoalsBaseTestCase):
         self.assertTrue(prog_log.changes.get('has_notes'))
 
     def test_search_registry_views_and_related_goals_on_task_detail(self):
-        cat = GoalService.create_category(self.user1, 'Innovation')
-        g = GoalService.create_goal(self.user1, 'Quantum Prototype Goal', category=cat)
+        tag = Tag.objects.create(user=self.user1, name='Innovation')
+        g = GoalService.create_goal(self.user1, 'Quantum Prototype Goal', tags=[tag])
         t = TaskService.create_task(self.user1, 'Quantum Research Task')
         h = HabitService.create_habit(self.user1, 'Daily Paper Reading')
         GoalService.link_task(self.user1, g, t)
         GoalService.link_habit(self.user1, g, h)
 
-        # Global Search finds Goal and GoalCategory for Alice only
+        # Global Search finds Goal for Alice only; retired category routes return 404
         res_goal = search_registry.search(self.user1, 'Quantum Prototype')
         self.assertTrue(any(r['title'] == 'Quantum Prototype Goal' and str(g.id) in r['url'] for r in res_goal))
-        res_cat = search_registry.search(self.user1, 'Innovation')
-        self.assertTrue(any(r['title'] == 'Innovation' and str(cat.id) in r['url'] for r in res_cat))
         self.assertEqual(len(search_registry.search(self.user2, 'Quantum Prototype')), 0)
 
-        # Goal list, detail, category detail render HTTP 200
+        # Goal list & detail render HTTP 200; /goals/categories/ returns 404
         self.assertEqual(self.client1.get('/goals/').status_code, 200)
         self.assertEqual(self.client1.get(f'/goals/{g.id}/').status_code, 200)
-        self.assertEqual(self.client1.get(f'/goals/categories/{cat.id}/').status_code, 200)
+        self.assertEqual(self.client1.get('/goals/categories/').status_code, 404)
 
         # Task Detail and Habit Detail show Related Goal!
         task_detail = self.client1.get(f'/tasks/{t.id}/')
@@ -271,30 +269,13 @@ class GoalRecycleBinSearchAuditAndViewsTests(GoalsBaseTestCase):
         self.assertEqual(self.client2.post(f'/goals/{g.id}/progress/', {'progress': 90}).status_code, 404)
         self.assertEqual(self.client2.post(f'/goals/{g.id}/delete/').status_code, 404)
 
-    def test_goal_crud_progress_linking_and_category_views(self):
-        # 1. Create & edit Goal Category via views
-        self.client1.post('/goals/categories/create/', {
-            'name': 'Finance',
-            'description': 'Savings and investments',
-            'color': '#10B981',
-            'icon': 'award',
-        })
-        cat = GoalCategory.objects.get(user=self.user1, name='Finance')
-        self.client1.post(f'/goals/categories/{cat.id}/edit/', {
-            'name': 'Wealth Building',
-            'description': 'Investments',
-            'color': '#059669',
-            'icon': 'award',
-        })
-        cat.refresh_from_db()
-        self.assertEqual(cat.name, 'Wealth Building')
-
-        # 2. Create Goal via view
+    def test_goal_crud_progress_linking_and_area_tag_filtering(self):
+        # 1. Create Goal with inline new Area/Tag via view
         today = timezone.localdate()
         self.client1.post('/goals/create/', {
             'title': 'Emergency Fund',
             'description': '6 months runway',
-            'category': str(cat.id),
+            'new_tags': 'Wealth Building',
             'priority': 'HIGH',
             'status': 'NOT_STARTED',
             'start_date': today.isoformat(),
@@ -302,13 +283,15 @@ class GoalRecycleBinSearchAuditAndViewsTests(GoalsBaseTestCase):
             'progress_mode': 'MANUAL',
         })
         g = Goal.objects.get(user=self.user1, title='Emergency Fund')
+        tag = Tag.objects.get(user=self.user1, name='Wealth Building')
+        self.assertIn(tag, g.active_tags)
 
-        # 3. Search, filter, sort on list view
-        list_resp = self.client1.get(f'/goals/?q=Emergency&priority=HIGH&category={cat.id}&sort=-progress')
+        # 2. Search, filter by ?tag=, sort on list view
+        list_resp = self.client1.get(f'/goals/?q=Emergency&priority=HIGH&tag={tag.id}&sort=-progress')
         self.assertEqual(list_resp.status_code, 200)
         self.assertContains(list_resp, 'Emergency Fund')
 
-        # 4. Update progress & reopen via views
+        # 3. Update progress & reopen via views
         self.client1.post(f'/goals/{g.id}/progress/', {'progress': 100, 'notes': 'Reached 6 months!'})
         g.refresh_from_db()
         self.assertEqual(g.status, 'COMPLETED')
@@ -318,7 +301,7 @@ class GoalRecycleBinSearchAuditAndViewsTests(GoalsBaseTestCase):
         self.assertEqual(g.status, 'IN_PROGRESS')
         self.assertEqual(g.progress, 75)
 
-        # 5. Link/unlink Task and Habit + Mode switch via views
+        # 4. Link/unlink Task and Habit + Mode switch via views
         t = TaskService.create_task(self.user1, 'Automate Savings Transfer', status='COMPLETED')
         h = HabitService.create_habit(self.user1, 'Track Daily Expenses')
         self.client1.post(f'/goals/{g.id}/link-task/', {'task': str(t.id)})
@@ -334,15 +317,12 @@ class GoalRecycleBinSearchAuditAndViewsTests(GoalsBaseTestCase):
         g.refresh_from_db()
         self.assertEqual(g.progress, 100)  # Only completed task remains in LINKED mode!
 
-        # 6. Delete -> Recycle Bin Restore -> Category Delete
+        # 5. Delete -> Recycle Bin Restore
         self.client1.post(f'/goals/{g.id}/delete/')
         bin_item = RecycleBinItem.objects.get(user=self.user1, record_id=g.id)
         self.client1.post(f'/common/recycle-bin/{bin_item.id}/restore/')
         g.refresh_from_db()
         self.assertFalse(g.is_deleted)
-
-        self.client1.post(f'/goals/categories/{cat.id}/delete/')
-        self.assertFalse(GoalCategory.objects.filter(pk=cat.id).exists())
 
     def test_linked_habit_excludes_unscheduled_days_and_skip_inflation(self):
         self.user1.settings.timezone = 'UTC'

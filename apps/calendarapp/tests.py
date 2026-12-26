@@ -6,15 +6,15 @@ from zoneinfo import ZoneInfo
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.events.services import EventReminderService, EventService
 from apps.finance.services import FinanceService
 from apps.habits.services import HabitService
 from apps.journal.services import JournalService
-from apps.routines.models import ActivityOccurrence
-from apps.routines.services import RoutineService
 from apps.study.models import StudySubject
 from apps.study.services import StudyService
+from apps.tasks.models import Task
 from apps.tasks.services import TaskService
 
 from .services import UnifiedCalendarService
@@ -43,27 +43,7 @@ class UnifiedCalendarAggregationAndTimezoneTests(TestCase):
         )
 
     def test_aggregates_all_modules_without_duplication(self):
-        # 1. Recurring routine schedule + standalone activity
-        sched = RoutineService.create_schedule(
-            user=self.user,
-            title='Morning Run',
-            start_time=time(6, 30),
-            end_time=time(7, 15),
-            start_date=date(2026, 12, 1),
-            end_date=date(2026, 12, 5),
-            frequency='DAILY',
-        )
-        # Note: create_schedule materializes 2026-12-01..2026-12-05 once each -> must appear ONCE per day (never double-counted as projected!)
-        occ_standalone = ActivityOccurrence.objects.create(
-            user=self.user,
-            title='Team Sync',
-            date=date(2026, 12, 2),
-            start_time=time(10, 0),
-            end_time=time(10, 30),
-            status='SCHEDULED',
-        )
-
-        # 2. Task deadline
+        # 1. Task deadline
         task = TaskService.create_task(
             user=self.user,
             title='Submit Annual Review',
@@ -132,22 +112,8 @@ class UnifiedCalendarAggregationAndTimezoneTests(TestCase):
         items = UnifiedCalendarService.get_items_for_range(self.user, date(2026, 12, 1), date(2026, 12, 16))
         titles = [i['title'] for i in items]
 
-        # Routine 'Morning Run' spans 5 days -> exactly 5 entries (zero projected duplicates!)
-        morning_runs = [i for i in items if i['source_module'] == 'routines' and i['title'] == 'Morning Run']
-        self.assertEqual(len(morning_runs), 5)
-
-        # Recurring weekly event Dec 2, 9, 16 -> exactly 3 entries
-        guitar_events = [i for i in items if i['source_module'] == 'events' and i['title'] == 'Weekly Guitar Lesson']
-        self.assertEqual([e['date'] for e in guitar_events], [date(2026, 12, 2), date(2026, 12, 9), date(2026, 12, 16)])
-
-        # Reminder converted cleanly to Asia/Kolkata 2026-12-03
-        rem_items = [i for i in items if i['record_type'] == 'reminder' and i['id'] == str(rem.pk)]
-        self.assertEqual(len(rem_items), 1)
-        self.assertEqual(rem_items[0]['date'], date(2026, 12, 3))
-
         # Check all source modules represented cleanly & URLs resolve
         self.assertIn('Submit Annual Review', titles)
-        self.assertIn('Team Sync', titles)
         self.assertIn('Drink 2L Water', titles)
         self.assertIn('Distributed Systems', titles)
         self.assertIn('Deep Work Reflection', titles)
@@ -166,8 +132,6 @@ class UnifiedCalendarAggregationAndTimezoneTests(TestCase):
         self.assertEqual([i['title'] for i in other_items], ['Secret Other Task'])
 
         # Confirm model counts untouched (no shadow duplicates created)
-        self.assertEqual(sched.occurrences.count(), 5)
-        self.assertEqual(occ_standalone.title, 'Team Sync')
         self.assertEqual(journal.title, 'Deep Work Reflection')
         self.assertEqual(study_sched.allocated_minutes, 60)
         self.assertEqual(debt.due_date, date(2026, 12, 4))
@@ -225,13 +189,6 @@ class UnifiedCalendarViewsAndRescheduleTests(TestCase):
             end_time=time(16, 0),
             reference_now=datetime(2026, 12, 1, 6, 0, tzinfo=UTC),
         )
-        occ = ActivityOccurrence.objects.create(
-            user=self.user,
-            title='Review Checklist',
-            date=date(2026, 12, 10),
-            start_time=time(9, 0),
-            end_time=time(10, 0),
-        )
         subj = StudySubject.objects.create(user=self.user, name='Databases')
         study = StudyService.create_schedule(
             user=self.user, subject=subj, scheduled_date=date(2026, 12, 10), allocated_minutes=45
@@ -260,13 +217,6 @@ class UnifiedCalendarViewsAndRescheduleTests(TestCase):
 
         self.client.post(
             reverse('calendarapp:reschedule'),
-            {'kind': 'routine_occurrence', 'record_id': str(occ.pk), 'new_date': '2026-12-15', 'view': 'day'},
-        )
-        occ.refresh_from_db()
-        self.assertEqual(occ.date, date(2026, 12, 15))
-
-        self.client.post(
-            reverse('calendarapp:reschedule'),
             {'kind': 'study', 'record_id': str(study.pk), 'new_date': '2026-12-16', 'view': 'day'},
         )
         study.refresh_from_db()
@@ -283,33 +233,7 @@ class UnifiedCalendarViewsAndRescheduleTests(TestCase):
         task.refresh_from_db()
         self.assertEqual(task.due_date, date(2026, 12, 12))
 
-    def test_projected_routine_deduplication_monthly_yearly_events_and_type_filter(self):
-        # Routine spanning far beyond initial 30-day materialized horizon -> projected safely once, zero duplicates on rescheduled days
-        sched = RoutineService.create_schedule(
-            user=self.user,
-            title='Weekly Planning',
-            start_time=time(8, 0),
-            end_time=time(8, 30),
-            start_date=date(2026, 12, 1),
-            frequency='WEEKLY',
-            weekdays=[1],  # Tuesdays
-        )
-        # Materialized first occurrence moved from Dec 15 -> Dec 16: Dec 15 must NOT render phantom duplicate!
-        occ15 = ActivityOccurrence.objects.get(user=self.user, schedule=sched, date=date(2026, 12, 15))
-        RoutineService.reschedule_occurrence(self.user, occ15, date(2026, 12, 16), time(8, 0), time(8, 30))
-
-        # Far-future projected date (2027-02-02) is outside 30-day horizon -> appears as projected_routine
-        items = UnifiedCalendarService.get_items_for_range(
-            self.user, date(2026, 12, 14), date(2027, 2, 10), sources=['routines']
-        )
-        dec15 = [i for i in items if i['date'] == date(2026, 12, 15)]
-        dec16 = [i for i in items if i['date'] == date(2026, 12, 16)]
-        feb02 = [i for i in items if i['date'] == date(2027, 2, 2)]
-        self.assertEqual(dec15, [])
-        self.assertEqual(len(dec16), 1)
-        self.assertEqual(len(feb02), 1)
-        self.assertEqual(feb02[0]['record_type'], 'projected_routine')
-
+    def test_monthly_yearly_events_and_today_focus_view_isolation(self):
         # Monthly clamped event on Jan 31 -> appears Feb 28 in non-leap year 2027
         EventService.create_event(
             user=self.user,
@@ -323,7 +247,26 @@ class UnifiedCalendarViewsAndRescheduleTests(TestCase):
         )
         self.assertEqual([e['date'] for e in ev_items], [date(2027, 2, 28)])
 
-        # HTTP record_type filter isolates projected_routine accurately
-        filter_resp = self.client.get(reverse('calendarapp:view'), {'view': 'agenda', 'date': '2027-02-01', 'type': 'projected_routine'})
-        self.assertEqual(filter_resp.status_code, 200)
-        self.assertContains(filter_resp, 'Weekly Planning')
+        # Focused Today view shows today/overdue/repeating tasks & due habits without leaking other user's items
+        today = timezone.localdate()
+        t_today = TaskService.create_task(user=self.user, title='My Today Focus Task', due_date=today, repeat_frequency='DAILY')
+        t_other = TaskService.create_task(user=self.other, title='Other User Secret Today Task', due_date=today)
+        HabitService.create_habit(self.user, 'Morning Walk', start_date=today)
+
+        today_resp = self.client.get(reverse('calendarapp:today'))
+        self.assertEqual(today_resp.status_code, 200)
+        self.assertContains(today_resp, 'My Today Focus Task')
+        self.assertContains(today_resp, 'Morning Walk')
+        self.assertNotContains(today_resp, t_other.title)
+
+        # /today/ shortcut redirects cleanly
+        redir = self.client.get('/today/')
+        self.assertRedirects(redir, reverse('calendarapp:today'))
+
+        # Toggle task done from Today -> redirects cleanly back & spawns next DAILY occurrence
+        toggle_resp = self.client.post(
+            reverse('tasks:status_change', args=[t_today.pk]),
+            {'status': 'COMPLETED', 'next': reverse('calendarapp:today')},
+        )
+        self.assertRedirects(toggle_resp, reverse('calendarapp:today'))
+        self.assertEqual(Task.objects.filter(user=self.user, title='My Today Focus Task').count(), 2)

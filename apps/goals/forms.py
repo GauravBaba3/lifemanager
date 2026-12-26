@@ -3,54 +3,28 @@ from django.utils.translation import gettext_lazy as _
 from apps.habits.models import Habit
 from apps.habits.services import get_user_today
 from apps.tasks.models import Task
-from .models import Goal, GoalCategory
-
-
-class GoalCategoryForm(forms.ModelForm):
-    """
-    Form for creating and editing user Goal Categories.
-    """
-    class Meta:
-        model = GoalCategory
-        fields = ['name', 'description', 'color', 'icon']
-        widgets = {
-            'name': forms.TextInput(attrs={
-                'class': 'form-input',
-                'placeholder': _('Category name (e.g. Career, Fitness, Financial)...'),
-                'required': 'required'
-            }),
-            'description': forms.Textarea(attrs={
-                'class': 'form-input',
-                'rows': 2,
-                'placeholder': _('Optional goal category description...')
-            }),
-            'color': forms.TextInput(attrs={
-                'class': 'form-input',
-                'type': 'color',
-                'style': 'height: 38px; padding: 2px;'
-            }),
-            'icon': forms.TextInput(attrs={
-                'class': 'form-input',
-                'placeholder': _('target, award, briefcase, compass...')
-            }),
-        }
-
-    def __init__(self, *args, user=None, **kwargs):
-        self.user = user
-        super().__init__(*args, **kwargs)
-        if user and not getattr(self.instance, 'user_id', None):
-            self.instance.user = user
+from apps.common.models import Tag
+from .models import Goal
 
 
 class GoalForm(forms.ModelForm):
     """
     Form for creating and editing Goals with start date, deadline, priority,
-    status, category, and progress mode.
+    status, unified Areas/Tags, and progress mode.
     """
+    new_tags = forms.CharField(
+        required=False,
+        label=_("Add New Areas / Tags (Comma-Separated)"),
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': _('e.g. Career, Health, Focus'),
+        }),
+    )
+
     class Meta:
         model = Goal
         fields = [
-            'title', 'description', 'category', 'priority',
+            'title', 'description', 'tags', 'priority',
             'status', 'start_date', 'deadline', 'progress_mode'
         ]
         widgets = {
@@ -64,7 +38,7 @@ class GoalForm(forms.ModelForm):
                 'rows': 3,
                 'placeholder': _('Clear outcome definition, milestones, or motivation...')
             }),
-            'category': forms.Select(attrs={'class': 'form-input'}),
+            'tags': forms.CheckboxSelectMultiple(),
             'priority': forms.Select(attrs={'class': 'form-input'}),
             'status': forms.Select(attrs={'class': 'form-input'}),
             'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
@@ -80,12 +54,11 @@ class GoalForm(forms.ModelForm):
             self.instance.user = user
 
         if user:
-            self.fields['category'].queryset = GoalCategory.objects.filter(user=user)
-            self.fields['category'].empty_label = _("None (Uncategorized)")
+            self.fields['tags'].queryset = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
             if not self.instance.pk:
                 self.fields['start_date'].initial = get_user_today(user)
         else:
-            self.fields['category'].queryset = GoalCategory.objects.none()
+            self.fields['tags'].queryset = Tag.objects.none()
 
 
 class GoalProgressForm(forms.Form):

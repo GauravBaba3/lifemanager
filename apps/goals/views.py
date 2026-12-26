@@ -9,14 +9,10 @@ from django.utils.translation import gettext_lazy as _
 from apps.habits.models import Habit
 from apps.habits.services import get_user_today
 from apps.tasks.models import Task
-from .models import Goal, GoalCategory, GoalTaskLink, GoalHabitLink
-from .forms import (
-    GoalForm,
-    GoalCategoryForm,
-    GoalProgressForm,
-    GoalLinkTaskForm,
-    GoalLinkHabitForm,
-)
+from apps.common.models import Tag
+from apps.common.services import resolve_user_tags
+from .models import Goal, GoalTaskLink, GoalHabitLink
+from .forms import GoalForm, GoalProgressForm, GoalLinkTaskForm, GoalLinkHabitForm
 from .services import GoalService
 
 
@@ -36,11 +32,11 @@ def goal_list_view(request):
     query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '')
     priority_filter = request.GET.get('priority', '')
-    category_id = request.GET.get('category', '')
+    tag_id = request.GET.get('tag', '').strip()
     state_filter = request.GET.get('state', 'active')  # active, archived, all
     sort_by = request.GET.get('sort', 'deadline')
 
-    goals_qs = Goal.objects.filter(user=user, is_deleted=False).select_related('category')
+    goals_qs = Goal.objects.filter(user=user, is_deleted=False).prefetch_related('tags')
 
     if state_filter == 'archived':
         goals_qs = goals_qs.filter(is_archived=True)
@@ -53,8 +49,8 @@ def goal_list_view(request):
     if priority_filter in ('HIGH', 'MEDIUM', 'LOW'):
         goals_qs = goals_qs.filter(priority=priority_filter)
 
-    if category_id:
-        goals_qs = goals_qs.filter(category_id=category_id)
+    if tag_id:
+        goals_qs = goals_qs.filter(tags__id=tag_id, tags__is_deleted=False).distinct()
 
     if query:
         goals_qs = goals_qs.filter(
@@ -73,17 +69,17 @@ def goal_list_view(request):
     goals = list(goals_qs.order_by(valid_sorts.get(sort_by, 'deadline'), 'title'))
 
     widget_data = GoalService.get_dashboard_widget_data(user)
-    categories = GoalCategory.objects.filter(user=user)
+    tags = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
 
     return render(request, 'modules/goals/goal_list.html', {
         'goals': goals,
         'user_today': user_today,
         'widget_data': widget_data,
-        'categories': categories,
+        'tags': tags,
         'query': query,
         'status_filter': status_filter,
         'priority_filter': priority_filter,
-        'category_id': category_id,
+        'tag_id': tag_id,
         'state_filter': state_filter,
         'sort_by': sort_by,
     })
@@ -103,13 +99,13 @@ def goal_detail_view(request, pk):
         goal=goal,
         user=request.user,
         task__is_deleted=False
-    ).select_related('task', 'task__category', 'task__parent'))
+    ).select_related('task', 'task__parent').prefetch_related('task__tags'))
 
     habit_links = list(GoalHabitLink.objects.filter(
         goal=goal,
         user=request.user,
         habit__is_deleted=False
-    ).select_related('habit', 'habit__category'))
+    ).select_related('habit').prefetch_related('habit__tags'))
 
     progress_history = list(goal.progress_history.all().order_by('-recorded_at', '-id')[:40])
 
@@ -149,7 +145,7 @@ def goal_create_view(request):
                     deadline=cleaned.get('deadline'),
                     priority=cleaned.get('priority', 'MEDIUM'),
                     status=cleaned.get('status', 'NOT_STARTED'),
-                    category=cleaned.get('category'),
+                    tags=resolve_user_tags(request.user, cleaned.get('tags'), cleaned.get('new_tags')),
                     progress_mode=cleaned.get('progress_mode', 'MANUAL'),
                 )
                 messages.success(request, _("Goal '%(title)s' created successfully.") % {'title': goal.title})
@@ -159,11 +155,11 @@ def goal_create_view(request):
                     messages.error(request, msg)
     else:
         initial = {}
-        cat_id = request.GET.get('category')
-        if cat_id:
-            cat = GoalCategory.objects.filter(pk=cat_id, user=request.user).first()
-            if cat:
-                initial['category'] = cat
+        tag_id = request.GET.get('tag')
+        if tag_id:
+            tag = Tag.objects.filter(pk=tag_id, user=request.user, is_deleted=False).first()
+            if tag:
+                initial['tags'] = [tag]
         form = GoalForm(user=request.user, initial=initial)
 
     return render(request, 'modules/goals/goal_form.html', {
@@ -186,7 +182,7 @@ def goal_edit_view(request, pk):
                 goal = GoalService.update_goal(request.user, goal, {
                     'title': cleaned['title'],
                     'description': cleaned.get('description', ''),
-                    'category': cleaned.get('category'),
+                    'tags': resolve_user_tags(request.user, cleaned.get('tags'), cleaned.get('new_tags')),
                     'priority': cleaned.get('priority', 'MEDIUM'),
                     'start_date': cleaned.get('start_date'),
                     'deadline': cleaned.get('deadline'),
@@ -358,87 +354,3 @@ def goal_unlink_habit_view(request, pk, habit_pk):
     return redirect('goals:detail', pk=goal.pk)
 
 
-# =============================================================================
-# 4. GOAL CATEGORY VIEWS
-# =============================================================================
-
-@login_required
-def category_list_view(request):
-    query = request.GET.get('q', '').strip()
-    categories = GoalCategory.objects.filter(user=request.user).annotate(
-        goal_count=Count('goals', filter=Q(goals__is_deleted=False))
-    )
-    if query:
-        categories = categories.filter(Q(name__icontains=query) | Q(description__icontains=query))
-
-    form = GoalCategoryForm(user=request.user)
-    return render(request, 'modules/goals/category_list.html', {
-        'categories': categories,
-        'form': form,
-        'query': query,
-    })
-
-
-@login_required
-def category_detail_view(request, pk):
-    category = get_object_or_404(GoalCategory, pk=pk, user=request.user)
-    goals = list(Goal.objects.filter(user=request.user, category=category, is_deleted=False))
-    return render(request, 'modules/goals/category_detail.html', {
-        'category': category,
-        'goals': goals,
-    })
-
-
-@login_required
-@require_POST
-def category_create_view(request):
-    form = GoalCategoryForm(request.POST, user=request.user)
-    if form.is_valid():
-        cleaned = form.cleaned_data
-        cat = GoalService.create_category(
-            user=request.user,
-            name=cleaned['name'],
-            description=cleaned.get('description', ''),
-            color=cleaned.get('color', '#8B5CF6'),
-            icon=cleaned.get('icon', 'target')
-        )
-        messages.success(request, _("Category '%(name)s' created.") % {'name': cat.name})
-    else:
-        messages.error(request, _("Error creating category. Please ensure name is unique and valid."))
-    return redirect('goals:categories')
-
-
-@login_required
-def category_edit_view(request, pk):
-    cat = get_object_or_404(GoalCategory, pk=pk, user=request.user)
-    if request.method == 'POST':
-        form = GoalCategoryForm(request.POST, instance=cat, user=request.user)
-        if form.is_valid():
-            cleaned = form.cleaned_data
-            GoalService.update_category(
-                user=request.user,
-                category=cat,
-                name=cleaned['name'],
-                description=cleaned.get('description', ''),
-                color=cleaned.get('color', '#8B5CF6'),
-                icon=cleaned.get('icon', 'target')
-            )
-            messages.success(request, _("Category '%(name)s' updated.") % {'name': cat.name})
-            return redirect('goals:categories')
-    else:
-        form = GoalCategoryForm(instance=cat, user=request.user)
-
-    return render(request, 'modules/goals/category_form.html', {
-        'form': form,
-        'category': cat,
-    })
-
-
-@login_required
-@require_POST
-def category_delete_view(request, pk):
-    cat = get_object_or_404(GoalCategory, pk=pk, user=request.user)
-    name = cat.name
-    GoalService.delete_category(request.user, cat)
-    messages.success(request, _("Category '%(name)s' deleted. Associated goals remain intact.") % {'name': name})
-    return redirect('goals:categories')

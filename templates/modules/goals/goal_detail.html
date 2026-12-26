@@ -19,14 +19,16 @@
     <div class="page-header" style="padding-bottom: 1rem;">
       <div class="page-header-copy">
         <div class="flex flex-wrap items-center gap-2" style="margin-bottom: 0.5rem;">
-          {% if goal.category %}
+          {% for tag in goal.active_tags %}
           <span class="chip">
-            <span class="chip-dot" style="background-color: {{ goal.category.color }};"></span>
-            {{ goal.category.name }}
+            <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+            #{{ tag.name }}
           </span>
-          {% elif goal.category_name_snapshot %}
+          {% empty %}
+          {% if goal.category_name_snapshot %}
           <span class="badge badge-secondary">{{ goal.category_name_snapshot }}</span>
           {% endif %}
+          {% endfor %}
 
           {% if goal.priority == 'HIGH' %}
           <span class="badge badge-danger">High Priority</span>

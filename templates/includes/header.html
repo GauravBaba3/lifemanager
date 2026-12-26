@@ -1,16 +1,4 @@
 <div class="header-right">
-    {% if global_active_timer %}
-    <a href="{% url 'time_tracking:workspace' %}" id="header-timer-pill" class="header-timer-pill {% if global_active_timer.status == 'RUNNING' %}badge-success{% else %}badge-warning{% endif %}" title="Active Timer: {{ global_active_timer.target_title_snapshot }}">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;">
-        <circle cx="12" cy="13" r="8"></circle>
-        <path d="M12 9v4l2 2"></path>
-        <path d="M9 2h6"></path>
-      </svg>
-      <span class="header-timer-title">{{ global_active_timer.target_title_snapshot }}</span>
-      <span data-timer-clock="header" class="font-bold">{{ global_active_timer.formatted_elapsed }}</span>
-    </a>
-    {% endif %}
-
     <!-- Notification Bell & In-App Alerts Dropdown -->
     <div class="header-notif-wrapper" id="header-notif-wrapper">
       <button type="button" class="btn btn-secondary btn-icon header-notif-trigger" id="header-notif-trigger" title="Reminders &amp; Notifications" aria-label="Notifications" aria-expanded="false">

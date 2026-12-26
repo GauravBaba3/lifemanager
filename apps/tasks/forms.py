@@ -1,19 +1,31 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
-from .models import Task, TaskCategory, TaskDependency
+
+from apps.common.models import Tag
+from .models import Task
 
 
 class TaskForm(forms.ModelForm):
     """
-    Standard Form for creating and editing root tasks and subtasks.
-    Dynamically filters categories and parents to the authenticated user,
-    preventing self-parenting and hierarchical cycle selection.
+    Standard form for creating and editing tasks, repeating cadences, unified Areas/Tags,
+    and parent hierarchy cleanly scoped to the authenticated user.
     """
+    new_tags = forms.CharField(
+        required=False,
+        label=_("Add New Areas / Tags (Comma-Separated)"),
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': _('e.g. Work, Health, Urgent'),
+        }),
+    )
+
     class Meta:
         model = Task
         fields = [
             'title', 'description', 'priority', 'status',
-            'due_date', 'estimated_duration_minutes', 'category', 'parent',
+            'due_date', 'estimated_duration_minutes',
+            'repeat_frequency', 'repeat_until',
+            'tags', 'parent',
         ]
         widgets = {
             'title': forms.TextInput(attrs={
@@ -37,7 +49,12 @@ class TaskForm(forms.ModelForm):
                 'min': '1',
                 'placeholder': _('e.g. 45 (optional minutes)')
             }),
-            'category': forms.Select(attrs={'class': 'form-input'}),
+            'repeat_frequency': forms.Select(attrs={'class': 'form-input'}),
+            'repeat_until': forms.DateInput(attrs={
+                'class': 'form-input',
+                'type': 'date'
+            }),
+            'tags': forms.CheckboxSelectMultiple(),
             'parent': forms.Select(attrs={'class': 'form-input'}),
         }
 
@@ -49,19 +66,16 @@ class TaskForm(forms.ModelForm):
             self.instance.user = user
 
         if user:
-            self.fields['category'].queryset = TaskCategory.objects.filter(user=user)
-            self.fields['category'].empty_label = _("None (Uncategorized)")
-
+            self.fields['tags'].queryset = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
             parent_qs = Task.objects.filter(user=user, is_deleted=False)
             if self.instance and self.instance.pk:
-                # Exclude self and all descendants to prevent cycles in dropdown
                 descendant_ids = [d.pk for d in self.instance.get_descendants(include_self=True)]
                 parent_qs = parent_qs.exclude(pk__in=descendant_ids)
 
             self.fields['parent'].queryset = parent_qs
             self.fields['parent'].empty_label = _("None (Root Task)")
         else:
-            self.fields['category'].queryset = TaskCategory.objects.none()
+            self.fields['tags'].queryset = Tag.objects.none()
             self.fields['parent'].queryset = Task.objects.none()
 
 
@@ -71,7 +85,7 @@ class SubtaskForm(forms.ModelForm):
     """
     class Meta:
         model = Task
-        fields = ['title', 'description', 'priority', 'status', 'due_date', 'estimated_duration_minutes', 'category']
+        fields = ['title', 'description', 'priority', 'status', 'due_date', 'estimated_duration_minutes', 'tags']
         widgets = {
             'title': forms.TextInput(attrs={
                 'class': 'form-input',
@@ -94,7 +108,7 @@ class SubtaskForm(forms.ModelForm):
                 'min': '1',
                 'placeholder': _('e.g. 45 (optional minutes)')
             }),
-            'category': forms.Select(attrs={'class': 'form-input'}),
+            'tags': forms.CheckboxSelectMultiple(),
         }
 
     def __init__(self, *args, user=None, **kwargs):
@@ -104,46 +118,9 @@ class SubtaskForm(forms.ModelForm):
             self.instance.user = user
 
         if user:
-            self.fields['category'].queryset = TaskCategory.objects.filter(user=user)
-            self.fields['category'].empty_label = _("Inherit or Uncategorized")
+            self.fields['tags'].queryset = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
         else:
-            self.fields['category'].queryset = TaskCategory.objects.none()
-
-
-class TaskCategoryForm(forms.ModelForm):
-    """
-    Form for creating and editing user task categories.
-    """
-    class Meta:
-        model = TaskCategory
-        fields = ['name', 'description', 'color', 'icon']
-        widgets = {
-            'name': forms.TextInput(attrs={
-                'class': 'form-input',
-                'placeholder': _('Category name (e.g. Engineering, Design)...'),
-                'required': 'required'
-            }),
-            'description': forms.Textarea(attrs={
-                'class': 'form-input',
-                'rows': 2,
-                'placeholder': _('Category description...')
-            }),
-            'color': forms.TextInput(attrs={
-                'class': 'form-input',
-                'type': 'color',
-                'style': 'height: 42px; padding: 0.25rem 0.5rem; cursor: pointer;'
-            }),
-            'icon': forms.TextInput(attrs={
-                'class': 'form-input',
-                'placeholder': _('e.g. folder, code, zap, target, book...')
-            }),
-        }
-
-    def __init__(self, *args, user=None, **kwargs):
-        self.user = user
-        super().__init__(*args, **kwargs)
-        if user and not getattr(self.instance, 'user_id', None):
-            self.instance.user = user
+            self.fields['tags'].queryset = Tag.objects.none()
 
 
 class TaskDependencyForm(forms.Form):
@@ -161,7 +138,6 @@ class TaskDependencyForm(forms.Form):
         super().__init__(*args, **kwargs)
         if user and current_task:
             existing_prereq_ids = current_task.prerequisites.values_list('pk', flat=True)
-            # Cannot depend on self or already selected prerequisites
             self.fields['prerequisite'].queryset = Task.objects.filter(
                 user=user,
                 is_deleted=False

@@ -121,18 +121,15 @@ class ModuleRetentionPolicy(TimeStampedModel, UserScopedModel):
     User-configurable retention policy overriding global default for a specific module.
     """
     MODULE_CHOICES = [
-        ('routines', _('Daily Routines & Activities')),
         ('tasks', _('Tasks & Subtasks')),
         ('habits', _('Habits')),
         ('goals', _('Goals')),
-        ('time_tracking', _('Time Tracking & Entries')),
         ('notes', _('Notes')),
         ('journal', _('Daily Journal')),
         ('finance', _('Personal Finance')),
         ('study', _('Study Management')),
         ('ideas', _('Ideas Management')),
         ('events', _('Events & Reminders')),
-        ('vault', _('Private Document Vault')),
     ]
 
     module_name = models.CharField(max_length=50, choices=MODULE_CHOICES, db_index=True)

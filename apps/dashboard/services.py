@@ -23,8 +23,6 @@ from apps.notes.models import Note
 from apps.study.models import StudySchedule
 from apps.study.services import StudyService
 from apps.tasks.models import Task
-from apps.time_tracking.models import TimerSession
-from apps.time_tracking.services import TimeTrackingService
 
 from .models import DashboardLayout
 
@@ -32,15 +30,6 @@ from .models import DashboardLayout
 ALLOWED_WIDTHS = (6, 12)
 
 WIDGET_REGISTRY = (
-    {
-        'key': 'routines_today',
-        'title': "Today's Routine",
-        'subtitle': 'Scheduled daily activities',
-        'default_width': 6,
-        'default_visible': True,
-        'url_name': 'routines:planner',
-        'cta_label': 'Open Planner',
-    },
     {
         'key': 'tasks_pending',
         'title': 'Pending Tasks',
@@ -76,15 +65,6 @@ WIDGET_REGISTRY = (
         'default_visible': True,
         'url_name': 'goals:list',
         'cta_label': 'View Goals',
-    },
-    {
-        'key': 'time_tracking_summary',
-        'title': 'Time Tracked',
-        'subtitle': 'Today & weekly net focus duration',
-        'default_width': 6,
-        'default_visible': True,
-        'url_name': 'time_tracking:workspace',
-        'cta_label': 'Timer Studio',
     },
     {
         'key': 'calendar_preview',
@@ -234,13 +214,22 @@ class DashboardService:
 
         return {'version': 1, 'widgets': normalized_widgets}
 
+    RETIRED_WIDGET_KEYS = frozenset({'routines_today', 'time_tracking_summary'})
+
     @classmethod
     def get_layout_for_user(cls, user):
         obj = DashboardLayout.objects.filter(user=user).first()
         if not obj or not obj.layout_config:
             return cls.build_default_layout_config(), False
+        raw_cfg = obj.layout_config
+        if isinstance(raw_cfg, dict) and isinstance(raw_cfg.get('widgets'), list):
+            filtered = [
+                entry for entry in raw_cfg['widgets']
+                if not (isinstance(entry, dict) and entry.get('key') in cls.RETIRED_WIDGET_KEYS)
+            ]
+            raw_cfg = {**raw_cfg, 'widgets': filtered}
         try:
-            normalized = cls.validate_and_normalize_layout(obj.layout_config)
+            normalized = cls.validate_and_normalize_layout(raw_cfg)
             return normalized, True
         except ValidationError:
             return cls.build_default_layout_config(), False
@@ -302,20 +291,15 @@ class DashboardService:
         week_start, week_end = get_week_bounds(today, first_dow)
         month_start = today.replace(day=1)
 
-        # Single read-only cross-module calendar query feeds both Today's Routine & 7-Day Preview
+        # Single read-only cross-module calendar query feeds 7-Day Preview
         all_window_items = UnifiedCalendarService.get_items_for_range(user, today, horizon_end)
-        routine_today_items = [
-            item for item in all_window_items
-            if item['date'] == today and item['source_module'] == 'routines'
-        ]
-        routines_completed = sum(1 for i in routine_today_items if i['status'] == 'COMPLETED')
 
         # Pending & overdue tasks
         open_tasks_qs = Task.objects.filter(
             user=user,
             is_deleted=False,
             status__in=('PENDING', 'IN_PROGRESS'),
-        ).select_related('category')
+        ).prefetch_related('tags')
         pending_tasks_count = open_tasks_qs.count()
         overdue_tasks_count = open_tasks_qs.filter(due_date__lt=today).count()
         high_priority_tasks_count = open_tasks_qs.filter(priority='HIGH').count()
@@ -351,13 +335,6 @@ class DashboardService:
         )
         for rem in unread_or_pending_reminders:
             rem.local_dt = rem.scheduled_for.astimezone(user_tz)
-
-        # Time Tracking
-        time_daily = TimeTrackingService.get_daily_analytics(user, today)
-        time_weekly = TimeTrackingService.get_weekly_analytics(user, today)
-        active_timer = TimerSession.objects.filter(
-            user=user, status__in=('RUNNING', 'PAUSED')
-        ).select_related('task', 'activity', 'study_subject').first()
 
         # Study Progress
         study_week = StudyService.get_study_hours_analytics(user, week_start, week_end)
@@ -407,11 +384,6 @@ class DashboardService:
             'month_start': month_start,
             'week_start': week_start,
             'week_end': week_end,
-            'routines_today': {
-                'total': len(routine_today_items),
-                'completed': routines_completed,
-                'items': routine_today_items[:5],
-            },
             'tasks_pending': {
                 'pending_count': pending_tasks_count,
                 'overdue_count': overdue_tasks_count,
@@ -428,11 +400,6 @@ class DashboardService:
                 ).count(),
             },
             'goals_active': goals_data,
-            'time_tracking_summary': {
-                'daily': time_daily,
-                'weekly': time_weekly,
-                'active_timer': active_timer,
-            },
             'calendar_preview': {
                 'today_count': sum(1 for i in all_window_items if i['date'] == today),
                 'week_count': len(all_window_items),

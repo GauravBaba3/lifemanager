@@ -4,40 +4,13 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.models import TimeStampedModel, SoftDeletableModel, UserScopedModel
-
-
-class TaskCategory(TimeStampedModel, UserScopedModel):
-    """
-    Custom user-defined category for tasks and subtasks.
-    """
-    name = models.CharField(max_length=100)
-    description = models.TextField(blank=True)
-    color = models.CharField(max_length=7, default='#6366F1')  # Hex format #RRGGBB
-    icon = models.CharField(max_length=50, default='tag', blank=True)
-
-    class Meta:
-        ordering = ['name']
-        unique_together = ('user', 'name')
-        verbose_name = _('task category')
-        verbose_name_plural = _('task categories')
-
-    def __str__(self):
-        return self.name
-
-    def clean(self):
-        super().clean()
-        if self.name:
-            self.name = self.name.strip()
-        if self.color and not self.color.startswith('#'):
-            self.color = f"#{self.color}"
+from apps.common.models import TimeStampedModel, SoftDeletableModel, Tag, UserScopedModel
 
 
 class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
     """
-    Universal hierarchical task model supporting arbitrary levels of nested subtasks.
-    Root tasks have parent=None.
-    Subtasks point to another Task belonging to the same user.
+    Universal hierarchical task model supporting nested subtasks, unified Area/Tag filters,
+    prerequisites, and optional repeat cadence.
     """
     PRIORITY_CHOICES = [
         ('HIGH', _('High')),
@@ -51,6 +24,14 @@ class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         ('COMPLETED', _('Completed')),
     ]
 
+    REPEAT_CHOICES = [
+        ('NONE', _('Does not repeat')),
+        ('DAILY', _('Daily')),
+        ('WEEKDAYS', _('Weekdays (Mon–Fri)')),
+        ('WEEKLY', _('Weekly')),
+        ('MONTHLY', _('Monthly')),
+    ]
+
     parent = models.ForeignKey(
         'self',
         null=True,
@@ -58,13 +39,7 @@ class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         on_delete=models.SET_NULL,
         related_name='subtasks'
     )
-    category = models.ForeignKey(
-        TaskCategory,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name='tasks'
-    )
+    tags = models.ManyToManyField(Tag, blank=True, related_name='tasks')
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True)
     priority = models.CharField(
@@ -80,6 +55,13 @@ class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
         db_index=True
     )
     due_date = models.DateField(null=True, blank=True, db_index=True)
+    repeat_frequency = models.CharField(
+        max_length=15,
+        choices=REPEAT_CHOICES,
+        default='NONE',
+        db_index=True,
+    )
+    repeat_until = models.DateField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     progress = models.PositiveSmallIntegerField(default=0)
     order = models.PositiveIntegerField(default=0)
@@ -105,7 +87,6 @@ class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
             models.Index(fields=['user', 'status']),
             models.Index(fields=['user', 'due_date']),
             models.Index(fields=['user', 'parent']),
-            models.Index(fields=['user', 'category']),
             models.Index(fields=['user', 'priority']),
         ]
         verbose_name = _('task')
@@ -200,11 +181,14 @@ class Task(TimeStampedModel, SoftDeletableModel, UserScopedModel):
                     'parent': _("Parent task must belong to the same account.")
                 })
 
-        # Validate category ownership
-        if self.category and self.category.user_id != self.user_id:
+        if self.repeat_until and self.due_date and self.repeat_until < self.due_date:
             raise ValidationError({
-                'category': _("Task category must belong to the same account.")
+                'repeat_until': _("Repeat end date cannot precede due date.")
             })
+
+    @property
+    def active_tags(self):
+        return [t for t in self.tags.all() if not t.is_deleted]
 
     def save(self, *args, **kwargs):
         # Synchronize completed_at timestamp

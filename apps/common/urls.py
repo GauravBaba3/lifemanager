@@ -11,4 +11,6 @@ urlpatterns = [
     path('recycle-bin/bulk/', views.recycle_bin_bulk_action_view, name='recycle_bin_bulk'),
     path('retention-settings/', views.retention_settings_view, name='retention_settings'),
     path('search/', views.global_search_view, name='global_search'),
+    path('areas/', views.areas_tags_view, name='areas'),
+    path('areas/<uuid:pk>/delete/', views.area_tag_delete_view, name='area_delete'),
 ]

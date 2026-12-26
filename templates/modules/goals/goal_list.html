@@ -16,7 +16,7 @@
     </div>
 
     <div class="page-actions">
-      <a href="{% url 'goals:categories' %}" class="btn btn-secondary btn-sm">Categories</a>
+      <a href="{% url 'common:areas' %}" class="btn btn-secondary btn-sm">Areas &amp; Tags</a>
       <a href="{% url 'goals:create' %}" class="btn btn-primary btn-sm">+ New Goal</a>
     </div>
   </div>
@@ -49,7 +49,7 @@
       <div class="flex flex-wrap gap-2">
         <input type="text" name="q" value="{{ query }}" class="form-input" placeholder="Search goals by title or description..." style="flex: 1; min-width: min(100%, 200px);">
         <button type="submit" class="btn btn-primary btn-sm">Search</button>
-        {% if query or status_filter or priority_filter or category_id or state_filter != 'active' or sort_by != 'deadline' %}
+        {% if query or status_filter or priority_filter or tag_id or state_filter != 'active' or sort_by != 'deadline' %}
         <a href="{% url 'goals:list' %}" class="btn btn-secondary btn-sm">Reset</a>
         {% endif %}
       </div>
@@ -77,10 +77,10 @@
             <option value="LOW" {% if priority_filter == 'LOW' %}selected{% endif %}>Low Priority</option>
           </select>
 
-          <select name="category" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Categories</option>
-            {% for cat in categories %}
-            <option value="{{ cat.id }}" {% if category_id == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+          <select name="tag" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+            <option value="">All Areas / Tags</option>
+            {% for tag in tags %}
+            <option value="{{ tag.id }}" {% if tag_id == tag.id|stringformat:'s' %}selected{% endif %}>#{{ tag.name }}</option>
             {% endfor %}
           </select>
 
@@ -112,12 +112,16 @@
             <a href="{% url 'goals:detail' goal.id %}" class="ledger-item-title">
               {{ goal.title }}
             </a>
-            {% if goal.category %}
+            {% for tag in goal.active_tags %}
             <span class="chip">
-              <span class="chip-dot" style="background-color: {{ goal.category.color }};"></span>
-              {{ goal.category.name }}
+              <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+              #{{ tag.name }}
             </span>
+            {% empty %}
+            {% if goal.category_name_snapshot %}
+            <span class="badge badge-secondary">{{ goal.category_name_snapshot }}</span>
             {% endif %}
+            {% endfor %}
 
             {% if goal.priority == 'HIGH' %}
             <span class="badge badge-danger">High</span>

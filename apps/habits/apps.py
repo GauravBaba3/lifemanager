@@ -14,12 +14,6 @@ def _habit_search_description(habit):
     return prefix
 
 
-def _habit_category_search_description(cat):
-    if cat.description:
-        return f"Habit Category — {cat.description}"
-    return "Habit Category"
-
-
 class HabitsConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'apps.habits'
@@ -28,7 +22,7 @@ class HabitsConfig(AppConfig):
     def ready(self):
         try:
             from apps.common.services import search_registry
-            from .models import Habit, HabitCategory
+            from .models import Habit
 
             search_registry.register(
                 model_class=Habit,
@@ -39,15 +33,6 @@ class HabitsConfig(AppConfig):
                 badge_text='Habit',
                 date_field='start_date',
                 description_field=_habit_search_description,
-            )
-            search_registry.register(
-                model_class=HabitCategory,
-                search_fields=['name', 'description'],
-                title_field='name',
-                url_name='habits:category_detail',
-                module_name='habits',
-                badge_text='Habit Category',
-                description_field=_habit_category_search_description,
             )
         except Exception:
             pass

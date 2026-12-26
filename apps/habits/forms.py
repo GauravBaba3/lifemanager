@@ -1,50 +1,23 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
-from .models import Habit, HabitCategory
+from apps.common.models import Tag
+from .models import Habit
 from .services import get_user_today
-
-
-class HabitCategoryForm(forms.ModelForm):
-    """
-    Form for creating and editing user habit categories.
-    """
-    class Meta:
-        model = HabitCategory
-        fields = ['name', 'description', 'color', 'icon']
-        widgets = {
-            'name': forms.TextInput(attrs={
-                'class': 'form-input',
-                'placeholder': _('Category name (e.g. Health, Mindfulness, Reading)...'),
-                'required': 'required'
-            }),
-            'description': forms.Textarea(attrs={
-                'class': 'form-input',
-                'rows': 2,
-                'placeholder': _('Optional category notes or focus areas...')
-            }),
-            'color': forms.TextInput(attrs={
-                'class': 'form-input',
-                'type': 'color',
-                'style': 'height: 38px; padding: 2px;'
-            }),
-            'icon': forms.TextInput(attrs={
-                'class': 'form-input',
-                'placeholder': _('repeat, heart, book, sun, activity...')
-            }),
-        }
-
-    def __init__(self, *args, user=None, **kwargs):
-        self.user = user
-        super().__init__(*args, **kwargs)
-        if user and not getattr(self.instance, 'user_id', None):
-            self.instance.user = user
 
 
 class HabitForm(forms.ModelForm):
     """
-    Form for creating and editing habits with Daily, Weekly, and Custom schedule support
-    and effective-date handling for edits.
+    Form for creating and editing habits with Daily, Weekly, and Custom schedule support,
+    unified Areas/Tags, and effective-date handling for edits.
     """
+    new_tags = forms.CharField(
+        required=False,
+        label=_("Add New Areas / Tags (Comma-Separated)"),
+        widget=forms.TextInput(attrs={
+            'class': 'form-input',
+            'placeholder': _('e.g. Health, Mindfulness, Learning'),
+        }),
+    )
     weekdays = forms.MultipleChoiceField(
         choices=Habit.WEEKDAY_NAMES,
         widget=forms.CheckboxSelectMultiple(),
@@ -70,7 +43,7 @@ class HabitForm(forms.ModelForm):
 
     class Meta:
         model = Habit
-        fields = ['title', 'description', 'category', 'frequency', 'weekdays', 'start_date', 'end_date']
+        fields = ['title', 'description', 'tags', 'frequency', 'weekdays', 'start_date', 'end_date']
         widgets = {
             'title': forms.TextInput(attrs={
                 'class': 'form-input',
@@ -82,7 +55,7 @@ class HabitForm(forms.ModelForm):
                 'rows': 3,
                 'placeholder': _('Why this habit matters or execution cues...')
             }),
-            'category': forms.Select(attrs={'class': 'form-input'}),
+            'tags': forms.CheckboxSelectMultiple(),
             'frequency': forms.Select(attrs={'class': 'form-input', 'id': 'id_frequency'}),
             'start_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
             'end_date': forms.DateInput(attrs={'class': 'form-input', 'type': 'date'}),
@@ -96,14 +69,13 @@ class HabitForm(forms.ModelForm):
             self.instance.user = user
 
         if user:
-            self.fields['category'].queryset = HabitCategory.objects.filter(user=user)
-            self.fields['category'].empty_label = _("None (Uncategorized)")
+            self.fields['tags'].queryset = Tag.objects.filter(user=user, is_deleted=False).order_by('name')
             if not self.instance.pk:
                 self.fields['start_date'].initial = get_user_today(user)
             else:
                 self.fields['effective_date'].initial = get_user_today(user)
         else:
-            self.fields['category'].queryset = HabitCategory.objects.none()
+            self.fields['tags'].queryset = Tag.objects.none()
 
         if self.instance and self.instance.pk:
             self.fields['weekdays'].initial = [str(d) for d in (self.instance.weekdays or [])]

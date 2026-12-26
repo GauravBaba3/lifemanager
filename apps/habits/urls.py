@@ -8,13 +8,6 @@ urlpatterns = [
     path('analytics/', views.habit_analytics_view, name='analytics'),
     path('create/', views.habit_create_view, name='create'),
 
-    # Habit Categories
-    path('categories/', views.category_list_view, name='categories'),
-    path('categories/create/', views.category_create_view, name='category_create'),
-    path('categories/<uuid:pk>/', views.category_detail_view, name='category_detail'),
-    path('categories/<uuid:pk>/edit/', views.category_edit_view, name='category_edit'),
-    path('categories/<uuid:pk>/delete/', views.category_delete_view, name='category_delete'),
-
     # Single Habit Views & Actions
     path('<uuid:pk>/', views.habit_detail_view, name='detail'),
     path('<uuid:pk>/edit/', views.habit_edit_view, name='edit'),

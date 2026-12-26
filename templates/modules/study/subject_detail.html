@@ -26,15 +26,7 @@
       {% endif %}
     </div>
     <div class="page-actions">
-      <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
-        {% csrf_token %}
-        <input type="hidden" name="study_subject" value="{{ subject.pk }}">
-        <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}">
-        <button type="submit" class="btn btn-primary btn-sm">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-          Start Study Timer
-        </button>
-      </form>
+      <a href="{% url 'study:hours' %}?subject={{ subject.pk }}" class="btn btn-primary btn-sm">Study Hours</a>
       <a href="{% url 'study:schedule_create' %}?subject={{ subject.pk }}" class="btn btn-secondary btn-sm">+ Schedule Session</a>
       <a href="{% url 'study:subject_edit' subject.pk %}" class="btn btn-secondary btn-sm">Edit</a>
       <form method="post" action="{% url 'study:subject_archive' subject.pk %}" style="margin: 0;">
@@ -123,16 +115,6 @@
                 </div>
 
                 <div class="ledger-actions">
-                  <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
-                    {% csrf_token %}
-                    <input type="hidden" name="study_subject" value="{{ subject.pk }}">
-                    <input type="hidden" name="study_topic" value="{{ row.topic.pk }}">
-                    <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}#topic-{{ row.topic.pk }}">
-                    <button type="submit" class="btn btn-secondary btn-sm" title="Start timer for this topic">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                      Timer
-                    </button>
-                  </form>
                   <a href="{% url 'study:topic_edit' row.topic.pk %}" class="btn btn-secondary btn-sm">Edit</a>
                   <form method="post" action="{% url 'study:topic_delete' row.topic.pk %}" onsubmit="return confirm('Move topic to Recycle Bin?');" style="margin: 0;">
                     {% csrf_token %}
@@ -166,16 +148,6 @@
                       </div>
                     </div>
                     <div class="flex gap-1 items-center">
-                      <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
-                        {% csrf_token %}
-                        <input type="hidden" name="study_subject" value="{{ subject.pk }}">
-                        <input type="hidden" name="study_topic" value="{{ row.topic.pk }}">
-                        <input type="hidden" name="study_subtopic" value="{{ sub.pk }}">
-                        <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}#topic-{{ row.topic.pk }}">
-                        <button type="submit" class="btn btn-secondary btn-xs" title="Start timer" aria-label="Start timer for {{ sub.name }}">
-                          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                        </button>
-                      </form>
                       <a href="{% url 'study:subtopic_edit' sub.pk %}" class="btn btn-secondary btn-xs">Edit</a>
                       <form method="post" action="{% url 'study:subtopic_delete' sub.pk %}" style="margin: 0;">
                         {% csrf_token %}
@@ -251,14 +223,6 @@
               </div>
               <div class="flex gap-1 items-center">
                 {% if lnk.task.is_overdue %}<span class="badge badge-danger">Overdue</span>{% endif %}
-                <form method="post" action="{% url 'time_tracking:timer_start' %}" style="margin: 0;">
-                  {% csrf_token %}
-                  <input type="hidden" name="task" value="{{ lnk.task.pk }}">
-                  <input type="hidden" name="next" value="{% url 'study:subject_detail' subject.pk %}">
-                  <button type="submit" class="btn btn-secondary btn-xs" title="Track time on this task" aria-label="Start task timer">
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                  </button>
-                </form>
                 <form method="post" action="{% url 'study:study_task_unlink' lnk.pk %}" style="margin: 0;">
                   {% csrf_token %}
                   <button type="submit" class="btn btn-secondary btn-xs" title="Unlink from subject">Unlink</button>

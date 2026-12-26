@@ -14,12 +14,12 @@
     </div>
 
     <div class="page-actions">
-      <a href="{% url 'tasks:categories' %}" class="btn btn-secondary btn-sm">
+      <a href="{% url 'common:areas' %}" class="btn btn-secondary btn-sm">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
           <line x1="7" y1="7" x2="7.01" y2="7"></line>
         </svg>
-        Categories
+        Areas &amp; Tags
       </a>
       <a href="{% url 'tasks:create' %}" class="btn btn-primary btn-sm">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -67,7 +67,7 @@
           </svg>
           Search
         </button>
-        {% if query or status_filter or priority_filter or category_id or view_filter != 'all' or sort_by != 'due_date' %}
+        {% if query or status_filter or priority_filter or tag_id or view_filter != 'all' or sort_by != 'due_date' %}
         <a href="{% url 'tasks:list' %}" class="btn btn-secondary btn-sm" title="Clear Filters">Reset</a>
         {% endif %}
       </div>
@@ -78,6 +78,7 @@
           <a href="?view=overdue{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if view_filter == 'overdue' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Overdue ({{ overdue_count }})</a>
           <a href="?view=due_today{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if view_filter == 'due_today' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Due Today</a>
           <a href="?view=upcoming{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if view_filter == 'upcoming' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Next 7 Days</a>
+          <a href="?view=repeating{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if view_filter == 'repeating' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Repeating</a>
           <a href="?view=root_only{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm {% if view_filter == 'root_only' %}btn-primary{% else %}btn-secondary{% endif %}" style="font-size: 0.75rem;">Projects / Root Only</a>
         </div>
 
@@ -96,10 +97,10 @@
             <option value="LOW" {% if priority_filter == 'LOW' %}selected{% endif %}>Low Priority</option>
           </select>
 
-          <select name="category" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
-            <option value="">All Categories</option>
-            {% for cat in categories %}
-            <option value="{{ cat.id }}" {% if category_id == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+          <select name="tag" class="form-input" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+            <option value="">All Areas / Tags</option>
+            {% for tag in tags %}
+            <option value="{{ tag.id }}" {% if tag_id == tag.id|stringformat:'s' %}selected{% endif %}>#{{ tag.name }}</option>
             {% endfor %}
           </select>
 
@@ -152,11 +153,15 @@
                 {{ task.title }}
               </a>
 
-              {% if task.category %}
+              {% for tag in task.active_tags %}
               <span class="chip">
-                <span class="chip-dot" style="background-color: {{ task.category.color }};"></span>
-                {{ task.category.name }}
+                <span class="chip-dot" style="background-color: {{ tag.color }};"></span>
+                #{{ tag.name }}
               </span>
+              {% endfor %}
+
+              {% if task.repeat_frequency != 'NONE' %}
+              <span class="badge badge-secondary">Repeats {{ task.get_repeat_frequency_display }}</span>
               {% endif %}
 
               {% if task.priority == 'HIGH' %}

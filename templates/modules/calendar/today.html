@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}Today | LifeManager{% endblock %}
+{% block breadcrumb %}Daily Flow / Today{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6">
+
+  <div class="page-header">
+    <div class="page-header-copy">
+      <h1 class="page-title">Today — {{ today|date:"l, M j" }}</h1>
+      <p class="page-subtitle">Your focused daily queue for overdue and due tasks, repeating work, scheduled habits, events, and study blocks.</p>
+    </div>
+
+    <div class="page-actions">
+      <a href="{% url 'tasks:create' %}?due_date={{ today|date:'Y-m-d' }}" class="btn btn-primary btn-sm">+ New Task</a>
+      <a href="{% url 'habits:create' %}" class="btn btn-secondary btn-sm">+ New Habit</a>
+      <a href="{% url 'calendarapp:view' %}?view=day&date={{ today|date:'Y-m-d' }}" class="btn btn-secondary btn-sm">Day Timeline</a>
+    </div>
+  </div>
+
+  <div class="kpi-strip">
+    <div class="kpi-cell">
+      <div class="kpi-label">Overdue Tasks</div>
+      <div class="kpi-value {% if overdue_tasks %}text-danger{% else %}text-muted{% endif %}">{{ overdue_tasks|length }}</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Due Today</div>
+      <div class="kpi-value">{{ tasks_done }}/{{ tasks_total }}</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Habits Checked</div>
+      <div class="kpi-value text-success">{{ habits_done }}/{{ habits_total }}</div>
+    </div>
+    <div class="kpi-cell">
+      <div class="kpi-label">Events &amp; Study</div>
+      <div class="kpi-value">{{ schedule_count }}</div>
+    </div>
+  </div>
+
+  <div class="split-2col">
+
+    <!-- TASKS QUEUE -->
+    <div class="ledger-sheet">
+      <div class="ledger-header">
+        <h2 class="ledger-title">Tasks for Today &amp; Overdue</h2>
+        <a href="{% url 'tasks:list' %}" class="text-xs font-semibold" style="color: var(--color-primary);">All Tasks</a>
+      </div>
+
+      {% if overdue_tasks or today_tasks or repeating_backlog %}
+      <div>
+        {% for task in overdue_tasks %}
+        <div class="ledger-row">
+          <div class="flex items-start gap-3 min-w-0" style="flex: 1;">
+            <form method="POST" action="{% url 'tasks:status_change' task.id %}" style="margin: 0; padding-top: 0.1rem;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="status" value="COMPLETED">
+              <button type="submit" class="btn btn-icon btn-sm" style="color: var(--color-danger); border-color: var(--color-danger); width: 26px; height: 26px; min-width: 26px; min-height: 26px;" title="Complete overdue task">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+            </form>
+            <div class="min-w-0" style="flex: 1;">
+              <div class="ledger-title-line">
+                <a href="{% url 'tasks:detail' task.id %}" class="ledger-item-title">{{ task.title }}</a>
+                <span class="badge badge-danger">Overdue ({{ task.due_date|date:"M j" }})</span>
+                {% if task.repeat_frequency != 'NONE' %}
+                <span class="badge badge-secondary">{{ task.get_repeat_frequency_display }}</span>
+                {% endif %}
+                {% for tag in task.active_tags %}
+                <span class="chip"><span class="chip-dot" style="background-color: {{ tag.color }};"></span>#{{ tag.name }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+
+        {% for task in today_tasks %}
+        <div class="ledger-row{% if task.status == 'COMPLETED' %} ledger-row-completed{% endif %}">
+          <div class="flex items-start gap-3 min-w-0" style="flex: 1;">
+            <form method="POST" action="{% url 'tasks:status_change' task.id %}" style="margin: 0; padding-top: 0.1rem;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              {% if task.status == 'COMPLETED' %}
+              <input type="hidden" name="status" value="IN_PROGRESS">
+              <button type="submit" class="btn btn-icon btn-sm" style="color: var(--color-success); border-color: var(--color-success); width: 26px; height: 26px; min-width: 26px; min-height: 26px;" title="Reopen task">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+              {% else %}
+              <input type="hidden" name="status" value="COMPLETED">
+              <button type="submit" class="btn btn-icon btn-sm" style="color: var(--text-muted); border-color: var(--border-strong); width: 26px; height: 26px; min-width: 26px; min-height: 26px;" title="Mark completed">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+              {% endif %}
+            </form>
+            <div class="min-w-0" style="flex: 1;">
+              <div class="ledger-title-line">
+                <a href="{% url 'tasks:detail' task.id %}" class="ledger-item-title{% if task.status == 'COMPLETED' %} is-done{% endif %}">{{ task.title }}</a>
+                {% if task.repeat_frequency != 'NONE' %}
+                <span class="badge badge-primary">Repeats {{ task.get_repeat_frequency_display }}</span>
+                {% endif %}
+                {% if task.priority == 'HIGH' %}<span class="badge badge-danger">High</span>{% endif %}
+                {% for tag in task.active_tags %}
+                <span class="chip"><span class="chip-dot" style="background-color: {{ tag.color }};"></span>#{{ tag.name }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+
+        {% if repeating_backlog %}
+        <div class="ledger-row" style="background: var(--bg-subtle);">
+          <span class="text-xs font-semibold text-muted">Unscheduled Repeating Tasks</span>
+        </div>
+        {% for task in repeating_backlog %}
+        <div class="ledger-row">
+          <div class="flex items-start gap-3 min-w-0" style="flex: 1;">
+            <form method="POST" action="{% url 'tasks:status_change' task.id %}" style="margin: 0; padding-top: 0.1rem;">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="status" value="COMPLETED">
+              <button type="submit" class="btn btn-icon btn-sm" style="color: var(--text-muted); border-color: var(--border-strong); width: 26px; height: 26px; min-width: 26px; min-height: 26px;" title="Complete repeating task">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+            </form>
+            <div class="min-w-0" style="flex: 1;">
+              <div class="ledger-title-line">
+                <a href="{% url 'tasks:detail' task.id %}" class="ledger-item-title">{{ task.title }}</a>
+                <span class="badge badge-secondary">{{ task.get_repeat_frequency_display }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-state-title">Nothing overdue or due today</div>
+        <p class="empty-state-text">Add a due date or repeat cadence on any task to surface it here automatically.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- HABITS DUE TODAY -->
+    <div class="ledger-sheet">
+      <div class="ledger-header">
+        <h2 class="ledger-title">Habits Due Today</h2>
+        <a href="{% url 'habits:list' %}" class="text-xs font-semibold" style="color: var(--color-primary);">All Habits</a>
+      </div>
+
+      {% if habit_cards %}
+      <div>
+        {% for card in habit_cards %}
+        <div class="ledger-row{% if card.status == 'COMPLETED' %} ledger-row-completed{% endif %}">
+          <div class="min-w-0" style="flex: 1;">
+            <div class="ledger-title-line">
+              <a href="{% url 'habits:detail' card.habit.id %}?date={{ today|date:'Y-m-d' }}" class="ledger-item-title{% if card.status == 'COMPLETED' %} is-done{% endif %}">
+                {{ card.habit.title }}
+              </a>
+              {% if card.status == 'COMPLETED' %}
+              <span class="badge badge-success">Done</span>
+              {% elif card.status == 'SKIPPED' %}
+              <span class="badge badge-warning">Skipped</span>
+              {% endif %}
+              {% for tag in card.habit.active_tags %}
+              <span class="chip"><span class="chip-dot" style="background-color: {{ tag.color }};"></span>#{{ tag.name }}</span>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            {% if card.status == 'COMPLETED' %}
+            <form method="POST" action="{% url 'habits:undo_complete' card.habit.id %}" style="margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="date" value="{{ today|date:'Y-m-d' }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Undo</button>
+            </form>
+            {% else %}
+            <form method="POST" action="{% url 'habits:complete' card.habit.id %}" style="margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="date" value="{{ today|date:'Y-m-d' }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-primary btn-sm">Complete</button>
+            </form>
+            {% if card.status != 'SKIPPED' %}
+            <form method="POST" action="{% url 'habits:skip' card.habit.id %}" style="margin: 0;">
+              {% csrf_token %}
+              <input type="hidden" name="date" value="{{ today|date:'Y-m-d' }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-secondary btn-sm">Skip</button>
+            </form>
+            {% endif %}
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-state-title">No habits scheduled today</div>
+        <p class="empty-state-text">Create a daily or weekday habit to track check-ins from Today.</p>
+      </div>
+      {% endif %}
+    </div>
+
+  </div>
+
+  <!-- EVENTS, STUDY & JOURNAL CHECK-IN -->
+  <div class="split-2col">
+    <div class="ledger-sheet">
+      <div class="ledger-header">
+        <h2 class="ledger-title">Events, Reminders &amp; Study Today</h2>
+        <a href="{% url 'events:dashboard' %}" class="text-xs font-semibold" style="color: var(--color-primary);">Events Hub</a>
+      </div>
+      {% if today_events or today_study or today_finance %}
+      <div>
+        {% for item in today_events %}
+        <div class="ledger-row">
+          <div class="min-w-0" style="flex: 1;">
+            <a href="{{ item.detail_url }}" class="ledger-item-title">{{ item.title }}</a>
+            <div class="text-xs text-muted">{{ item.source_label }} &bull; {{ item.subtitle }}</div>
+          </div>
+        </div>
+        {% endfor %}
+        {% for item in today_study %}
+        <div class="ledger-row">
+          <div class="min-w-0" style="flex: 1;">
+            <a href="{{ item.detail_url }}" class="ledger-item-title">{{ item.title }}</a>
+            <div class="text-xs text-muted">Study Session &bull; {{ item.subtitle }}</div>
+          </div>
+        </div>
+        {% endfor %}
+        {% for item in today_finance %}
+        <div class="ledger-row">
+          <div class="min-w-0" style="flex: 1;">
+            <a href="{{ item.detail_url }}" class="ledger-item-title">{{ item.title }}</a>
+            <div class="text-xs text-muted">Finance Due &bull; {{ item.subtitle }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-state-title">Clear schedule ahead</div>
+        <p class="empty-state-text">No events, study sessions, or due finance items for {{ today|date:"M j" }}.</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="ledger-sheet">
+      <div class="ledger-header">
+        <h2 class="ledger-title">Daily Journal Check-In</h2>
+        <a href="{% url 'journal:by_date' %}?date={{ today|date:'Y-m-d' }}" class="text-xs font-semibold" style="color: var(--color-primary);">Open Entry</a>
+      </div>
+      {% if today_journal %}
+      <div class="card-body flex flex-col gap-2" style="padding: 1rem 1.25rem;">
+        <div class="flex items-center gap-2">
+          <span class="badge badge-success">Recorded</span>
+          {% if today_journal.mood %}<span class="badge badge-secondary">{{ today_journal.get_mood_display }}</span>{% endif %}
+        </div>
+        <p class="text-sm text-muted" style="margin: 0;">
+          Sections logged: {{ today_journal.filled_section_names|join:", "|default:"Daily check-in" }}
+        </p>
+        <div>
+          <a href="{% url 'journal:detail' today_journal.id %}" class="btn btn-secondary btn-sm">View / Edit Reflection</a>
+        </div>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-state-title">No journal entry yet</div>
+        <p class="empty-state-text">Capture a quick daily check-in for {{ today|date:"M j, Y" }}.</p>
+        <a href="{% url 'journal:by_date' %}?date={{ today|date:'Y-m-d' }}" class="btn btn-primary btn-sm">Write Today's Journal</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

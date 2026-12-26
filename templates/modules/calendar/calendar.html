@@ -11,6 +11,7 @@
       <p class="page-subtitle">Synchronized timeline across Routines, Tasks, Habits, Events, Reminders, Study, Journal, and Finance without duplicating records.</p>
     </div>
     <div class="page-actions">
+      <a href="{% url 'calendarapp:today' %}" class="btn btn-secondary btn-sm">Today Focus</a>
       <div class="cal-view-tabs" role="navigation" aria-label="Calendar view modes">
         <a href="?view=month&date={{ window.anchor|date:'Y-m-d' }}{% for s in selected_sources %}&sources={{ s }}{% endfor %}&type={{ record_type }}" class="cal-view-tab {% if view_mode == 'month' %}is-active{% endif %}">Month</a>
         <a href="?view=week&date={{ window.anchor|date:'Y-m-d' }}{% for s in selected_sources %}&sources={{ s }}{% endfor %}&type={{ record_type }}" class="cal-view-tab {% if view_mode == 'week' %}is-active{% endif %}">Week</a>

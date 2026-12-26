@@ -1,13 +1,13 @@
 # LifeManager — Personal Life Management System
 
-A server-rendered Django 5.2 LTS workspace for managing daily routines, tasks, habits, goals, time tracking, notes, journal reflections, finance, study schedules, ideas, events/reminders, private documents (Cloudinary Vault), customizable dashboard widgets, unified multi-module calendar views, and PWA/offline capabilities.
+A server-rendered Django 5.2 LTS workspace for managing daily focus (`/calendar/today/`), tasks (with repeating cadences), habits, goals, unified Areas & Tags, notes, journal reflections, finance, study schedules & hours logs, ideas, events/reminders, customizable dashboard widgets, and unified multi-module calendar views.
 
 ## Tech Stack
 
 - **Backend:** Python 3.11, Django 5.2.19 LTS, Gunicorn (`Procfile`), WhiteNoise (`CompressedManifestStaticFilesStorage`)
 - **Database:** PostgreSQL / NeonDB via `dj-database-url` and `psycopg2-binary` (local SQLite fallback in development)
-- **Storage & Push:** Cloudinary Python SDK (`cloudinary==1.47.0`), Pillow, `pywebpush==2.5.0`
-- **Frontend:** Server-rendered Django Templates, Vanilla CSS (self-hosted Newsreader / IBM Plex Sans / IBM Plex Mono), Vanilla ES6 JS, PWA Service Worker (`static/js/sw.js`) & IndexedDB offline queue
+- **Push & Media Support:** `pywebpush==2.5.0`, Pillow
+- **Frontend:** Server-rendered Django Templates, Vanilla CSS (self-hosted Newsreader / IBM Plex Sans / IBM Plex Mono), Vanilla ES6 JS, PWA Service Worker (`static/js/sw.js`) for Web Push & offline shell
 
 > **Feature Gates:** `apps/steps/` currently contains only the Milestone 1 sensor calibration prototype (`/steps/prototype/`) pending physical smartphone testing. Closed-browser Web Push delivery requires setting `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `INTERNAL_CRON_TOKEN`, HTTPS, and an external HTTP scheduler.
 
@@ -67,7 +67,6 @@ This repository deploys cleanly without a `Dockerfile` using [start.sh](start.sh
 | `DATABASE_URL` | Yes | PostgreSQL / NeonDB connection string (`sslmode=require`) |
 | `DIRECT_DATABASE_URL` | No | Optional unpooled Postgres URL used during `manage.py migrate` |
 | `TEST_DATABASE_URL` | Only for CI prod tests | Isolated Postgres DB required if running `test` with `production.py` |
-| `CLOUDINARY_URL` | If using Vault | Backend-only `cloudinary://API_KEY:API_SECRET@CLOUD_NAME` |
 | `VAPID_PUBLIC_KEY` | If using Web Push | Base64url VAPID public key exposed to Notification Center |
 | `VAPID_PRIVATE_KEY` | If using Web Push | Backend-only Base64url VAPID private signing key |
 | `VAPID_SUBJECT` | If using Web Push | `mailto:<contact-email>` or `https://<domain>` (`check_runtime_env` warns if blank) |
@@ -89,7 +88,6 @@ CLI equivalents:
 python manage.py check_runtime_env
 python manage.py process_due_reminders --push
 python manage.py purge_recycle_bin
-python manage.py retry_cloudinary_deletions
 ```
 
 ---

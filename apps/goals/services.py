@@ -5,12 +5,13 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
-from apps.common.services import ActivityLogger, RecycleBinService
+from apps.common.services import ActivityLogger, RecycleBinService, RelationshipService
 from apps.habits.models import Habit
 from apps.habits.services import HabitService, get_user_today
 from apps.tasks.models import Task
+_UNSET = object()
+
 from .models import (
-    GoalCategory,
     Goal,
     GoalProgressHistory,
     GoalTaskLink,
@@ -27,108 +28,6 @@ class GoalService:
     """
 
     # =========================================================================
-    # 1. GOAL CATEGORY MANAGEMENT
-    # =========================================================================
-
-    @classmethod
-    @transaction.atomic
-    def create_category(cls, user, name, description="", color="#8B5CF6", icon="target"):
-        cat = GoalCategory(
-            user=user,
-            name=name.strip(),
-            description=description.strip(),
-            color=color.strip(),
-            icon=icon.strip() or "target"
-        )
-        cat.save()
-
-        ActivityLogger.log(
-            user=user,
-            action='CREATE',
-            module_name='goals',
-            record_id=cat.id,
-            record_title=cat.name,
-            changes={
-                'name': cat.name,
-                'description': cat.description,
-                'color': cat.color,
-                'icon': cat.icon
-            }
-        )
-        return cat
-
-    @classmethod
-    @transaction.atomic
-    def update_category(cls, user, category, name, description="", color="#8B5CF6", icon="target"):
-        if category.user_id != user.pk:
-            raise PermissionError(_("Cannot modify goal categories belonging to another account."))
-
-        old_name = category.name
-        old_desc = category.description or ""
-        old_color = category.color
-        old_icon = category.icon
-
-        category.name = name.strip()
-        category.description = description.strip()
-        category.color = color.strip()
-        category.icon = icon.strip() or "target"
-        category.save()
-
-        if category.name != old_name:
-            Goal.all_objects.filter(category=category, user=user).update(category_name_snapshot=category.name)
-
-        changes = {}
-        if category.name != old_name:
-            changes['name'] = {'old': old_name, 'new': category.name}
-        if category.description != old_desc:
-            changes['description'] = {'old': old_desc, 'new': category.description}
-        if category.color != old_color:
-            changes['color'] = {'old': old_color, 'new': category.color}
-        if category.icon != old_icon:
-            changes['icon'] = {'old': old_icon, 'new': category.icon}
-
-        ActivityLogger.log(
-            user=user,
-            action='UPDATE',
-            module_name='goals',
-            record_id=category.id,
-            record_title=category.name,
-            changes=changes
-        )
-        return category
-
-    @classmethod
-    @transaction.atomic
-    def delete_category(cls, user, category):
-        """
-        Safely deletes a GoalCategory without deleting associated Goals.
-        Preserves category name snapshot before SET_NULL executes.
-        """
-        if category.user_id != user.pk:
-            raise PermissionError(_("Cannot delete goal categories belonging to another account."))
-
-        cat_id = category.id
-        cat_name = category.name
-
-        goals_qs = Goal.all_objects.filter(user=user, category=category)
-        unlinked_count = goals_qs.count()
-        goal_ids = list(goals_qs.values_list('pk', flat=True))
-        if goal_ids:
-            Goal.all_objects.filter(pk__in=goal_ids, user=user).update(category_name_snapshot=cat_name)
-
-        category.delete()
-
-        ActivityLogger.log(
-            user=user,
-            action='DELETE',
-            module_name='goals',
-            record_id=cat_id,
-            record_title=cat_name,
-            changes={'deleted': True, 'unlinked_goals_count': unlinked_count}
-        )
-        return True
-
-    # =========================================================================
     # 2. GOAL CREATION, EDITING, ARCHIVAL, SOFT DELETE & RESTORE
     # =========================================================================
 
@@ -143,7 +42,7 @@ class GoalService:
         deadline=None,
         priority='MEDIUM',
         status='NOT_STARTED',
-        category=None,
+        tags=None,
         progress_mode='MANUAL',
         initial_progress=0,
     ):
@@ -160,6 +59,7 @@ class GoalService:
         elif prog_int > 0 and eff_status == 'NOT_STARTED':
             eff_status = 'IN_PROGRESS'
 
+        tag_list = list(tags or [])
         goal = Goal(
             user=user,
             title=title.strip(),
@@ -168,13 +68,15 @@ class GoalService:
             deadline=deadline,
             priority=priority,
             status=eff_status,
-            category=category,
-            category_name_snapshot=category.name if category else "",
+            category_name_snapshot=", ".join(t.name for t in tag_list),
             progress_mode=progress_mode,
             progress=prog_int if progress_mode == 'MANUAL' else 0,
             manual_progress=prog_int,
         )
         goal.save()
+
+        if tag_list:
+            RelationshipService.set_m2m(goal, 'tags', tag_list, user=user)
 
         if prog_int > 0 or eff_status == 'COMPLETED':
             GoalProgressHistory.objects.create(
@@ -202,8 +104,7 @@ class GoalService:
                 'status': goal.status,
                 'progress_mode': goal.progress_mode,
                 'progress': goal.progress,
-                'category': category.name if category else None,
-                'category_id': str(category.id) if category else None,
+                'tags': [t.name for t in tag_list],
                 'start_date': goal.start_date.isoformat(),
                 'deadline': goal.deadline.isoformat() if goal.deadline else None,
             }
@@ -218,14 +119,16 @@ class GoalService:
 
         old_title = goal.title
         old_desc = goal.description or ""
-        old_cat_id = goal.category_id
-        old_cat_name = goal.effective_category_name
+        db_goal = Goal.all_objects.prefetch_related('tags').get(pk=goal.pk)
+        old_tags = sorted(t.name for t in db_goal.tags.all() if not t.is_deleted)
+        data = dict(new_data)
+        tags_val = data.pop('tags', _UNSET)
         old_priority = goal.priority
         old_status = goal.status
         old_start = goal.start_date
         old_deadline = goal.deadline
 
-        for field, val in new_data.items():
+        for field, val in data.items():
             if hasattr(goal, field) and field not in ('user', 'is_deleted', 'deleted_at', 'progress', 'manual_progress', 'progress_mode'):
                 setattr(goal, field, val)
 
@@ -235,18 +138,22 @@ class GoalService:
             goal.refresh_from_db()
             raise
 
+        if tags_val is not _UNSET:
+            RelationshipService.set_m2m(goal, 'tags', list(tags_val or []), user=user)
+            snap = ", ".join(sorted(t.name for t in goal.tags.filter(is_deleted=False)))
+            if snap != goal.category_name_snapshot:
+                Goal.all_objects.filter(pk=goal.pk, user=user).update(category_name_snapshot=snap)
+                goal.category_name_snapshot = snap
+
         changes = {}
         if goal.title != old_title:
             changes['title'] = {'old': old_title, 'new': goal.title}
         if (goal.description or "") != old_desc:
             changes['description'] = {'old': old_desc, 'new': goal.description or ""}
-        if goal.category_id != old_cat_id:
-            changes['category'] = {
-                'old': old_cat_name,
-                'new': goal.category.name if goal.category else None,
-                'old_id': str(old_cat_id) if old_cat_id else None,
-                'new_id': str(goal.category_id) if goal.category_id else None,
-            }
+        if tags_val is not _UNSET:
+            new_tags = sorted(t.name for t in goal.tags.filter(is_deleted=False))
+            if new_tags != old_tags:
+                changes['tags'] = {'old': old_tags, 'new': new_tags}
         if goal.priority != old_priority:
             changes['priority'] = {'old': old_priority, 'new': goal.priority}
         if goal.status != old_status:
@@ -747,7 +654,7 @@ class GoalService:
             goal=goal,
             user=goal.user,
             task__is_deleted=False
-        ).select_related('task', 'task__category', 'task__parent')
+        ).select_related('task', 'task__parent').prefetch_related('task__tags')
 
         all_tasks = [lnk.task for lnk in links]
         linked_ids = {t.pk for t in all_tasks}
@@ -781,7 +688,7 @@ class GoalService:
             goal=goal,
             user=user,
             habit__is_deleted=False
-        ).select_related('habit', 'habit__category')
+        ).select_related('habit').prefetch_related('habit__tags')
 
         contributions = []
         task_details = []
@@ -924,7 +831,7 @@ class GoalService:
         active goals, overall progress, upcoming deadlines, overdue goals, and completed goals.
         """
         user_today = get_user_today(user)
-        goals = list(Goal.objects.filter(user=user, is_deleted=False, is_archived=False).select_related('category'))
+        goals = list(Goal.objects.filter(user=user, is_deleted=False, is_archived=False).prefetch_related('tags'))
 
         active_goals = [g for g in goals if g.status != 'COMPLETED']
         completed_goals = [g for g in goals if g.status == 'COMPLETED']

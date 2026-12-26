@@ -107,7 +107,6 @@ def study_dashboard_view(request):
     )
     overdue_study_tasks = sum(1 for lnk in linked_task_links if lnk.task.is_overdue)
 
-    open_timer = TimeTrackingService.get_active_timer(request.user)
     manual_form = StudyManualHoursForm(user=request.user)
 
     return render(request, 'modules/study/dashboard.html', {
@@ -124,7 +123,6 @@ def study_dashboard_view(request):
         'weekly_planner': weekly_planner,
         'linked_task_links': linked_task_links,
         'overdue_study_tasks': overdue_study_tasks,
-        'open_timer': open_timer,
         'manual_form': manual_form,
     })
 
